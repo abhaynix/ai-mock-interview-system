@@ -1,28 +1,28 @@
 # Multi-stage build for backend
-# Stage 1: Dependencies installation
+# Stage 1: Production dependencies + Prisma Client generation
 FROM node:20-alpine AS deps
 WORKDIR /app
-COPY package*.json ./
-RUN npm ci --omit=dev
+
+COPY package.json package-lock.json ./
+COPY prisma ./prisma
+RUN npm ci --omit=dev && ./node_modules/.bin/prisma generate
 
 # Stage 2: Runtime
 FROM node:20-alpine AS runtime
 WORKDIR /app
 
+ENV NODE_ENV=production
+
 # Create non-root user for security
 RUN addgroup -g 1001 -S nodejs && \
     adduser -S nodejs -u 1001
 
-# Copy dependencies from deps stage
+# Copy production node_modules (includes prisma CLI + generated @prisma/client)
 COPY --from=deps --chown=nodejs:nodejs /app/node_modules ./node_modules
 COPY --chown=nodejs:nodejs . .
 
-# Validate critical environment variables at startup
-RUN echo '#!/bin/sh' > /startup.sh && \
-    echo 'if [ -z "$GEMINI_API_KEY" ]; then echo "ERROR: GEMINI_API_KEY is not set" >&2; exit 1; fi' >> /startup.sh && \
-    echo 'if [ -z "$DATABASE_URL" ]; then echo "ERROR: DATABASE_URL is not set" >&2; exit 1; fi' >> /startup.sh && \
-    echo 'if [ -z "$JWT_ACCESS_SECRET" ] && [ -z "$JWT_SECRET" ]; then echo "ERROR: JWT_ACCESS_SECRET is not set" >&2; exit 1; fi' >> /startup.sh && \
-    echo 'exec npx prisma migrate deploy && exec node server.js' >> /startup.sh && \
+# Startup script: validate required env, apply Prisma migrations, then exec Node server
+RUN printf '#!/bin/sh\nset -e\nif [ -z "$DATABASE_URL" ]; then echo "ERROR: DATABASE_URL is not set" >&2; exit 1; fi\nif [ -z "$JWT_ACCESS_SECRET" ] && [ -z "$JWT_SECRET" ]; then echo "ERROR: JWT_ACCESS_SECRET (or JWT_SECRET) is not set" >&2; exit 1; fi\n./node_modules/.bin/prisma migrate deploy\nexec node server.js\n' > /startup.sh && \
     chmod +x /startup.sh
 
 # Switch to non-root user
@@ -35,5 +35,4 @@ EXPOSE 8000
 HEALTHCHECK --interval=10s --timeout=5s --start-period=15s --retries=3 \
   CMD node -e "const port = process.env.PORT || 8000; require('http').get('http://localhost:' + port + '/api/health', (r) => {if (r.statusCode !== 200) throw new Error(r.statusCode)})" || exit 1
 
-# ESM-compatible entrypoint with env var validation
 CMD ["/startup.sh"]

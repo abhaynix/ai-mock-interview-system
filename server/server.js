@@ -1,9 +1,10 @@
+import "./config/env.js";
 import express from "express";
-import dotenv from "dotenv";
 import helmet from "helmet";
 import path from "path";
 import { fileURLToPath } from "url";
 import { connectDB, disconnectDB } from "./config/prisma.js";
+import { validateStartupConfig } from "./config/env.js";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import authRouter from "./routers/auth.route.js";
@@ -11,8 +12,6 @@ import userRouter from "./routers/user.route.js";
 import interviewRouter from "./routers/interview.route.js";
 import resumeRouter from "./routers/resume.route.js";
 import healthRouter from "./routers/health.route.js";
-
-dotenv.config();
 
 const app = express();
 
@@ -73,14 +72,14 @@ app.use((err, req, res, next) => {
 const PORT = process.env.PORT || 8000;
 
 export const start = async () => {
-  if (!process.env.DATABASE_URL) {
-    console.error("Failed to start server: DATABASE_URL environment variable is required.");
+  const validation = validateStartupConfig(process.env);
+  if (!validation.valid) {
+    for (const errMsg of validation.errors) {
+      console.error(`Failed to start server: ${errMsg}`);
+    }
     process.exit(1);
   }
-  if (!process.env.JWT_ACCESS_SECRET && !process.env.JWT_SECRET) {
-    console.error("Failed to start server: JWT_ACCESS_SECRET (or JWT_SECRET) is required.");
-    process.exit(1);
-  }
+
   try {
     await connectDB();
 

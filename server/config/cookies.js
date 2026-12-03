@@ -1,11 +1,14 @@
-const isProduction = process.env.NODE_ENV === "production";
+export function getCookieOptions(env = process.env) {
+  const isProduction = env.NODE_ENV === "production";
+  return {
+    httpOnly: true,
+    secure: isProduction,
+    sameSite: isProduction ? "none" : "lax",
+    path: "/",
+  };
+}
 
-export const COOKIE_OPTIONS = {
-  httpOnly: true,
-  secure: isProduction,
-  sameSite: isProduction ? "none" : "lax",
-  path: "/",
-};
+export const COOKIE_OPTIONS = getCookieOptions();
 
 export const ACCESS_COOKIE_OPTIONS = {
   ...COOKIE_OPTIONS,
