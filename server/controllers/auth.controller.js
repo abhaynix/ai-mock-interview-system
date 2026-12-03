@@ -1,148 +1,229 @@
-import jwt from "jsonwebtoken";
+import crypto from "crypto";
 import { initializeApp, cert, getApps } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
-import User from "../models/user.model.js";
-import { genToken, genAccessToken, genRefreshToken } from "../config/token.js";
+import prisma from "../config/prisma.js";
+import {
+  genAccessToken,
+  genRefreshToken,
+  isValidUuid,
+  verifyRefreshToken,
+} from "../config/token.js";
+import {
+  COOKIE_OPTIONS,
+  ACCESS_COOKIE_OPTIONS,
+  REFRESH_COOKIE_OPTIONS,
+} from "../config/cookies.js";
 
-// Firebase Admin — initialised once per process
-if (!getApps().length) {
-  initializeApp({
-    credential: cert({
-      projectId: process.env.FIREBASE_PROJECT_ID,
-      clientEmail: process.env.FIREBASE_CLIENT_EMAIL,
-      privateKey: process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, "\n"),
-    }),
-  });
+const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+function getAdminAuth() {
+  if (!getApps().length) {
+    const projectId = process.env.FIREBASE_PROJECT_ID;
+    const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
+    const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, "\n");
+    if (!projectId || !clientEmail || !privateKey) {
+      throw new Error("Firebase Admin SDK is not configured.");
+    }
+    initializeApp({
+      credential: cert({ projectId, clientEmail, privateKey }),
+    });
+  }
+  return getAuth();
 }
-const adminAuth = getAuth();
 
-// Cookie options (inline — no separate cookie.js file)
-const isProduction = process.env.NODE_ENV === "production";
-const COOKIE_OPTIONS = {
-  httpOnly: true,
-  secure: isProduction,
-  sameSite: isProduction ? "none" : "lax",
-  path: "/",
-};
-const TOKEN_COOKIE_OPTIONS = {
-  ...COOKIE_OPTIONS,
-  maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-};
-const REFRESH_COOKIE_OPTIONS = {
-  ...COOKIE_OPTIONS,
-  maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
-};
+const hashToken = (token) =>
+  crypto.createHash("sha256").update(token).digest("hex");
 
-const USER_DATA_FIELDS = [
-  "_id",
-  "name",
-  "email",
-  "picture",
-  "credits",
-  "role",
-  "lastLoginAt",
-  "createdAt",
-];
+export function serializeUser(user) {
+  if (!user) return null;
+  return {
+    id: user.id,
+    _id: user.id,
+    name: user.name,
+    email: user.email,
+    picture: user.profileImage || "",
+    profileImage: user.profileImage || "",
+    credits: user.credits,
+    role: user.role,
+    lastLoginAt: user.lastLoginAt,
+    createdAt: user.createdAt,
+  };
+}
 
-function sanitizeUser(user) {
-  const data = {};
-  for (const field of USER_DATA_FIELDS) {
-    data[field] = user[field];
-  }
-  if (user && user._id) {
-    data.id = user._id.toString();
-  }
-  return data;
+function clearAuthCookies(res) {
+  res.clearCookie("token", COOKIE_OPTIONS);
+  res.clearCookie("refreshToken", COOKIE_OPTIONS);
+  res.clearCookie("deviceId", COOKIE_OPTIONS);
 }
 
 export const googleAuth = async (req, res) => {
   try {
-    const { idToken } = req.body;
+    const { idToken } = req.body || {};
 
-    if (!idToken) {
+    if (typeof idToken !== "string" || !idToken.trim()) {
       return res.status(401).json({ message: "Authentication failed." });
+    }
+
+    let adminAuth;
+    try {
+      adminAuth = getAdminAuth();
+    } catch (configErr) {
+      console.error("Firebase Admin config error:", configErr.message);
+      return res.status(503).json({ message: "Authentication service is not configured." });
     }
 
     let decodedToken;
     try {
-      decodedToken = await adminAuth.verifyIdToken(idToken);
+      decodedToken = await adminAuth.verifyIdToken(idToken.trim());
     } catch {
       return res.status(401).json({ message: "Authentication failed." });
     }
 
-    const { email, email_verified, uid: firebaseUID, name: firebaseName, picture: firebasePicture } = decodedToken;
+    const {
+      email: rawEmail,
+      email_verified,
+      uid: firebaseUid,
+      name: firebaseName,
+      picture: firebasePicture,
+    } = decodedToken;
+
+    const email = typeof rawEmail === "string" ? rawEmail.toLowerCase().trim() : "";
 
     if (!email || !email_verified) {
       return res.status(401).json({ message: "Authentication failed." });
     }
 
-    // PERFORMANCE OPTIMIZATION: Query with .lean() to bypass document hydration
-    // for read-only user checks on login.
-    let user = await User.findOne({ email }).lean();
+    let user = await prisma.user.findFirst({
+      where: {
+        OR: [
+          ...(firebaseUid ? [{ firebaseUid }] : []),
+          { email },
+        ],
+      },
+    });
 
     if (!user) {
-      const newUser = await User.create({
-        name: firebaseName || email.split("@")[0],
-        email,
-        picture: firebasePicture || "",
-        firebaseUID,
-        lastLoginAt: new Date(),
+      user = await prisma.$transaction(async (tx) => {
+        const created = await tx.user.create({
+          data: {
+            name: firebaseName || email.split("@")[0],
+            email,
+            profileImage: firebasePicture || "",
+            firebaseUid: firebaseUid || null,
+            credits: 100,
+            lastLoginAt: new Date(),
+          },
+        });
+        await tx.creditTransaction.create({
+          data: {
+            userId: created.id,
+            amount: 100,
+            transactionType: "initial_grant",
+            description: "Welcome credit grant",
+            idempotencyKey: `initial-grant:${created.id}`,
+          },
+        });
+        return created;
       });
-      user = newUser.toObject();
     } else {
-      if (!user.isActive) {
+      if (user.isActive === false) {
         return res.status(403).json({ message: "This account has been deactivated." });
       }
 
       const updateData = { lastLoginAt: new Date() };
       if (firebaseName && firebaseName !== user.name) updateData.name = firebaseName;
-      if (firebasePicture && firebasePicture !== user.picture) updateData.picture = firebasePicture;
-      if (firebaseUID && firebaseUID !== user.firebaseUID) updateData.firebaseUID = firebaseUID;
+      if (firebasePicture && firebasePicture !== user.profileImage) {
+        updateData.profileImage = firebasePicture;
+      }
+      if (firebaseUid && firebaseUid !== user.firebaseUid) {
+        updateData.firebaseUid = firebaseUid;
+      }
 
-      // PERFORMANCE OPTIMIZATION: Perform an atomic findOneAndUpdate with .lean() to completely bypass
-      // Mongoose model hydration, change tracking, and save/validation hooks overhead on login updates.
-      user = await User.findOneAndUpdate(
-        { _id: user._id },
-        { $set: updateData },
-        { new: true }
-      ).lean();
+      user = await prisma.user.update({
+        where: { id: user.id },
+        data: updateData,
+      });
     }
 
-    const token = genToken(user._id, user.role);
-    res.cookie("token", token, TOKEN_COOKIE_OPTIONS);
+    const accessToken = genAccessToken(user.id, user.role);
+    const refreshToken = genRefreshToken(user.id, user.role);
 
-    return res.status(200).json(sanitizeUser(user));
+    await prisma.refreshToken.create({
+      data: {
+        userId: user.id,
+        tokenHash: hashToken(refreshToken),
+        expiresAt: new Date(Date.now() + REFRESH_TTL_MS),
+      },
+    });
+
+    res.cookie("token", accessToken, ACCESS_COOKIE_OPTIONS);
+    res.cookie("refreshToken", refreshToken, REFRESH_COOKIE_OPTIONS);
+
+    return res.status(200).json(serializeUser(user));
   } catch (error) {
+    console.error("Google auth error:", error.message);
     return res.status(500).json({ message: "Authentication failed." });
   }
 };
 
 export const logOut = async (req, res) => {
   try {
-    res.clearCookie("token", COOKIE_OPTIONS);
-    res.clearCookie("refreshToken", COOKIE_OPTIONS);
-    res.clearCookie("deviceId", COOKIE_OPTIONS);
+    const refreshToken = req.cookies?.refreshToken;
+    let userId = req.userId;
+
+    if (refreshToken) {
+      await prisma.refreshToken.updateMany({
+        where: { tokenHash: hashToken(refreshToken), revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+
+      if (!userId) {
+        try {
+          const decoded = verifyRefreshToken(refreshToken);
+          if (isValidUuid(decoded.userId)) {
+            userId = decoded.userId;
+          }
+        } catch {
+          // Expired/invalid cookie is still cleared below
+        }
+      }
+    }
+
+    if (userId && isValidUuid(userId)) {
+      await prisma.refreshToken.updateMany({
+        where: { userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    }
+
+    clearAuthCookies(res);
     return res.status(200).json({ message: "Logged out successfully." });
   } catch (error) {
+    console.error("Logout error:", error.message);
     return res.status(500).json({ message: "Logout failed." });
   }
 };
 
 export const getMe = async (req, res) => {
   try {
-    const { userId } = req;
-    // Optimize performance by selecting only specific fields and using .lean()
-    const user = await User.findById(userId)
-      .select('_id name email picture credits role lastLoginAt createdAt isActive')
-      .lean();
+    const user = await prisma.user.findUnique({
+      where: { id: req.userId },
+    });
 
-    if (!user || !user.isActive) {
-      res.clearCookie("token", COOKIE_OPTIONS);
+    if (!user || user.isActive === false) {
+      if (user) {
+        await prisma.refreshToken.updateMany({
+          where: { userId: user.id, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+      }
+      clearAuthCookies(res);
       return res.status(401).json({ message: "Authentication required." });
     }
 
-    return res.status(200).json(sanitizeUser(user));
+    return res.status(200).json(serializeUser(user));
   } catch (error) {
+    console.error("Get me error:", error.message);
     return res.status(500).json({ message: "Failed to get current user." });
   }
 };
@@ -150,40 +231,82 @@ export const getMe = async (req, res) => {
 export const refreshAuth = async (req, res) => {
   try {
     const refreshToken = req.cookies?.refreshToken;
-    if (!refreshToken) {
+    if (!refreshToken || typeof refreshToken !== "string") {
       return res.status(401).json({ message: "Authentication required." });
     }
 
     let decoded;
     try {
-      // Hardened: Specify the expected signature algorithm HS256 to prevent key confusion attacks
-      decoded = jwt.verify(refreshToken, process.env.JWT_SECRET, { algorithms: ["HS256"] });
+      decoded = verifyRefreshToken(refreshToken);
     } catch {
+      clearAuthCookies(res);
       return res.status(401).json({ message: "Authentication required." });
     }
 
-    if (decoded.type !== "refresh") {
+    if (decoded.type !== "refresh" || !isValidUuid(decoded.userId)) {
+      clearAuthCookies(res);
       return res.status(401).json({ message: "Authentication required." });
     }
 
-    // Optimize performance by selecting only specific fields and using .lean()
-    const user = await User.findById(decoded.userId)
-      .select('_id name email picture credits role lastLoginAt createdAt isActive')
-      .lean();
-    if (!user || !user.isActive) {
-      res.clearCookie("token", COOKIE_OPTIONS);
-      res.clearCookie("refreshToken", COOKIE_OPTIONS);
+    const currentHash = hashToken(refreshToken);
+    const now = new Date();
+
+    const tokenRecord = await prisma.refreshToken.findUnique({
+      where: { tokenHash: currentHash },
+      include: { user: true },
+    });
+
+    if (
+      !tokenRecord ||
+      tokenRecord.revokedAt !== null ||
+      tokenRecord.expiresAt <= now ||
+      !tokenRecord.user ||
+      tokenRecord.user.isActive === false
+    ) {
+      await prisma.refreshToken.updateMany({
+        where: { userId: decoded.userId, revokedAt: null },
+        data: { revokedAt: now },
+      });
+      clearAuthCookies(res);
       return res.status(401).json({ message: "Authentication required." });
     }
 
-    const newToken = genAccessToken(user._id, user.role);
-    const newRefreshToken = genRefreshToken(user._id, user.role);
+    const newAccessToken = genAccessToken(tokenRecord.user.id, tokenRecord.user.role);
+    const newRefreshToken = genRefreshToken(tokenRecord.user.id, tokenRecord.user.role);
 
-    res.cookie("token", newToken, TOKEN_COOKIE_OPTIONS);
+    const rotated = await prisma.$transaction(async (tx) => {
+      const revoked = await tx.refreshToken.updateMany({
+        where: { id: tokenRecord.id, revokedAt: null },
+        data: { revokedAt: now },
+      });
+      if (revoked.count === 0) {
+        return false;
+      }
+      await tx.refreshToken.create({
+        data: {
+          userId: tokenRecord.user.id,
+          tokenHash: hashToken(newRefreshToken),
+          expiresAt: new Date(Date.now() + REFRESH_TTL_MS),
+        },
+      });
+      return true;
+    });
+
+    if (!rotated) {
+      await prisma.refreshToken.updateMany({
+        where: { userId: tokenRecord.user.id, revokedAt: null },
+        data: { revokedAt: now },
+      });
+      clearAuthCookies(res);
+      return res.status(401).json({ message: "Authentication required." });
+    }
+
+    res.cookie("token", newAccessToken, ACCESS_COOKIE_OPTIONS);
     res.cookie("refreshToken", newRefreshToken, REFRESH_COOKIE_OPTIONS);
 
-    return res.status(200).json(sanitizeUser(user));
+    return res.status(200).json(serializeUser(tokenRecord.user));
   } catch (error) {
+    console.error("Refresh auth error:", error.message);
     return res.status(500).json({ message: "Failed to refresh session." });
   }
 };

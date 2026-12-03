@@ -1,40 +1,69 @@
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
 
-// Main token used by the existing auth flow (access token, 7-day expiry)
+export const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function isValidUuid(value) {
+  return typeof value === "string" && UUID_REGEX.test(value);
+}
+
+export function getAccessSecret() {
+  const secret = process.env.JWT_ACCESS_SECRET || process.env.JWT_SECRET;
+  if (!secret) {
+    throw new Error("JWT_ACCESS_SECRET (or JWT_SECRET) environment variable is not configured.");
+  }
+  return secret;
+}
+
+export function getRefreshSecret() {
+  const secret = process.env.JWT_REFRESH_SECRET || process.env.JWT_SECRET;
+  if (!secret) {
+    throw new Error("JWT_REFRESH_SECRET (or JWT_SECRET) environment variable is not configured.");
+  }
+  return secret;
+}
+
 export function genToken(userId, role = "user") {
   const jti = crypto.randomUUID();
-  return jwt.sign({ userId, role, jti, type: "access" }, process.env.JWT_SECRET, {
+  return jwt.sign({ userId, role, jti, type: "access" }, getAccessSecret(), {
     expiresIn: "7d",
   });
 }
 
-// Short-lived access token (used by token-rotation flow)
 export function genAccessToken(userId, role = "user") {
   const jti = crypto.randomUUID();
-  return jwt.sign({ userId, role, jti, type: "access" }, process.env.JWT_SECRET, {
+  return jwt.sign({ userId, role, jti, type: "access" }, getAccessSecret(), {
     expiresIn: "15m",
   });
 }
 
-// Long-lived refresh token
 export function genRefreshToken(userId, role = "user") {
   const jti = crypto.randomUUID();
-  return jwt.sign({ userId, role, jti, type: "refresh" }, process.env.JWT_SECRET, {
+  return jwt.sign({ userId, role, jti, type: "refresh" }, getRefreshSecret(), {
     expiresIn: "30d",
   });
 }
 
+export function verifyAccessToken(token) {
+  return jwt.verify(token, getAccessSecret(), { algorithms: ["HS256"] });
+}
+
+export function verifyRefreshToken(token) {
+  return jwt.verify(token, getRefreshSecret(), { algorithms: ["HS256"] });
+}
+
 export function verifyToken(token) {
   try {
-    // Hardened: Specify the expected signature algorithm HS256 to prevent key confusion attacks
-    const decoded = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ["HS256"] });
+    const decoded = verifyAccessToken(token);
     return { valid: true, decoded };
   } catch (error) {
-    if (error.name === "TokenExpiredError")
+    if (error.name === "TokenExpiredError") {
       return { valid: false, reason: "expired" };
-    if (error.name === "JsonWebTokenError")
+    }
+    if (error.name === "JsonWebTokenError") {
       return { valid: false, reason: "invalid" };
+    }
     return { valid: false, reason: "error" };
   }
 }

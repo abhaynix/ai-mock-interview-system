@@ -11,6 +11,7 @@ process.env.FIREBASE_PRIVATE_KEY =
 export default {
   transform: {},
   testEnvironment: "node",
+  testPathIgnorePatterns: ["/node_modules/", "/__tests__/helpers/"],
   extensionsToTreatAsEsm: [],
   moduleNameMapper: {
     "^(\\.{1,2}/.*)\\.js$": "$1",

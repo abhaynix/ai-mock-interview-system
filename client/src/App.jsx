@@ -1,25 +1,31 @@
-import { useEffect } from "react";
-import { Route, Routes } from "react-router-dom";
-import { useDispatch } from "react-redux";
-import axios from "axios";
+import { useEffect, useState } from "react";
+import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { useDispatch, useSelector } from "react-redux";
+import api from "./api";
 import Home from "./pages/Home";
 import Auth from "./pages/Auth";
 import NavBar from "./components/NavBar";
 import Footer from "./components/Footer";
 import { setUserData } from "./redux/userSlice";
 import InterviewPage from "./pages/InterviewPage.jsx";
-const ServerUrl = import.meta.env.VITE_SERVER_URL || "http://localhost:8000";
+import Dashboard from "./pages/Dashboard.jsx";
+import InterviewHistory from "./pages/InterviewHistory.jsx";
+import Profile from "./pages/Profile.jsx";
+import ReportPage from "./pages/ReportPage.jsx";
 
 function App() {
   const dispatch = useDispatch();
+  const [sessionReady, setSessionReady] = useState(false);
 
   useEffect(() => {
     const getUser = async () => {
       try {
-        const result = await axios.get(ServerUrl + "/api/user/current-user", { withCredentials: true });
+        const result = await api.get("/api/user/current-user");
         dispatch(setUserData(result.data));
-      } catch (error) {
-        console.error("Error fetching user data:", error);
+      } catch {
+        dispatch(setUserData(null));
+      } finally {
+        setSessionReady(true);
       }
     };
 
@@ -31,15 +37,83 @@ function App() {
       <NavBar />
       <main className="flex-1">
         <Routes>
-        <Route path="/" element={<Home />} />
-        <Route path="/auth" element={<Auth />} />
-        <Route path="/interview" element={< InterviewPage/>} />
-        <Route path="*" element={<div>404 - Page Not Found</div>} />
+          <Route path="/" element={<Home />} />
+          <Route path="/auth" element={<Auth />} />
+          <Route
+            path="/interview"
+            element={
+              <Protected sessionReady={sessionReady}>
+                <InterviewPage />
+              </Protected>
+            }
+          />
+          <Route
+            path="/dashboard"
+            element={
+              <Protected sessionReady={sessionReady}>
+                <Dashboard />
+              </Protected>
+            }
+          />
+          <Route
+            path="/history"
+            element={
+              <Protected sessionReady={sessionReady}>
+                <InterviewHistory />
+              </Protected>
+            }
+          />
+          <Route
+            path="/profile"
+            element={
+              <Protected sessionReady={sessionReady}>
+                <Profile />
+              </Protected>
+            }
+          />
+          <Route
+            path="/report/:id"
+            element={
+              <Protected sessionReady={sessionReady}>
+                <ReportPage />
+              </Protected>
+            }
+          />
+          <Route
+            path="*"
+            element={
+              <div className="mx-auto max-w-xl px-6 py-20 text-center">
+                <h1 className="text-3xl font-semibold text-gray-900">404 - Page Not Found</h1>
+                <p className="mt-3 text-gray-600">
+                  The page you are looking for does not exist or has been moved.
+                </p>
+                <Link
+                  to="/"
+                  className="mt-6 inline-block rounded-full bg-black px-6 py-2.5 text-sm font-medium text-white hover:opacity-90 transition"
+                >
+                  Return Home
+                </Link>
+              </div>
+            }
+          />
         </Routes>
       </main>
       <Footer />
     </div>
   );
+}
+
+function Protected({ sessionReady, children }) {
+  const location = useLocation();
+  const authenticated = useSelector((state) => state.user.isAuthenticated);
+  if (!sessionReady) {
+    return (
+      <div className="mx-auto max-w-5xl px-5 py-20 text-center text-gray-600">
+        Restoring your session…
+      </div>
+    );
+  }
+  return authenticated ? children : <Navigate to="/auth" replace state={{ from: location }} />;
 }
 
 export default App;

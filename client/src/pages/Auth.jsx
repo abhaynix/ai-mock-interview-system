@@ -16,42 +16,50 @@ import {
 } from "../redux/userSlice";
 import { useNavigate, useLocation } from "react-router-dom";
 import { appConfig } from "../config";
-import axios from "axios";
-
-const ServerUrl = import.meta.env.VITE_SERVER_URL || "http://localhost:8000";
+import api from "../api";
 
 function Auth({ isModal = false }) {
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const location = useLocation();
 
-  // Selectors
   const loading = useSelector(selectIsLoading);
   const isAuthenticated = useSelector(selectIsAuthenticated);
   const userData = useSelector(selectUser);
+  const authError = useSelector((state) => state.user.error);
 
   useEffect(() => {
-    if (isAuthenticated && userData) {
-      const from = location.state?.from || "/";
-      navigate(from);
+    dispatch(setError(null));
+  }, [dispatch]);
+
+  useEffect(() => {
+    if (isAuthenticated && userData && !isModal) {
+      const fromLocation = location.state?.from;
+      const target =
+        fromLocation && typeof fromLocation === "object"
+          ? `${fromLocation.pathname || "/"}${fromLocation.search || ""}`
+          : fromLocation || "/";
+      navigate(target, { replace: true });
     }
-  }, [isAuthenticated, userData, navigate, location.state]);
+  }, [isAuthenticated, userData, isModal, navigate, location.state]);
 
   const handleGoogleAuth = async () => {
     try {
+      dispatch(setError(null));
       dispatch(setLoading(true));
       const response = await signInWithPopup(auth, provider);
-      const User = response.user;
-      const name = User.displayName;
-      const photo = User.photoURL;
-
-      const idToken = await User.getIdToken();
-      const result = await axios.post(ServerUrl + "/api/auth/google",
-        { idToken, name, photo }, { withCredentials: true });
+      const firebaseUser = response.user;
+      const idToken = await firebaseUser.getIdToken();
+      const result = await api.post("/api/auth/google", { idToken });
       dispatch(setUserData(result.data));
     } catch (error) {
-      console.log(error);
-      dispatch(setError(error.message));
+      const message =
+        error.response?.data?.message ||
+        (error.code === "auth/popup-closed-by-user"
+          ? "Sign-in popup was closed before completing authentication."
+          : error.message) ||
+        "Google sign-in failed. Please try again.";
+      dispatch(setError(message));
       dispatch(setUserData(null));
     } finally {
       dispatch(setLoading(false));
@@ -60,8 +68,15 @@ function Auth({ isModal = false }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#f3f3f3] flex items-center justify-center">
+      <div
+        className={
+          isModal
+            ? "mx-auto w-full max-w-md px-6 py-14 rounded-3xl shadow-lg bg-white flex flex-col items-center justify-center gap-3"
+            : "min-h-screen bg-[#f3f3f3] flex flex-col items-center justify-center gap-3"
+        }
+      >
         <div className="w-8 h-8 border-2 border-gray-300 border-t-black rounded-full animate-spin" />
+        <p className="text-sm text-gray-500">Signing you in…</p>
       </div>
     );
   }
@@ -104,13 +119,22 @@ function Auth({ isModal = false }) {
           unlock detailed performance insights.
         </p>
 
+        {authError && (
+          <div
+            role="alert"
+            className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 text-center"
+          >
+            {authError}
+          </div>
+        )}
+
         <motion.button
           type="button"
           onClick={handleGoogleAuth}
           whileHover={{ opacity: 0.9, scale: 1.03 }}
           whileTap={{ scale: 0.98 }}
           aria-label="Continue with Google"
-          className="w-full flex items-center justify-center gap-3 py-3 bg-black text-white rounded-full shadow-md font-medium select-none transition focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40 focus-visible:ring-offset-2 focus-visible:ring-offset-black disabled:opacity-70 disabled:cursor-not-allowed"
+          className="w-full flex items-center justify-center gap-3 py-3 bg-black text-white rounded-full shadow-md font-medium select-none transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:opacity-70 disabled:cursor-not-allowed cursor-pointer"
         >
           <FcGoogle size={20} />
           Continue with Google

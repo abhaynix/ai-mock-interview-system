@@ -4,6 +4,7 @@ import { BsRobot, BsTwitterX, BsLinkedin, BsGithub, BsEnvelope } from "react-ico
 
 const navLinks = [
   { label: "Home", href: "/" },
+  { label: "Dashboard", href: "/dashboard" },
   { label: "Interview", href: "/interview" },
   { label: "History", href: "/history" },
 ];
@@ -55,13 +56,13 @@ function Footer() {
             <ul className="space-y-3">
               {navLinks.map((link) => (
                 <li key={link.href}>
-                  <a
-                    href={link.href}
+                  <Link
+                    to={link.href}
                     className="group relative inline-block text-gray-500 text-sm hover:text-green-600 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md px-1 -mx-1"
                   >
                     {link.label}
                     <span className="absolute -bottom-0.5 left-0 h-px w-0 bg-emerald-600 transition-all duration-200 group-hover:w-full" />
-                  </a>
+                  </Link>
                 </li>
               ))}
             </ul>

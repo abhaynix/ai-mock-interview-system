@@ -1,143 +1,130 @@
 # InterviewIQ.AI — AI Mock Interview System
 
-A full-stack, AI-powered mock interview platform. Candidates upload a resume (or enter details manually); the backend extracts structured data and uses Groq to generate tailored interview questions and feedback.
+A full-stack, AI-powered mock interview platform built with React, Express, **Neon Serverless PostgreSQL (Prisma)**, Firebase Authentication, and Google Gemini.
 
-## Tech Stack
+Candidates sign in with Google, optionally upload a PDF resume for AI extraction, configure their target role/experience/category, complete a timed text or voice interview with browser speech synthesis & speech recognition, and review comprehensive per-question and aggregate performance reports.
 
-| Layer | Technology (versions from `package.json`) |
-|-------|-------------------------------------------|
-| Frontend | React `19.2`, Vite `8.0`, React Router `7.14`, Tailwind CSS `4.2` (`@tailwindcss/vite`), Redux Toolkit `2.11` + react-redux `9.2`, Firebase Auth `12.12`, axios `1.15`, sonner `2.0`, motion `12.38` (framer-motion also present), lucide-react `1.8`, react-icons `5.6`, clsx `2.1`, tailwind-merge `3.5` |
-| Backend | Node.js + Express `4.22`, Mongoose `7.8` (MongoDB driver bundled), jsonwebtoken `9.0`, cookie-parser `1.4.7`, cors `2.8.6`, helmet `8.2`, dotenv `16.6`, firebase-admin `13.10`, multer `2.2` (resume upload), pdfjs-dist `6.1` (PDF text extraction), uuid `10.0`, axios `1.18` |
-| AI | Groq `llama-3.3-70b-versatile` via `https://api.groq.com/openai/v1/chat/completions` (key: `GROQ_API_KEY`) |
-| Database | MongoDB (local or Atlas) via Mongoose |
+## Architecture & Tech Stack
 
-> Notes: `react-hook-form`, `zod`, and `express-rate-limit` are present in `package.json` but are **not yet wired into application code**. The AI client lives in `server/services/openRouter.service.js` (name is legacy — it calls Groq, not OpenRouter).
+| Layer | Technology |
+|---|---|
+| Frontend | React 19, Vite 8, React Router 7, Tailwind CSS 4 (`@tailwindcss/vite`), Redux Toolkit 2, Axios, Firebase Auth 12, Motion, Lucide/React Icons |
+| Backend | Node.js, Express 4, Prisma ORM 6 (`@prisma/client`), JSON Web Tokens (`jsonwebtoken`), Cookie Parser, Helmet, CORS, Express Rate Limit, Firebase Admin SDK 13, Multer 2, `pdfjs-dist` |
+| Database | Neon Serverless PostgreSQL (`users`, `resumes`, `interviews`, `questions`, `answers`, `credit_transactions`, `refresh_tokens`) |
+| AI Provider | Google Gemini (`https://generativelanguage.googleapis.com/v1beta/models/<GEMINI_MODEL>:generateContent`, default `gemini-2.5-flash-lite`) in `server/services/openRouter.service.js` |
+
+> `client/` and `server/` are two independent npm packages (no workspace tooling). Install and run commands separately in each directory.
 
 ## Prerequisites
 
-- Node.js (LTS recommended; no `engines` constraint is set in either `package.json`).
-- A MongoDB instance (local `mongod` or Atlas connection string).
-- A Firebase project (for Google Sign-In) and a Groq API key.
+- Node.js 20+ (LTS recommended)
+- A [Neon](https://neon.com/) PostgreSQL project (pooled `DATABASE_URL` + direct `DIRECT_URL`)
+- Firebase project with Google Sign-In enabled + Firebase Admin service account credentials
+- Google Gemini API key (`GEMINI_API_KEY`)
 
-This is **not** a monorepo with workspace tooling — `client/` and `server/` are two independent packages. Install and run them separately.
+## Neon PostgreSQL & Environment Setup
 
-## Setup
+### 1. Neon Connection Strings
 
-### Backend (`/server`)
-```bash
-cd server
-npm install
-```
-Create `server/.env`:
+In your Neon Console:
+1. Copy the **pooled** connection string (hostname includes `-pooler` with `?sslmode=require`) into `DATABASE_URL`.
+2. Copy the **direct** (non-pooled) connection string into `DIRECT_URL` (used by Prisma Migrate).
+
+### 2. Backend (`server/.env`)
+
+Copy `server/.env.example` to `server/.env` and configure:
+
 ```env
 PORT=8000
-MONGODB_URL=mongodb://localhost:27017/ai-mock-interview-system
-JWT_SECRET=your_super_secret_jwt_key
+NODE_ENV=development
 CLIENT_URL=http://localhost:5173
+
+# Neon Serverless PostgreSQL
+DATABASE_URL=postgresql://USER:PASSWORD@HOST-pooler/DBNAME?sslmode=require
+DIRECT_URL=postgresql://USER:PASSWORD@HOST/DBNAME?sslmode=require
+
+# JWT Secrets
+JWT_ACCESS_SECRET=your-super-secret-access-jwt-key-change-in-production
+JWT_REFRESH_SECRET=your-super-secret-refresh-jwt-key-change-in-production
 
 # Firebase Admin SDK
 FIREBASE_PROJECT_ID=your-firebase-project-id
-FIREBASE_CLIENT_EMAIL=firebase-adminsdk@example.iam.gserviceaccount.com
-FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+FIREBASE_CLIENT_EMAIL=firebase-adminsdk-xxxxx@your-project.iam.gserviceaccount.com
+FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nYOUR_PRIVATE_KEY_HERE\n-----END PRIVATE KEY-----\n"
 
-# Groq (REQUIRED — AI calls fail without it)
-GROQ_API_KEY=your_groq_api_key
-```
-> Keep `FIREBASE_PRIVATE_KEY` as a literal `\n` (single backslash-n); the server converts `\\n` → newline at runtime. `PORT` must be `8000` to match the client's default `VITE_SERVER_URL` (`http://localhost:8000`).
-
-```bash
-npm run dev      # nodemon
+# Google Gemini API
+GEMINI_API_KEY=your-gemini-api-key
+GEMINI_MODEL=gemini-2.5-flash-lite
 ```
 
-### Frontend (`/client`)
+> Keep `FIREBASE_PRIVATE_KEY` with literal `\n` escapes; the server converts `\\n` to newlines at runtime.
+
+### 3. Frontend (`client/.env`)
+
+Copy `client/.env.example` to `client/.env` and configure:
+
+```env
+VITE_SERVER_URL=http://localhost:8000
+VITE_FIREBASE_API_KEY=your-firebase-api-key
+VITE_FIREBASE_AUTH_DOMAIN=your-project.firebaseapp.com
+VITE_FIREBASE_PROJECT_ID=your-firebase-project-id
+VITE_FIREBASE_STORAGE_BUCKET=your-project.appspot.com
+VITE_FIREBASE_MESSAGING_SENDER_ID=123456789
+VITE_FIREBASE_APP_ID=1:123456789:web:abcdef123456
+```
+
+## Installation & Development Commands
+
 ```bash
+# Backend
+cd server
+npm install
+npx prisma generate
+npx prisma migrate deploy   # Applies SQL migrations to Neon PostgreSQL
+npm run dev                 # Starts Express with nodemon on PORT (default 8000)
+
+# Optional: seed a demo candidate
+npm run prisma:seed
+
+# Frontend (in a separate terminal)
 cd client
 npm install
+npm run dev                 # Starts Vite dev server on http://localhost:5173
 ```
-Create `client/.env` (Firebase web config):
-```env
-VITE_FIREBASE_API_KEY=your_api_key
-VITE_FIREBASE_AUTH_DOMAIN=your_project_id.firebaseapp.com
-VITE_FIREBASE_PROJECT_ID=your_project_id
-VITE_FIREBASE_STORAGE_BUCKET=your_project_id.appspot.com
-VITE_FIREBASE_MESSAGING_SENDER_ID=your_sender_id
-VITE_FIREBASE_APP_ID=your_app_id
-# Optional — defaults to http://localhost:8000
-# VITE_SERVER_URL=http://localhost:8000
-```
+
+## Testing, Linting & Production Build
+
 ```bash
-npm run dev       # vite (port 5173)
+# Server automated tests (Jest + Supertest + relational Prisma test suite)
+cd server
+npm test
+
+# Frontend lint & production build
+cd client
+npm run lint
+npm run build
+npm run preview
 ```
 
-## Scripts
+## Legacy MongoDB Data Migration
 
-| Package | Command | Purpose |
-|---------|---------|---------|
-| server | `npm run dev` | nodemon dev server |
-| server | `npm start` | production start (`node server.js`) |
-| server | `npm test` | Jest (`--experimental-vm-modules`, `--force-exit`) |
-| server | `npm run test:authcat` | targets `__tests__/authcat-validation.test.js` (file not present yet) |
-| client | `npm run dev` | vite dev server |
-| client | `npm run build` | production build |
-| client | `npm run lint` | ESLint (flat config) |
-| client | `npm run preview` | preview built output |
+If migrating historical data from an existing MongoDB deployment to Neon PostgreSQL:
 
-> **Testing status:** Test tooling is wired but **no test specs exist in the repo yet**; `npm run test:authcat` points at a not-yet-created file. `npm test` currently runs with zero tests.
-
-## API
-
-Base URL: `http://localhost:8000` (path prefix `/api`). Auth: JWT in the `token` HttpOnly cookie (set by `/api/auth/google`).
-
-| Method | Path | Auth | Notes |
-|--------|------|------|-------|
-| POST | `/api/auth/google` | public | Verifies Firebase ID token, issues 7-day `access` JWT cookie, upserts user |
-| POST | `/api/auth/logout` | optional | Clears `token` cookie |
-| GET  | `/api/auth/me` | required | Current user |
-| GET  | `/api/user/current-user` | required | Current user (used by client bootstrap) |
-| POST | `/api/interview/resume` | required | Multipart `resume` PDF → analysis (same handler as below) |
-| POST | `/api/resume/analyze` | required | Multipart `resume` PDF → text extraction + Groq → `{role, experience, skills, projects, resumeText}` |
-| POST | `/api/interview/generate-question` | required | Body `{role, experience, mode, resumeText, skills, projects}` → 5 questions, deducts 50 credits |
-| POST | `/api/interview/submit-answer` | required | Body `{interviewId, questionIndex, answer, timeTaken}` → score/feedback |
-| GET  | `/api/interview/finish` | required | Finalize interview |
-
-> `analyzeResume` is mounted at **both** `/api/interview/resume` and `/api/resume/analyze` (identical behavior).
-
-## Core Features (verified in code)
-
-- **Google Sign-In** — Firebase Admin verifies the ID token; backend issues a stateless JWT cookie.
-- **Resume analysis** — PDF uploaded server-side, text extracted with `pdfjs-dist`, then sent to Groq to extract role / experience / skills / projects.
-- **AI interview generation** — Groq produces 5 mode-specific questions; each generation costs 50 credits (users start with 100).
-- **Interview session & answers** — candidates answer; backend scores and gives feedback per question.
-- **Results & report** — final performance report rendered in-step (Step 3) of the interview flow.
-- **Credits** — tracked on the `User` model, deducted per generated interview.
-
-Not yet implemented (do not document as features): Dashboard, History, and Profile pages; refresh-token rotation; rate limiting.
-
-## Folder Structure
-
-```
-ai-mock-interview-system/
-├── client/                      # React frontend
-│   └── src/
-│       ├── components/          # AuthModel, NavBar, Footer, Step1SetUp, Step2Interview, Step3Report
-│       ├── pages/               # Home, Auth, InterviewPage, InterviewReport (unused)
-│       ├── redux/               # store.js, userSlice.js
-│       ├── utils/               # firebase.js
-│       ├── App.jsx
-│       └── main.jsx             # Redux <Provider> + <BrowserRouter>
-├── server/                      # Express backend
-│   ├── config/                  # connectDB.js, token.js
-│   ├── controllers/             # auth, user, interview
-│   ├── middleware/              # isAuth.js (JWT), multer.js (upload)
-│   ├── models/                  # user.model.js, interview.model.js
-│   ├── routers/                 # auth, user, interview, resume
-│   ├── services/                # openRouter.service.js (Groq client)
-│   └── server.js
-├── Dockerfile
-└── README.md
+```bash
+cd server
+npm install --no-save mongodb
+MONGODB_URL="mongodb+srv://..." DATABASE_URL="postgresql://..." node scripts/migrate-mongo-to-neon.js --dry-run
+MONGODB_URL="mongodb+srv://..." DATABASE_URL="postgresql://..." node scripts/migrate-mongo-to-neon.js
 ```
 
-## Known Constraints
+The script uses deterministic UUIDs so it is safe to re-run without duplicating records and never modifies source MongoDB data.
 
-- **Groq rate limits** (llama-3.3-70b-versatile free tier is commonly ~30 RPM / 1,000 RPD / 12,000 TPM — *verify against current Groq docs*, as limits vary by tier). Each interview triggers 1–2 Groq calls.
-- The `token` cookie is a single 7-day `access` token; there is currently no refresh flow.
+## Production Deployment
+
+1. Run Prisma migrations against the Neon direct URL:
+   ```bash
+   cd server && npx prisma migrate deploy
+   ```
+2. Set `NODE_ENV=production` on the backend (`Secure` + `SameSite=None` cookies, `trust proxy` enabled), `CLIENT_URL` to your HTTPS frontend origin(s), and `DATABASE_URL` to your Neon pooled connection string (`?sslmode=require`).
+3. Build the frontend with `VITE_SERVER_URL` pointing to your HTTPS backend origin (`cd client && npm run build`).
+4. Docker support is provided via `docker-compose.yml`, `server/Dockerfile`, and `client/Dockerfile`.

@@ -7,6 +7,9 @@ import {
   generateQuestion,
   submitAnswer,
   finishInterview,
+  getInterviewReport,
+  getInterviewHistory,
+  getInterviewDashboard,
 } from "../controllers/interview.controller.js";
 
 const interviewRouter = express.Router();
@@ -26,5 +29,8 @@ interviewRouter.post(
 );
 interviewRouter.post("/submit-answer", isAuth, sessionLimiter, submitAnswer);
 interviewRouter.post("/finish", isAuth, sessionLimiter, finishInterview);
+interviewRouter.get("/history", isAuth, sessionLimiter, getInterviewHistory);
+interviewRouter.get("/dashboard", isAuth, sessionLimiter, getInterviewDashboard);
+interviewRouter.get("/:id", isAuth, sessionLimiter, getInterviewReport);
 
 export default interviewRouter;

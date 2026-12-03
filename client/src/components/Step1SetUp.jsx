@@ -9,8 +9,7 @@ import {
   FaTimes,
   FaCheckCircle,
 } from "react-icons/fa";
-import axios from "axios";
-import { serverUrl } from "../config";
+import api from "../api";
 import { useSelector, useDispatch } from "react-redux";
 import { setUserData } from "../redux/userSlice";
 // Must match the contract enforced by POST /api/interview/generate-question.
@@ -37,6 +36,7 @@ function Step1SetUp({ onStart }) {
   const [loading, setLoading] = useState(false);
   const {userData}= useSelector((state)=>state.user);
   const dispatch = useDispatch();
+  const requestIdRef = React.useRef(null);
   const [role, setRole] = useState("");
   const [experience, setExperience] = useState("");
   const [mode, setMode] = useState("Technical");
@@ -130,8 +130,6 @@ function Step1SetUp({ onStart }) {
       }
     };
 
-    const currentTrigger = uploadTriggerRef.current;
-
     window.addEventListener("keydown", handleKeyDown);
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
@@ -140,6 +138,30 @@ function Step1SetUp({ onStart }) {
       }
     };
   }, [isUploadOpen]);
+
+  const MAX_FILE_SIZE = 5 * 1024 * 1024;
+  const hasEnoughCredits = (userData?.credits ?? 0) >= 50;
+
+  const handleSelectFile = (file) => {
+    if (!file) return;
+    const isPdf =
+      file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
+    if (!isPdf) {
+      setAnalysisStatus("error");
+      setAnalysisError("Only PDF files are allowed.");
+      return;
+    }
+    if (file.size > MAX_FILE_SIZE) {
+      setAnalysisStatus("error");
+      setAnalysisError("File exceeds the 5MB size limit.");
+      return;
+    }
+    setAnalysisStatus(null);
+    setAnalysisError("");
+    setAnalysisResult(null);
+    setResumeFile(file);
+    requestIdRef.current = null;
+  };
 
   const validate = () => {
     const newErrors = {};
@@ -165,23 +187,21 @@ function Step1SetUp({ onStart }) {
     try {
       const formData = new FormData();
       formData.append("resume", resumeFile);
-      const response = await axios.post(`${serverUrl}/api/resume/analyze`, formData, {
+      const response = await api.post("/api/resume/analyze", formData, {
         headers: { "Content-Type": "multipart/form-data" },
-        withCredentials: true,
       });
-      console.log("Resume analysis server data:", response.data);
       setAnalysisResult(response.data);
       const r = response.data?.role;
       const e = response.data?.experience;
       if (r && String(r).trim()) setRole(r);
       if (e && String(e).trim()) setExperience(e);
+      requestIdRef.current = null;
       setAnalysisStatus("success");
       setTimeout(() => {
         setIsUploadOpen(false);
       }, 1300);
     } catch (error) {
       console.error("Resume analysis failed:", error);
-      console.log("Resume analysis server error data:", error.response?.data);
       setAnalysisStatus("error");
       setAnalysisError(
         error.response?.data?.message || "Failed to analyze resume. Please try again."
@@ -193,24 +213,29 @@ function Step1SetUp({ onStart }) {
 
   const handleStart = async () => {
     if (!validate()) return;
+    if (!hasEnoughCredits) {
+      setErrors({ submit: "Not enough credits. At least 50 credits are required to start an interview." });
+      return;
+    }
     setLoading(true);
+    setErrors({});
     try {
       const resumeText = analysisResult?.resumeText || "";
+      const resumeId = analysisResult?.resumeId || undefined;
       const skills = toCleanList(analysisResult?.skills);
       const projects = toCleanList(analysisResult?.projects);
-      const result = await axios.post(
-        `${serverUrl}/api/interview/generate-question`,
-        { role, experience, mode, resumeText, skills, projects },
-        { withCredentials: true }
+      requestIdRef.current ||= crypto.randomUUID();
+      const result = await api.post(
+        "/api/interview/generate-question",
+        { role, experience, mode, resumeText, resumeId, skills, projects, requestId: requestIdRef.current }
       );
-      console.log(result.data);
       if (userData) {
         dispatch(setUserData({ ...userData, credits: result.data.creditLeft }));
       }
+      requestIdRef.current = null;
       setLoading(false);
       onStart(result.data);
     } catch (error) {
-      console.log("generate-question error:", error.response?.data || error.message);
       setErrors({
         submit:
           error.response?.data?.message ||
@@ -323,7 +348,10 @@ function Step1SetUp({ onStart }) {
                   maxLength={100}
                   placeholder="e.g., Frontend Developer, DevOps Engineer"
                   value={role}
-                  onChange={(e) => setRole(e.target.value)}
+                  onChange={(e) => {
+                    setRole(e.target.value);
+                    requestIdRef.current = null;
+                  }}
                   onBlur={() => validate()}
                   className={`w-full pl-11 pr-4 py-3 text-gray-800 placeholder:text-gray-400 border rounded-xl focus:ring-4 focus:ring-emerald-500/15 focus:border-emerald-500 outline-none transition ${errors.role ? "border-red-300 bg-red-50" : "border-gray-200"
                     }`}
@@ -346,7 +374,10 @@ function Step1SetUp({ onStart }) {
                   maxLength={100}
                   placeholder="e.g., 3 years, Senior, Mid-level"
                   value={experience}
-                  onChange={(e) => setExperience(e.target.value)}
+                  onChange={(e) => {
+                    setExperience(e.target.value);
+                    requestIdRef.current = null;
+                  }}
                   onBlur={() => validate()}
                   className={`w-full pl-11 pr-4 py-3 text-gray-800 placeholder:text-gray-400 border rounded-xl focus:ring-4 focus:ring-emerald-500/15 focus:border-emerald-500 outline-none transition ${errors.experience
                       ? "border-red-300 bg-red-50"
@@ -374,7 +405,10 @@ function Step1SetUp({ onStart }) {
                     key={m.id}
                     id={`mode-option-${m.id}`}
                     type="button"
-                    onClick={() => setMode(m.id)}
+                    onClick={() => {
+                      setMode(m.id);
+                      requestIdRef.current = null;
+                    }}
                     role="radio"
                     aria-checked={mode === m.id}
                     tabIndex={mode === m.id ? 0 : -1}
@@ -468,6 +502,17 @@ function Step1SetUp({ onStart }) {
             </motion.div>
           )}
           <div className="mt-6">
+            <div className="mb-3 flex items-center justify-between rounded-xl bg-gray-50 px-4 py-2.5 text-xs text-gray-600 border border-gray-200">
+              <span>Session cost: <strong>50 credits</strong></span>
+              <span className={hasEnoughCredits ? "text-emerald-700 font-medium" : "text-red-600 font-medium"}>
+                Available: {userData?.credits ?? 0} credits
+              </span>
+            </div>
+            {!hasEnoughCredits && (
+              <p className="mb-3 text-sm text-red-600 text-center" role="alert">
+                You need at least 50 credits to start a new interview.
+              </p>
+            )}
             {errors.submit && (
               <p className="mb-3 text-sm text-red-500 text-center" role="alert">
                 {errors.submit}
@@ -475,7 +520,7 @@ function Step1SetUp({ onStart }) {
             )}
             <motion.button
               onClick={handleStart}
-              disabled={!role || !experience || loading}
+              disabled={!role.trim() || !experience.trim() || !hasEnoughCredits || loading}
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.97 }}
               className="w-full px-6 py-3 rounded-xl bg-emerald-600 text-white font-semibold text-base shadow-lg shadow-emerald-600/25 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none transition flex items-center justify-center gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
@@ -513,7 +558,6 @@ function Step1SetUp({ onStart }) {
             role="dialog"
             aria-modal="true"
             aria-labelledby="upload-resume-title"
-            ref={modalRef}
             className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl p-6"
           >
             <button
@@ -562,9 +606,7 @@ function Step1SetUp({ onStart }) {
                 setIsDragging(false);
                 if (analysisStatus !== "success") {
                   const file = e.dataTransfer.files?.[0];
-                  if (file && file.type === "application/pdf") {
-                    setResumeFile(file);
-                  }
+                  handleSelectFile(file);
                 }
               }}
               role={analysisStatus === "success" ? undefined : "button"}
@@ -588,12 +630,11 @@ function Step1SetUp({ onStart }) {
                 key={resumeFile ? resumeFile.name : "empty-file-input"}
                 type="file"
                 id="resumeUpload"
-                key={resumeFile ? resumeFile.name : "empty"}
-                accept="application/pdf"
+                accept="application/pdf,.pdf"
                 className="hidden"
                 onChange={(e) => {
-                  const file = e.target.files[0];
-                  if (file) setResumeFile(file);
+                  const file = e.target.files?.[0];
+                  handleSelectFile(file);
                 }}
               />
               {analysisStatus === "success" ? (

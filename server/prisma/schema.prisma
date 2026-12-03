@@ -1,0 +1,210 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserRole {
+  user
+  admin
+  superadmin
+}
+
+enum InterviewType {
+  HR
+  Technical
+  SystemDesign
+}
+
+enum InterviewStatus {
+  Incomplete
+  complete
+}
+
+enum QuestionDifficulty {
+  easy
+  medium
+  hard
+}
+
+enum AnswerType {
+  text
+  voice
+}
+
+enum AnswerStatus {
+  evaluated
+  unanswered
+  timed_out
+}
+
+enum CreditTransactionType {
+  initial_grant
+  interview_deduction
+  refund
+  manual_adjustment
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  firebaseUid  String?   @unique @map("firebase_uid")
+  name         String
+  email        String    @unique
+  profileImage String?   @map("profile_image")
+  credits      Int       @default(100)
+  role         UserRole  @default(user)
+  isActive     Boolean   @default(true) @map("is_active")
+  lastLoginAt  DateTime? @map("last_login_at") @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  interviews         Interview[]
+  answers            Answer[]
+  resumes            Resume[]
+  creditTransactions CreditTransaction[]
+  refreshTokens      RefreshToken[]
+
+  @@index([email])
+  @@index([firebaseUid])
+  @@index([createdAt(sort: Desc)])
+  @@index([isActive])
+  @@map("users")
+}
+
+model Resume {
+  id                String   @id @default(uuid()) @db.Uuid
+  userId            String   @map("user_id") @db.Uuid
+  originalFileName  String   @map("original_file_name")
+  fileType          String   @map("file_type")
+  fileSize          Int      @map("file_size")
+  storageKey        String?  @map("storage_key")
+  extractedText     String   @map("extracted_text") @db.Text
+  extractedSkills   Json     @default("[]") @map("extracted_skills") @db.JsonB
+  experienceSummary String?  @map("experience_summary")
+  projects          Json     @default("[]") @db.JsonB
+  analyzedRole      String?  @map("analyzed_role")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  interviews Interview[]
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("resumes")
+}
+
+model Interview {
+  id                String          @id @default(uuid()) @db.Uuid
+  userId            String          @map("user_id") @db.Uuid
+  resumeId          String?         @map("resume_id") @db.Uuid
+  role              String
+  experienceLevel   String          @map("experience_level")
+  interviewType     InterviewType   @map("interview_type")
+  status            InterviewStatus @default(Incomplete)
+  totalQuestions    Int             @default(5) @map("total_questions")
+  answeredQuestions Int             @default(0) @map("answered_questions")
+  averageScore      Float           @default(0) @map("average_score")
+  totalScore        Int             @default(0) @map("total_score")
+  duration          Int             @default(0)
+  generationKey     String?         @map("generation_key")
+  skillsSnapshot    Json            @default("[]") @map("skills_snapshot") @db.JsonB
+  projectsSnapshot  Json            @default("[]") @map("projects_snapshot") @db.JsonB
+  startedAt         DateTime        @default(now()) @map("started_at") @db.Timestamptz(6)
+  completedAt       DateTime?       @map("completed_at") @db.Timestamptz(6)
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user               User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resume             Resume?             @relation(fields: [resumeId], references: [id], onDelete: SetNull)
+  questions          Question[]
+  creditTransactions CreditTransaction[]
+
+  @@unique([userId, generationKey])
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+  @@map("interviews")
+}
+
+model Question {
+  id            String             @id @default(uuid()) @db.Uuid
+  interviewId   String             @map("interview_id") @db.Uuid
+  questionText  String             @map("question_text") @db.Text
+  difficulty    QuestionDifficulty
+  timeLimit     Int                @map("time_limit")
+  questionOrder Int                @map("question_order")
+  category      String
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  interview Interview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+  answer    Answer?
+
+  @@unique([interviewId, questionOrder])
+  @@index([interviewId, questionOrder])
+  @@map("questions")
+}
+
+model Answer {
+  id                   String       @id @default(uuid()) @db.Uuid
+  questionId           String       @unique @map("question_id") @db.Uuid
+  userId               String       @map("user_id") @db.Uuid
+  answerText           String       @default("") @map("answer_text") @db.Text
+  answerType           AnswerType   @default(text) @map("answer_type")
+  score                Int          @default(0)
+  technicalAccuracy    Int          @default(0) @map("technical_accuracy")
+  relevance            Int          @default(0)
+  completeness         Int          @default(0)
+  communicationQuality Int          @default(0) @map("communication_quality")
+  confidence           Int          @default(0)
+  feedback             String       @default("") @db.Text
+  strengths            Json         @default("[]") @db.JsonB
+  weaknesses           Json         @default("[]") @db.JsonB
+  suggestions          Json         @default("[]") @db.JsonB
+  suggestedAnswer      String       @default("") @map("suggested_answer") @db.Text
+  status               AnswerStatus @default(evaluated)
+  submittedAt          DateTime     @default(now()) @map("submitted_at") @db.Timestamptz(6)
+  createdAt            DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("answers")
+}
+
+model CreditTransaction {
+  id              String                @id @default(uuid()) @db.Uuid
+  userId          String                @map("user_id") @db.Uuid
+  interviewId     String?               @map("interview_id") @db.Uuid
+  amount          Int
+  transactionType CreditTransactionType @map("transaction_type")
+  description     String
+  idempotencyKey  String?               @unique @map("idempotency_key")
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  interview Interview? @relation(fields: [interviewId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([interviewId])
+  @@map("credit_transactions")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+}

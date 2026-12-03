@@ -5,11 +5,9 @@ import { selectUser, setUserData } from "../redux/userSlice";
 import { FaUserAstronaut } from "react-icons/fa";
 import { BsRobot, BsCoin } from "react-icons/bs";
 import { HiOutlineLogout } from "react-icons/hi";
-import { useNavigate } from "react-router-dom";
-import axios from "axios";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import api from "../api";
 import AuthModel from "./AuthModel";
-
-const ServerUrl = import.meta.env.VITE_SERVER_URL || "http://localhost:8000";
 
 function NavBar() {
   const userData = useSelector(selectUser);
@@ -17,6 +15,7 @@ function NavBar() {
   const [showUserPopup, setShowUserPopup] = useState(false);
   const [showAuth, setShowAuth] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
   const dispatch = useDispatch();
 
   const creditsRef = React.useRef(null);
@@ -49,24 +48,32 @@ function NavBar() {
 
   const handleLogout = async () => {
     try {
-      await axios.post(ServerUrl + "/api/auth/logout", {}, { withCredentials: true });
+      await api.post("/api/auth/logout");
+    } catch (error) {
+      console.error("Error during logout:", error);
+    } finally {
+      sessionStorage.removeItem("activeInterviewId");
       dispatch(setUserData(null));
       setShowCreditsPopup(false);
       setShowUserPopup(false);
       navigate("/auth");
-    } catch (error) {
-      console.error("Error during logout:", error);
     }
   };
 
+  const navLinkClass = (path) =>
+    `text-sm font-medium px-3 py-1.5 rounded-full transition-colors ${
+      location.pathname === path
+        ? "bg-emerald-50 text-emerald-700"
+        : "text-gray-600 hover:text-gray-900 hover:bg-gray-100"
+    }`;
+
   return (
-    <div className='bg-[#f3f3f3] flex justify-center px-4 pt-6'>
+    <div className="bg-[#f3f3f3] flex justify-center px-4 pt-6">
       <motion.div
         initial={{ opacity: 0, y: -40 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3 }}
-        className="w-full max-w-6xl bg-white rounded-[24px] shadow-sm border border-gray-200
-        px-8 py-4 flex items-center relative justify-between"
+        className="w-full max-w-6xl bg-white rounded-[24px] shadow-sm border border-gray-200 px-5 sm:px-8 py-4 flex items-center relative justify-between"
       >
         <button
           onClick={() => navigate("/")}
@@ -81,7 +88,21 @@ function NavBar() {
           </span>
         </button>
 
-        <div className="flex items-center gap-6 relative">
+        {userData && (
+          <nav aria-label="Primary" className="hidden md:flex items-center gap-2">
+            <Link to="/dashboard" className={navLinkClass("/dashboard")}>
+              Dashboard
+            </Link>
+            <Link to="/interview" className={navLinkClass("/interview")}>
+              Interview
+            </Link>
+            <Link to="/history" className={navLinkClass("/history")}>
+              History
+            </Link>
+          </nav>
+        )}
+
+        <div className="flex items-center gap-4 sm:gap-6 relative">
           <div className="relative" ref={creditsRef}>
             <button
               onClick={() => {
@@ -92,25 +113,34 @@ function NavBar() {
                 setShowCreditsPopup(!showCreditsPopup);
                 setShowUserPopup(false);
               }}
-              aria-label={userData ? `Credits: ${userData?.credits || 0}. Click to view details.` : "Sign in to view credits"}
+              aria-label={
+                userData
+                  ? `Credits: ${userData?.credits ?? 0}. Click to view details.`
+                  : "Sign in to view credits"
+              }
               aria-expanded={showCreditsPopup}
               aria-haspopup="true"
-              className="flex items-center gap-2 bg-gray-100 px-4 py-2 rounded-full text-md hover:bg-gray-200 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="flex items-center gap-2 bg-gray-100 px-4 py-2 rounded-full text-md hover:bg-gray-200 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
             >
               <BsCoin size={20} />
-              {userData?.credits || 0}
+              <span>{userData?.credits ?? 0}</span>
             </button>
             {showCreditsPopup && (
-              <div className="absolute right-0 mt-3 w-64 bg-white shadow-xl border border-gray-200
-                rounded-2xl p-5 z-50">
+              <div className="absolute right-0 mt-3 w-64 bg-white shadow-xl border border-gray-200 rounded-2xl p-5 z-50">
+                <p className="text-sm font-semibold text-gray-900 mb-1">
+                  Available Credits: {userData?.credits ?? 0}
+                </p>
                 <p className="text-sm text-gray-600 mb-4">
-                  Need more credits? You can purchase additional credits to continue your AI-powered mock interviews and unlock detailed performance insights.
+                  Each AI mock interview session uses 50 credits. View your full usage and interview statistics in your dashboard.
                 </p>
                 <button
-                  onClick={() => navigate("/pricing")}
-                  className="w-full bg-black text-white py-2 rounded-lg text-sm hover:bg-gray-800 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-emerald-500"
+                  onClick={() => {
+                    setShowCreditsPopup(false);
+                    navigate("/dashboard");
+                  }}
+                  className="w-full bg-black text-white py-2 rounded-lg text-sm hover:bg-gray-800 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-emerald-500 cursor-pointer"
                 >
-                  Buy More Credits
+                  Open Dashboard
                 </button>
               </div>
             )}
@@ -126,11 +156,10 @@ function NavBar() {
                 setShowUserPopup(!showUserPopup);
                 setShowCreditsPopup(false);
               }}
-              aria-label={userData ? `User menu for ${userData?.name || "anonymous"}` : "Sign in"}
+              aria-label={userData ? `User menu for ${userData?.name || "user"}` : "Sign in"}
               aria-expanded={showUserPopup}
               aria-haspopup="true"
-              className="w-9 h-9 rounded-full flex items-center justify-center overflow-hidden
-              font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="w-9 h-9 rounded-full flex items-center justify-center overflow-hidden font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
             >
               {userData?.picture ? (
                 <img src={userData.picture} alt="Profile" className="w-full h-full object-cover" />
@@ -141,20 +170,49 @@ function NavBar() {
               )}
             </button>
             {showUserPopup && (
-              <div className="absolute right-0 mt-3 w-48 bg-white shadow-xl border border-gray-200
-                rounded-xl p-4 z-50">
-                <p className="text-md text-gray-800 font-medium mb-2">
+              <div className="absolute right-0 mt-3 w-48 bg-white shadow-xl border border-gray-200 rounded-xl p-4 z-50">
+                <p className="text-md text-gray-800 font-medium mb-2 truncate">
                   {userData?.name || "User"}
                 </p>
                 <button
-                  onClick={() => navigate("/history")}
-                  className="w-full text-left text-sm py-2 px-2.5 rounded-lg text-gray-600 hover:text-emerald-600 hover:bg-emerald-50 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                  onClick={() => {
+                    setShowUserPopup(false);
+                    navigate("/dashboard");
+                  }}
+                  className="w-full text-left text-sm py-2 px-2.5 rounded-lg text-gray-600 hover:text-emerald-600 hover:bg-emerald-50 transition cursor-pointer"
+                >
+                  Dashboard
+                </button>
+                <button
+                  onClick={() => {
+                    setShowUserPopup(false);
+                    navigate("/interview");
+                  }}
+                  className="w-full text-left text-sm py-2 px-2.5 rounded-lg text-gray-600 hover:text-emerald-600 hover:bg-emerald-50 transition cursor-pointer"
+                >
+                  Start Interview
+                </button>
+                <button
+                  onClick={() => {
+                    setShowUserPopup(false);
+                    navigate("/profile");
+                  }}
+                  className="w-full text-left text-sm py-2 px-2.5 rounded-lg text-gray-600 hover:text-emerald-600 hover:bg-emerald-50 transition cursor-pointer"
+                >
+                  Profile
+                </button>
+                <button
+                  onClick={() => {
+                    setShowUserPopup(false);
+                    navigate("/history");
+                  }}
+                  className="w-full text-left text-sm py-2 px-2.5 rounded-lg text-gray-600 hover:text-emerald-600 hover:bg-emerald-50 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
                 >
                   Interview History
                 </button>
                 <button
                   onClick={handleLogout}
-                  className="w-full text-left text-sm py-2 px-2.5 flex items-center gap-2 text-red-500 hover:text-red-600 hover:bg-red-50/50 rounded-lg transition focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 mt-1"
+                  className="w-full text-left text-sm py-2 px-2.5 flex items-center gap-2 text-red-500 hover:text-red-600 hover:bg-red-50/50 rounded-lg transition focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 mt-1 cursor-pointer"
                 >
                   <HiOutlineLogout size={16} />
                   Logout
@@ -166,7 +224,6 @@ function NavBar() {
       </motion.div>
 
       {showAuth && <AuthModel onClose={() => setShowAuth(false)} />}
-
     </div>
   );
 }

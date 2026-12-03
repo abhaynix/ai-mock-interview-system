@@ -3,12 +3,20 @@
  * Single source of truth for all environment variables.
  * Everything must be prefixed with VITE_ to be exposed to client code.
  */
+const DEFAULT_SERVER_URL = "http://localhost:8000";
+
+function normalizeServerUrl(rawUrl) {
+  if (typeof rawUrl !== "string") {
+    return DEFAULT_SERVER_URL;
+  }
+  const trimmed = rawUrl.trim().replace(/\/+$/, "");
+  return trimmed || DEFAULT_SERVER_URL;
+}
+
 const config = {
-  serverUrl:
-    (import.meta.env.VITE_SERVER_URL).replace(
-      /\/+$/,
-      "",
-    ),
+  serverUrl: normalizeServerUrl(
+    import.meta.env.VITE_SERVER_URL || import.meta.env.VITE_API_URL
+  ),
 
   firebase: {
     apiKey: import.meta.env.VITE_FIREBASE_API_KEY,

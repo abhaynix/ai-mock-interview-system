@@ -1,418 +1,322 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import femaleVideo from "../assets/Videos/female-ai.mp4?url";
 import maleVideo from "../assets/Videos/male-ai.mp4?url";
 import Timer from "./Timer.jsx";
 import { motion } from "motion/react";
-import { FaMicrophone, FaMicrophoneSlash } from "react-icons/fa";
-import axios from "axios";
+import { FaMicrophone, FaMicrophoneSlash, FaVolumeMute, FaVolumeUp } from "react-icons/fa";
+import api from "../api";
 import { BsArrowRight } from "react-icons/bs";
 
-const ServerUrl = import.meta.env.VITE_SERVER_URL || "http://localhost:8000";
+const DIFFICULTY_STYLES = {
+  easy: "bg-emerald-50 text-emerald-700 border-emerald-200",
+  medium: "bg-amber-50 text-amber-700 border-amber-200",
+  hard: "bg-rose-50 text-rose-700 border-rose-200",
+};
 
-function Step2Interview({ interviewData = null, onFinish = null }) {
+const getSpeechRecognitionCtor = () =>
+  typeof window !== "undefined"
+    ? window.SpeechRecognition || window.webkitSpeechRecognition || null
+    : null;
+
+function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 0 }) {
+  const questions = interviewData?.questions || [];
+  const interviewId = interviewData?.interviewId || interviewData?._id;
+  const userName = interviewData?.userName;
+  const totalQuestions = questions.length || 5;
+  const safeInitialIndex = Math.min(Math.max(0, initialIndex), Math.max(0, questions.length - 1));
+
   const [isListening, setIsListening] = useState(false);
   const [answer, setAnswer] = useState("");
-  const [feedback, setFeedback] = useState("");
-  const [isIntroPhase, setIsIntroPhase] = useState(true);
+  const [evaluation, setEvaluation] = useState(null);
+  const [isIntroPhase, setIsIntroPhase] = useState(safeInitialIndex === 0);
   const [isMicOn, setIsMicOn] = useState(true);
+  const [micPermissionError, setMicPermissionError] = useState("");
   const [isAIPlaying, setIsAIPlaying] = useState(false);
-  const [currentIndex, setCurrentIndex] = useState(0);
+  const [isVoiceMuted, setIsVoiceMuted] = useState(false);
+  const [currentIndex, setCurrentIndex] = useState(safeInitialIndex);
   const [selectedVoice, setSelectedVoice] = useState(null);
+  const [voicesReady, setVoicesReady] = useState(
+    () => typeof window === "undefined" || !window.speechSynthesis,
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submissionError, setSubmissionError] = useState("");
+  const [finishError, setFinishError] = useState("");
   const [voiceGender, setVoiceGender] = useState("female");
   const [subtitle, setSubtitle] = useState("");
-  // The candidate's turn: opens only once the AI has finished the question
   const [isAnswerPhase, setIsAnswerPhase] = useState(false);
   const [isFinished, setIsFinished] = useState(false);
+  const [timeLeft, setTimeLeft] = useState(
+    questions[safeInitialIndex]?.timeLimit || 60,
+  );
 
   const recognitionRef = useRef(null);
   const videoRef = useRef(null);
-
-  // Browser callbacks (speech synthesis, recognition) outlive the render that
-  // created them, so they must read live values through refs, not closures.
   const isAIPlayingRef = useRef(false);
   const isMicOnRef = useRef(true);
+  const isVoiceMutedRef = useRef(false);
   const speechTokenRef = useRef(0);
   const suppressRestartRef = useRef(false);
-  // The mic and the speech callbacks need the candidate's turn synchronously,
-  // before the isAnswerPhase re-render lands.
   const isAnswerPhaseRef = useRef(false);
-  // The voice is picked once; onvoiceschanged must not re-pick it mid-interview
   const voiceLockedRef = useRef(false);
-  // Guards the one-submission-per-question rule across the Submit button and
-  // the timer expiring in the same tick.
   const submitLockRef = useRef(false);
+  const answerRef = useRef("");
+  const timeLeftRef = useRef(timeLeft);
 
-  const questions = interviewData?.questions || [];
-  const interviewId = interviewData?.interviewId;
-  const userName = interviewData?.userName;
+  useEffect(() => {
+    answerRef.current = answer;
+    timeLeftRef.current = timeLeft;
+  }, [answer, timeLeft]);
 
-  const currentQuestion = questions[currentIndex];
+  const currentQuestion = questions[currentIndex] || null;
+  const speechRecognitionSupported = Boolean(getSpeechRecognitionCtor());
+  const videoSource = voiceGender === "male" ? maleVideo : femaleVideo;
 
-  const setAnswerPhase = (value) => {
+  const setAnswerPhase = useCallback((value) => {
     isAnswerPhaseRef.current = value;
     setIsAnswerPhase(value);
-  };
-
-  const totalQuestions = questions.length || 5;
-
-  const [timeLeft, setTimeLeft] = useState(
-    currentQuestion?.timeLimit || 60
-  );
-
-  const videoSource =
-    voiceGender === "male" ? maleVideo : femaleVideo;
-
-  // Load available browser voices
-  useEffect(() => {
-    if (!window.speechSynthesis) return;
-
-    const loadVoice = () => {
-      // Chrome fires onvoiceschanged more than once; re-selecting a voice would
-      // change the effect dependency and make the current question repeat.
-      if (voiceLockedRef.current) return;
-
-      const voices = window.speechSynthesis.getVoices();
-
-      if (!voices.length) return;
-
-      voiceLockedRef.current = true;
-
-      // Try to find a female voice
-      const femaleVoice = voices.find(
-        (voice) =>
-          voice.name.toLowerCase().includes("female") ||
-          voice.name.toLowerCase().includes("samantha") ||
-          voice.name.toLowerCase().includes("siri") ||
-          voice.name.toLowerCase().includes("zira")
-      );
-
-      if (femaleVoice) {
-        setSelectedVoice(femaleVoice);
-        setVoiceGender("female");
-        return;
-      }
-
-      // Try to find a male voice
-      const maleVoice = voices.find(
-        (voice) =>
-          // "female" contains "male", so exclude it before matching
-          (voice.name.toLowerCase().includes("male") &&
-            !voice.name.toLowerCase().includes("female")) ||
-          voice.name.toLowerCase().includes("david") ||
-          voice.name.toLowerCase().includes("eric") ||
-          voice.name.toLowerCase().includes("alex")
-      );
-
-      if (maleVoice) {
-        setSelectedVoice(maleVoice);
-        setVoiceGender("male");
-        return;
-      }
-
-      // If no specific voice is found, use the default voice
-      setSelectedVoice(voices[0]);
-      setVoiceGender("female");
-    };
-
-    loadVoice();
-
-    window.speechSynthesis.onvoiceschanged = loadVoice;
-
-    return () => {
-      window.speechSynthesis.onvoiceschanged = null;
-    };
   }, []);
 
-  // Speak text using browser speech synthesis
-  const speakText = (text) => {
-    return new Promise((resolve) => {
-      if (!window.speechSynthesis || !selectedVoice) {
-        resolve();
-        return;
+  const stopMic = useCallback(() => {
+    if (recognitionRef.current) {
+      suppressRestartRef.current = true;
+      try {
+        recognitionRef.current.stop();
+      } catch {
+        // Recognition may already be stopped
       }
+      setIsListening(false);
+    }
+  }, []);
 
-      // Any utterance issued earlier is now stale and must not touch state
-      const token = ++speechTokenRef.current;
+  const startMic = useCallback(() => {
+    if (
+      recognitionRef.current &&
+      !isAIPlayingRef.current &&
+      isMicOnRef.current &&
+      isAnswerPhaseRef.current
+    ) {
+      suppressRestartRef.current = false;
+      try {
+        recognitionRef.current.start();
+        setIsListening(true);
+      } catch {
+        // Browser throws if recognition is already running
+      }
+    }
+  }, []);
 
-      window.speechSynthesis.cancel();
-
-      // Add natural pauses for punctuation
-      const humanText = text
-        .replace(/,/g, ", ...")
-        .replace(/\./g, ". .")
-        .replace(/\?/g, "? .")
-        .replace(/\!/g, "! .")
-        .replace(/\;/g, "; .")
-        .replace(/\:/g, ": .")
-        .replace(/"/g, '" .')
-        .replace(/'/g, "' .")
-        .replace(/\(/g, "( .");
-
-      const utterance = new SpeechSynthesisUtterance(humanText);
-
-      utterance.voice = selectedVoice;
-
-      // Humanize speech
-      utterance.rate = 0.92;
-      utterance.pitch = 1.05;
-      utterance.volume = 1;
-
-      utterance.onstart = () => {
-        if (token !== speechTokenRef.current) return;
-
-        isAIPlayingRef.current = true;
-        setIsAIPlaying(true);
-        setIsListening(false);
-
-        stopMic();
-
-        if (videoRef.current) {
-          videoRef.current.currentTime = 0;
-          videoRef.current.play().catch(() => {});
-        }
-      };
-
-      const finishSpeaking = () => {
-        // A newer utterance already took over the avatar and the mic
-        if (token !== speechTokenRef.current) {
-          resolve();
-          return;
-        }
-
-        if (videoRef.current) {
-          videoRef.current.pause();
-          videoRef.current.currentTime = 0;
-        }
-
-        isAIPlayingRef.current = false;
-        setIsAIPlaying(false);
-
-        setSubtitle("");
-
-        resolve();
-      };
-
-      utterance.onend = finishSpeaking;
-
-      utterance.onerror = finishSpeaking;
-
-      // Chrome stops speaking after ~15s unless resumed periodically
-      const keepAlive = setInterval(() => {
-        if (window.speechSynthesis.speaking) {
-          window.speechSynthesis.resume();
-        } else {
-          clearInterval(keepAlive);
-        }
-      }, 10000);
-
-      const clearKeepAlive = () => clearInterval(keepAlive);
-      utterance.addEventListener("end", clearKeepAlive);
-      utterance.addEventListener("error", clearKeepAlive);
-
-      setSubtitle(text);
-
-      // Chrome ignores speak() fired in the same tick as cancel()
-      setTimeout(() => {
-        if (token !== speechTokenRef.current) {
-          clearInterval(keepAlive);
-          resolve();
-          return;
-        }
-
-        window.speechSynthesis.speak(utterance);
-      }, 100);
-    });
-  };
-
-  // Stop whatever the AI is saying and reset the avatar
-  const cancelSpeech = () => {
-    speechTokenRef.current++;
-
-    if (window.speechSynthesis) {
+  const cancelSpeech = useCallback(() => {
+    speechTokenRef.current += 1;
+    if (typeof window !== "undefined" && window.speechSynthesis) {
       window.speechSynthesis.cancel();
     }
-
     if (videoRef.current) {
       videoRef.current.pause();
       videoRef.current.currentTime = 0;
     }
-
     isAIPlayingRef.current = false;
     setIsAIPlaying(false);
     setSubtitle("");
-  };
+  }, []);
 
-  // Run introduction and questions
-  useEffect(() => {
-    // Without speech synthesis there is no voice to wait for; run the flow
-    // silently instead of leaving the interview stuck on the intro phase.
-    if (window.speechSynthesis && !selectedVoice) {
-      return;
-    }
-
-    if (isFinished) return;
-
-    let cancelled = false;
-
-    // A new question always starts in the AI's turn, never the candidate's
-    setAnswerPhase(false);
-    stopMic();
-
-    const runIntro = async () => {
-      if (isIntroPhase) {
-        const welcomeMessage = `${userName || "Candidate"}, welcome to the interview. I'm your AI interviewer.`;
-
-        await speakText(welcomeMessage);
-        if (cancelled) return;
-
-        await speakText(
-          "I'll ask you a series of questions. Please answer each question in a few sentences. Let's get started."
-        );
-        if (cancelled) return;
-
-        setIsIntroPhase(false);
-      } else if (currentQuestion) {
-        await new Promise((resolve) =>
-          setTimeout(resolve, 800)
-        );
-        if (cancelled) return;
-
-        // If last question, make it harder
-        if (currentIndex === questions.length - 1) {
-          await speakText(
-            "Alright, this one might be a bit more challenging."
-          );
-          if (cancelled) return;
+  const speakText = useCallback(
+    (text) => {
+      return new Promise((resolve) => {
+        if (
+          typeof window === "undefined" ||
+          !window.speechSynthesis ||
+          !selectedVoice ||
+          isVoiceMutedRef.current
+        ) {
+          resolve();
+          return;
         }
 
-        await speakText(currentQuestion.question);
-        if (cancelled) return;
+        const token = ++speechTokenRef.current;
+        window.speechSynthesis.cancel();
 
-        // The question has been fully spoken: hand the turn to the candidate,
-        // which is what starts the timer.
-        setAnswerPhase(true);
+        const humanText = text
+          .replace(/,/g, ", ...")
+          .replace(/\./g, ". .")
+          .replace(/\?/g, "? .")
+          .replace(/!/g, "! .")
+          .replace(/;/g, "; .")
+          .replace(/:/g, ": .");
 
-        if (isMicOnRef.current) {
-          startMic();
-        }
-      }
-    };
+        const utterance = new SpeechSynthesisUtterance(humanText);
+        utterance.voice = selectedVoice;
+        utterance.rate = 0.92;
+        utterance.pitch = 1.05;
+        utterance.volume = 1;
 
-    runIntro();
+        const keepAlive = setInterval(() => {
+          if (window.speechSynthesis.speaking) {
+            window.speechSynthesis.resume();
+          } else {
+            clearInterval(keepAlive);
+          }
+        }, 10000);
 
-    // Leaving this question (or a Strict Mode remount) must silence the
-    // speech that belongs to it before the next one begins.
-    return () => {
-      cancelled = true;
-      cancelSpeech();
-    };
-  }, [
-    selectedVoice,
-    currentIndex,
-    isIntroPhase,
-    isFinished,
-  ]);
+        const finishSpeaking = () => {
+          clearInterval(keepAlive);
+          if (token !== speechTokenRef.current) {
+            resolve();
+            return;
+          }
+          if (videoRef.current) {
+            videoRef.current.pause();
+            videoRef.current.currentTime = 0;
+          }
+          isAIPlayingRef.current = false;
+          setIsAIPlaying(false);
+          setSubtitle("");
+          resolve();
+        };
 
-  // Reset timer whenever question changes
-  useEffect(() => {
-    if (currentQuestion) {
-      setTimeLeft(currentQuestion.timeLimit || 60);
-    }
-  }, [currentIndex, currentQuestion]);
+        utterance.onstart = () => {
+          if (token !== speechTokenRef.current) return;
+          isAIPlayingRef.current = true;
+          setIsAIPlaying(true);
+          setIsListening(false);
+          stopMic();
+          if (videoRef.current) {
+            videoRef.current.currentTime = 0;
+            videoRef.current.play().catch(() => {});
+          }
+        };
 
-  // Question timer
-  useEffect(() => {
-    if (isIntroPhase) return;
-    if (!currentQuestion) return;
-    if(isSubmitting) return;
-    if (isAIPlaying) return;
-    if (feedback) return;
-    if (isFinished) return;
-    // Nothing ticks until the AI has finished asking
-    if (!isAnswerPhase) return;
+        utterance.onend = finishSpeaking;
+        utterance.onerror = finishSpeaking;
+        setSubtitle(text);
 
-    const timer = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          return 0;
-        }
-
-        return prev - 1;
+        setTimeout(() => {
+          if (token !== speechTokenRef.current) {
+            clearInterval(keepAlive);
+            resolve();
+            return;
+          }
+          window.speechSynthesis.speak(utterance);
+        }, 100);
       });
-    }, 1000);
+    },
+    [selectedVoice, stopMic],
+  );
 
-    return () => clearInterval(timer);
-  }, [isIntroPhase, currentIndex, currentQuestion, isSubmitting, isAIPlaying, feedback, isFinished, isAnswerPhase]);
+  // Load available browser voices with a fallback timer so Linux/headless browsers never deadlock
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.speechSynthesis) {
+      return undefined;
+    }
+
+    const loadVoice = () => {
+      if (voiceLockedRef.current) return;
+      const voices = window.speechSynthesis.getVoices();
+      if (!voices.length) return;
+
+      voiceLockedRef.current = true;
+
+      const femaleVoice = voices.find((voice) => {
+        const name = voice.name.toLowerCase();
+        return (
+          name.includes("female") ||
+          name.includes("samantha") ||
+          name.includes("siri") ||
+          name.includes("zira")
+        );
+      });
+
+      if (femaleVoice) {
+        setSelectedVoice(femaleVoice);
+        setVoiceGender("female");
+        setVoicesReady(true);
+        return;
+      }
+
+      const maleVoice = voices.find((voice) => {
+        const name = voice.name.toLowerCase();
+        return (
+          (name.includes("male") && !name.includes("female")) ||
+          name.includes("david") ||
+          name.includes("eric") ||
+          name.includes("alex")
+        );
+      });
+
+      if (maleVoice) {
+        setSelectedVoice(maleVoice);
+        setVoiceGender("male");
+        setVoicesReady(true);
+        return;
+      }
+
+      setSelectedVoice(voices[0]);
+      setVoiceGender("female");
+      setVoicesReady(true);
+    };
+
+    loadVoice();
+    window.speechSynthesis.onvoiceschanged = loadVoice;
+
+    // Fallback: if browser never populates voices, continue silently after 600ms
+    const fallbackTimer = setTimeout(() => {
+      if (!voiceLockedRef.current) {
+        voiceLockedRef.current = true;
+        setVoicesReady(true);
+      }
+    }, 600);
+
+    return () => {
+      clearTimeout(fallbackTimer);
+      window.speechSynthesis.onvoiceschanged = null;
+    };
+  }, []);
 
   // Speech recognition setup
   useEffect(() => {
-    if (!("webkitSpeechRecognition" in window)) {
-      console.warn(
-        "Speech recognition is not supported in this browser."
-      );
-      return;
+    const SpeechRecognition = getSpeechRecognitionCtor();
+    if (!SpeechRecognition) {
+      return undefined;
     }
 
-    const recognition =
-      new window.webkitSpeechRecognition();
-
+    const recognition = new SpeechRecognition();
     recognition.lang = "en-US";
     recognition.continuous = true;
     recognition.interimResults = false;
 
     recognition.onstart = () => {
       setIsListening(true);
+      setMicPermissionError("");
     };
 
     recognition.onresult = (event) => {
-      const lastResult =
-        event.results[event.results.length - 1];
-
-      if (!lastResult) return;
-
-      const transcript =
-        lastResult[0]?.transcript?.trim();
-
+      const lastResult = event.results[event.results.length - 1];
+      const transcript = lastResult?.[0]?.transcript?.trim();
       if (!transcript) return;
-
-      setAnswer((prev) =>
-        prev ? `${prev} ${transcript}` : transcript
-      );
+      setAnswer((prev) => (prev ? `${prev} ${transcript}` : transcript));
     };
 
     recognition.onerror = (event) => {
-      console.warn(
-        "Speech recognition error:",
-        event.error
-      );
-
-      // A denied microphone must not be retried in a loop
-      if (
-        event.error === "not-allowed" ||
-        event.error === "service-not-allowed"
-      ) {
+      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
         isMicOnRef.current = false;
         setIsMicOn(false);
+        setMicPermissionError(
+          "Microphone permission denied. Please allow mic access or type your answer below.",
+        );
       }
-
       setIsListening(false);
     };
 
     recognition.onend = () => {
       setIsListening(false);
-
-      // Chrome ends recognition on its own after a pause; resume it so the
-      // candidate can keep answering.
       if (
         !suppressRestartRef.current &&
         isMicOnRef.current &&
-        !isAIPlayingRef.current
+        !isAIPlayingRef.current &&
+        isAnswerPhaseRef.current
       ) {
         try {
           recognition.start();
-        } catch (error) {
+        } catch {
           // Already restarted
         }
       }
@@ -421,175 +325,260 @@ function Step2Interview({ interviewData = null, onFinish = null }) {
     recognitionRef.current = recognition;
 
     return () => {
-      // stop() fires onend; without this the handler would restart a
-      // recognition session that outlives the component.
       suppressRestartRef.current = true;
-
       try {
         recognition.stop();
-      } catch (error) {
-        // Recognition may already be stopped
+      } catch {
+        // Already stopped
       }
-
       recognitionRef.current = null;
     };
   }, []);
 
-  const startMic = () => {
-    if (
-      recognitionRef.current &&
-      !isAIPlayingRef.current &&
-      isMicOnRef.current &&
-      isAnswerPhaseRef.current
-    ) {
-      suppressRestartRef.current = false;
+  // Run intro and speak current question
+  useEffect(() => {
+    if (!voicesReady || isFinished) return undefined;
 
-      try {
-        recognitionRef.current.start();
-        setIsListening(true);
-      } catch (error) {
-        // Browser throws if recognition is already running
-        console.warn(
-          "Speech recognition could not start:",
-          error
+    let cancelled = false;
+    isAnswerPhaseRef.current = false;
+
+    const runPrompt = async () => {
+      setAnswerPhase(false);
+      stopMic();
+
+      if (isIntroPhase) {
+        const welcomeMessage = `${userName || "Candidate"}, welcome to the interview. I'm your AI interviewer.`;
+        await speakText(welcomeMessage);
+        if (cancelled) return;
+
+        await speakText(
+          "I'll ask you a series of questions. Please answer each question clearly in a few sentences. Let's get started.",
         );
-      }
-    }
-  };
+        if (cancelled) return;
 
-  const stopMic = () => {
-    if (recognitionRef.current) {
-      // A deliberate stop must not be undone by the auto-restart in onend
-      suppressRestartRef.current = true;
+        setIsIntroPhase(false);
+      } else if (currentQuestion) {
+        await new Promise((resolve) => setTimeout(resolve, 400));
+        if (cancelled) return;
+
+        if (currentIndex === questions.length - 1) {
+          await speakText("Alright, this final question might be a bit more challenging.");
+          if (cancelled) return;
+        }
+
+        await speakText(currentQuestion.question);
+        if (cancelled) return;
+
+        setAnswerPhase(true);
+        if (isMicOnRef.current) {
+          startMic();
+        }
+      }
+    };
+
+    runPrompt();
+
+    return () => {
+      cancelled = true;
+      cancelSpeech();
+    };
+  }, [
+    voicesReady,
+    currentIndex,
+    isIntroPhase,
+    isFinished,
+    currentQuestion,
+    questions.length,
+    userName,
+    speakText,
+    cancelSpeech,
+    setAnswerPhase,
+    startMic,
+    stopMic,
+  ]);
+
+  const submitAnswer = useCallback(
+    async (allowEmpty = false) => {
+      if (submitLockRef.current || !currentQuestion) return;
+      const currentAnswer = answerRef.current;
+      if (!allowEmpty && !currentAnswer.trim()) return;
+
+      submitLockRef.current = true;
+      setAnswerPhase(false);
+      stopMic();
+      setIsSubmitting(true);
+      setSubmissionError("");
 
       try {
-        recognitionRef.current.stop();
-      } catch (error) {
-        // Recognition may already be stopped
-      }
+        const limit = currentQuestion.timeLimit || 60;
+        const elapsed = Math.max(0, limit - timeLeftRef.current);
+        const result = await api.post("/api/interview/submit-answer", {
+          interviewId,
+          questionIndex: currentIndex,
+          answer: currentAnswer,
+          timeTaken: elapsed,
+        });
 
-      setIsListening(false);
+        setEvaluation(result?.data || { feedback: "Answer submitted.", score: 0 });
+      } catch (error) {
+        if (error.response?.status === 409) {
+          setEvaluation({
+            feedback: error.response?.data?.message || "Answer already recorded.",
+            score: null,
+          });
+        } else {
+          setSubmissionError(
+            error.response?.data?.message ||
+              "We couldn't save this answer. Your response is still here; retry when ready.",
+          );
+          setAnswerPhase(true);
+        }
+      } finally {
+        setIsSubmitting(false);
+        submitLockRef.current = false;
+      }
+    },
+    [currentIndex, currentQuestion, interviewId, setAnswerPhase, stopMic],
+  );
+
+  // Question countdown timer (never resets on unrelated rerenders)
+  useEffect(() => {
+    if (
+      isIntroPhase ||
+      !currentQuestion ||
+      isSubmitting ||
+      isAIPlaying ||
+      evaluation ||
+      isFinished ||
+      !isAnswerPhase
+    ) {
+      return undefined;
     }
-  };
+
+    const timer = setInterval(() => {
+      setTimeLeft((prev) => {
+        if (prev <= 1) {
+          clearInterval(timer);
+          setTimeout(() => {
+            submitAnswer(true);
+          }, 0);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [
+    isIntroPhase,
+    currentIndex,
+    currentQuestion,
+    isSubmitting,
+    isAIPlaying,
+    evaluation,
+    isFinished,
+    isAnswerPhase,
+    submitAnswer,
+  ]);
 
   const toggleMic = () => {
+    if (!speechRecognitionSupported) return;
     if (isMicOn) {
       stopMic();
       isMicOnRef.current = false;
       setIsMicOn(false);
-      setIsListening(false);
     } else {
+      setMicPermissionError("");
       isMicOnRef.current = true;
       setIsMicOn(true);
-
       startMic();
     }
   };
 
-  const submitAnswer = async () => {
-    // Ref, not state: the Submit click and the timer hitting zero can land in
-    // the same tick, before isSubmitting has re-rendered.
-    if (submitLockRef.current) return;
-    if (!currentQuestion) return;
+  const toggleVoiceMute = () => {
+    const nextMuted = !isVoiceMuted;
+    isVoiceMutedRef.current = nextMuted;
+    setIsVoiceMuted(nextMuted);
+    if (nextMuted) {
+      cancelSpeech();
+      if (isIntroPhase) {
+        setIsIntroPhase(false);
+      } else if (currentQuestion && !evaluation && !isFinished) {
+        setAnswerPhase(true);
+        if (isMicOnRef.current) startMic();
+      }
+    }
+  };
 
+  const handleSkipIntroOrSpeech = () => {
+    cancelSpeech();
+    if (isIntroPhase) {
+      setIsIntroPhase(false);
+    } else if (currentQuestion && !evaluation) {
+      setAnswerPhase(true);
+      if (isMicOnRef.current) startMic();
+    }
+  };
+
+  const finishInterview = async () => {
+    if (submitLockRef.current) return;
     submitLockRef.current = true;
 
+    setFinishError("");
     setAnswerPhase(false);
-    stopMic();
     setIsSubmitting(true);
+    stopMic();
+    isMicOnRef.current = false;
+    setIsMicOn(false);
+    cancelSpeech();
 
     try {
-      const result = await axios.post(
-        ServerUrl + "/api/interview/submit-answer",
-        {
-          interviewId,
-          questionIndex: currentIndex,
-          answer,
-          timeTaken:
-            (currentQuestion.timeLimit || 60) - timeLeft,
-        },{withCredentials: true}
-      );
-
-      // Showing feedback hands control to the "Next Question" button, which
-      // is what advances currentIndex.
-      setFeedback(
-        result?.data?.feedback || "Answer submitted."
-      );
+      const result = await api.post("/api/interview/finish", { interviewId });
+      setIsFinished(true);
+      sessionStorage.removeItem("activeInterviewId");
+      if (onFinish) {
+        onFinish(result?.data);
+      }
     } catch (error) {
-      console.error(
-        "Error submitting answer:",
-        error
+      setFinishError(
+        error.response?.data?.message ||
+          "Could not finalize the interview. Please check your connection and retry.",
       );
-
-      // Never leave the interview stuck on an expired timer
-      setFeedback(
-        "We couldn't save that answer. You can continue to the next question."
-      );
+      if (!evaluation && currentQuestion) {
+        setAnswerPhase(true);
+      }
     } finally {
       setIsSubmitting(false);
       submitLockRef.current = false;
     }
   };
-  // Time is up: submit whatever the candidate has, using the normal path
-  useEffect(() => {
-    if (!isAnswerPhase) return;
-    if (isFinished) return;
-    if (feedback) return;
-    if (timeLeft > 0) return;
 
-    submitAnswer();
-  }, [timeLeft, isAnswerPhase, isFinished, feedback]);
-
-  const handleNext = async ()=> {
-    setAnswer("")
-    setFeedback("")
-
-    if (currentIndex + 1 >= questions.length) {
-      finishInterview();
+  const handleNext = async () => {
+    const nextIndex = currentIndex + 1;
+    if (nextIndex >= questions.length) {
+      await finishInterview();
       return;
     }
-    await speakText("Alright, let's move to the next question.");
 
-    setCurrentIndex(currentIndex + 1);
-  }
+    setAnswer("");
+    setEvaluation(null);
+    setSubmissionError("");
+    setFinishError("");
+    setTimeLeft(questions[nextIndex]?.timeLimit || 60);
+    setCurrentIndex(nextIndex);
+  };
 
-  const finishInterview = async () =>{
-    if (submitLockRef.current) return;
-
-    submitLockRef.current = true
-
-    setIsFinished(true)
-    setAnswerPhase(false)
-    setIsSubmitting(true)
-
-    stopMic()
-    isMicOnRef.current = false
-    setIsMicOn(false)
-    cancelSpeech()
-
-    try {
-      const result = await axios.post(ServerUrl + "/api/interview/finish", {
-        interviewId }, {withCredentials: true})
-
-      if (onFinish) {
-        onFinish(result?.data)
-      }
-    } catch (error) {
-      console.error("Error finishing interview:", error)
-    } finally {
-      setIsSubmitting(false)
-      submitLockRef.current = false
-    }
-  }
+  const difficultyClass =
+    DIFFICULTY_STYLES[currentQuestion?.difficulty] ||
+    "bg-gray-100 text-gray-700 border-gray-200";
+  const progressPercent = Math.round(((currentIndex + 1) / totalQuestions) * 100);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-teal-100 flex items-center justify-center p-4 sm:p-6">
       <div className="w-full max-w-[1400px] min-h-[80vh] bg-white rounded-3xl shadow-2xl border border-gray-200 flex flex-col lg:flex-row overflow-hidden">
-
         {/* Left Section */}
-        <div className="w-full lg:w-[35%] bg-white flex flex-col items-center p-6 space-y-6 border-r border-gray-200">
-
-          <div className="w-full max-w-md rounded-2xl overflow-hidden shadow-xl">
+        <div className="w-full lg:w-[35%] bg-white flex flex-col items-center p-6 space-y-6 border-b lg:border-b-0 lg:border-r border-gray-200">
+          <div className="w-full max-w-md rounded-2xl overflow-hidden shadow-xl bg-black">
             <video
               src={videoSource}
               key={videoSource}
@@ -603,152 +592,290 @@ function Step2Interview({ interviewData = null, onFinish = null }) {
           </div>
 
           {subtitle && (
-            <div className="text-sm text-gray-500 mt-2">
-              <p className="text-center text-gray-700 text-sm sm:text-base font-medium leading-relaxed">
+            <div className="w-full max-w-md rounded-xl bg-emerald-50/70 border border-emerald-100 px-4 py-3">
+              <p className="text-center text-gray-700 text-sm font-medium leading-relaxed">
                 {subtitle}
               </p>
             </div>
           )}
 
           <div className="w-full max-w-md bg-white border border-gray-200 rounded-2xl shadow-md p-6 space-y-5">
-
-            <div className="flex justify-between items-center">
-              <span className="text-sm text-gray-500">
-                Interview Status
-              </span>
-
-              {isAIPlaying && (
-                <span className="text-sm font-semibold text-emerald-600">
-                  AI Speaking...
-                </span>
-              )}
+            <div className="flex justify-between items-center gap-2">
+              <span className="text-sm text-gray-500">Interview Status</span>
+              <div className="flex items-center gap-2">
+                {isAIPlaying ? (
+                  <span className="text-xs font-semibold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-full">
+                    AI Speaking…
+                  </span>
+                ) : isListening ? (
+                  <span className="text-xs font-semibold text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-full">
+                    Listening…
+                  </span>
+                ) : isAnswerPhase ? (
+                  <span className="text-xs font-medium text-gray-600 bg-gray-100 px-2.5 py-1 rounded-full">
+                    Your Turn
+                  </span>
+                ) : (
+                  <span className="text-xs font-medium text-gray-500">Preparing…</span>
+                )}
+                <button
+                  type="button"
+                  onClick={toggleVoiceMute}
+                  aria-label={isVoiceMuted ? "Unmute AI voice" : "Mute AI voice"}
+                  title={isVoiceMuted ? "Unmute AI voice" : "Mute AI voice"}
+                  className="p-2 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-100 transition cursor-pointer"
+                >
+                  {isVoiceMuted ? <FaVolumeMute size={14} /> : <FaVolumeUp size={14} />}
+                </button>
+              </div>
             </div>
 
-            <div className="h-px bg-gray-200"></div>
+            <div className="h-px bg-gray-200" />
 
             <div className="flex justify-center">
-              <Timer
-                timeLeft={timeLeft}
-                totalTime={
-                  currentQuestion?.timeLimit || 60
-                }
-              />
+              <Timer timeLeft={timeLeft} totalTime={currentQuestion?.timeLimit || 60} />
             </div>
 
-            <div className="h-px bg-gray-200"></div>
+            <div className="h-px bg-gray-200" />
 
             <div className="grid grid-cols-2 gap-6 text-center">
-
               <div>
                 <span className="text-2xl font-bold text-emerald-600 block">
                   {currentIndex + 1}
                 </span>
-
-                <span className="text-xs text-gray-400">
-                  Current Question
-                </span>
+                <span className="text-xs text-gray-400">Current Question</span>
               </div>
-
               <div>
                 <span className="text-2xl font-bold text-emerald-600 block">
                   {totalQuestions}
                 </span>
-
-                <span className="text-xs text-gray-400">
-                  Total Questions
-                </span>
+                <span className="text-xs text-gray-400">Total Questions</span>
               </div>
-
             </div>
           </div>
         </div>
 
         {/* Right Section */}
         <div className="flex-1 flex flex-col p-4 sm:p-6 md:p-8 relative">
-
-          <h2 className="text-xl sm:text-2xl font-bold text-emerald-600 mb-6">
-            AI Smart Interview
-          </h2>
-
-          <div className="relative mb-6 bg-gray-50 p-4 sm:p-6 rounded-2xl border border-gray-200 shadow-sm">
-
-            <p className="text-xs sm:text-sm text-gray-400 mb-2">
-              Question {currentIndex + 1} of{" "}
-              {totalQuestions}
-            </p>
-
-            <div className="text-base sm:text-lg font-semibold text-gray-800 leading-relaxed pr-16">
-              {currentQuestion?.question ||
-                "Waiting for question..."}
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div>
+              <h2 className="text-xl sm:text-2xl font-bold text-emerald-600">
+                AI Smart Interview
+              </h2>
+              {interviewData?.role && (
+                <p className="text-xs sm:text-sm text-gray-500 mt-0.5">
+                  {interviewData.role} · {interviewData.mode || "Interview"}
+                </p>
+              )}
             </div>
 
+            {(isIntroPhase || isAIPlaying) && (
+              <button
+                type="button"
+                onClick={handleSkipIntroOrSpeech}
+                className="text-xs font-medium px-3 py-1.5 rounded-full border border-emerald-200 text-emerald-700 hover:bg-emerald-50 transition cursor-pointer"
+              >
+                {isIntroPhase ? "Skip Intro" : "Start Answering Now"}
+              </button>
+            )}
           </div>
 
+          <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden mb-5">
+            <div
+              className="h-full bg-emerald-500 transition-all duration-300"
+              style={{ width: `${progressPercent}%` }}
+            />
+          </div>
+
+          <div className="relative mb-6 bg-gray-50 p-4 sm:p-6 rounded-2xl border border-gray-200 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <p className="text-xs sm:text-sm text-gray-500 font-medium">
+                Question {currentIndex + 1} of {totalQuestions}
+              </p>
+              {currentQuestion?.difficulty && (
+                <span
+                  className={`text-xs font-semibold capitalize px-2.5 py-0.5 rounded-full border ${difficultyClass}`}
+                >
+                  {currentQuestion.difficulty}
+                </span>
+              )}
+            </div>
+
+            <div className="text-base sm:text-lg font-semibold text-gray-800 leading-relaxed">
+              {isIntroPhase
+                ? "Welcome! Preparing your first question…"
+                : currentQuestion?.question || "Waiting for question..."}
+            </div>
+          </div>
+
+          <label htmlFor="candidate-answer" className="sr-only">
+            Your answer
+          </label>
           <textarea
+            id="candidate-answer"
             value={answer}
-            onChange={(e) =>
-              setAnswer(e.target.value)
+            onChange={(e) => setAnswer(e.target.value)}
+            disabled={Boolean(evaluation) || isSubmitting}
+            maxLength={5000}
+            placeholder={
+              isIntroPhase
+                ? "Interview starting shortly…"
+                : "Type your answer here or use the microphone button below..."
             }
-            placeholder="Type Your Answer Here..."
-            className="flex-1 bg-gray-100 p-4 sm:p-6 rounded-2xl resize-none outline-none border border-gray-200 focus:ring-2 focus:ring-emerald-500 transition text-gray-800"
+            className="flex-1 min-h-[160px] bg-gray-100 p-4 sm:p-6 rounded-2xl resize-none outline-none border border-gray-200 focus:ring-2 focus:ring-emerald-500 transition text-gray-800 disabled:opacity-70"
           />
 
-          {!feedback ? (<div className="flex items-center gap-4 mt-6">
+          <div className="mt-2 flex items-center justify-between text-xs text-gray-400">
+            <span>
+              {!speechRecognitionSupported
+                ? "Voice input unavailable in this browser — text input enabled."
+                : micPermissionError
+                  ? micPermissionError
+                  : isListening
+                    ? "Microphone active — transcribing speech..."
+                    : isMicOn
+                      ? "Microphone ready"
+                      : "Microphone muted"}
+            </span>
+            <span>{answer.length} / 5000</span>
+          </div>
 
-            <motion.button
-              onClick={toggleMic}
-              whileTap={{ scale: 0.9 }}
-              className={`w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center rounded-full shadow-lg transition-colors ${
-                isListening
-                  ? "bg-emerald-600"
-                  : "bg-black"
-              } text-white`}
-            >
-              {isMicOn ? (
-                <FaMicrophone size={20} />
-              ) : (
-                <FaMicrophoneSlash size={20} />
-              )}
-            </motion.button>
-
-            <motion.button
-              onClick={submitAnswer}
-              disabled={isSubmitting || isAIPlaying || !isAnswerPhase || !answer.trim()}
-              whileTap={{ scale: 0.95 }}
-              className="px-5 py-2 rounded-full bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 transition disabled:bg-gray-400"
-            >
-              {isSubmitting ? "Submitting..." : "Submit Answer"}
-            </motion.button>
-
-            {onFinish && (
+          {!evaluation ? (
+            <div className="flex flex-wrap items-center gap-3 sm:gap-4 mt-5">
               <motion.button
-                onClick={finishInterview}
-                disabled={isSubmitting}
-                whileTap={{scale: 0.95}}
-                className="ml-auto px-5 py-2 rounded-full bg-gray-200 text-gray-700 text-sm font-medium hover:bg-gray-300 transition
-              disabled:bg-gray-500">
-                {isSubmitting?"Submitting...":
-                "Finish"}
-              </motion.button>
-            )}
-
-          </div>):(
-              <motion.div
-              initial={{opacity:0}}
-              animate={{opacity:1}}
-              className="mt-6 bg-emerald-50 border border-emerald-200 p-5 rounded-2xl shadow-sm"
+                type="button"
+                onClick={toggleMic}
+                disabled={!speechRecognitionSupported || isSubmitting}
+                whileTap={{ scale: 0.9 }}
+                aria-label={isMicOn ? "Mute microphone" : "Unmute microphone"}
+                className={`w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center rounded-full shadow-lg transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                  isListening ? "bg-emerald-600" : "bg-black"
+                } text-white`}
               >
-                <p className="text-emerald-700 font-medium mb-4">
-                  {feedback}
+                {isMicOn && speechRecognitionSupported ? (
+                  <FaMicrophone size={20} />
+                ) : (
+                  <FaMicrophoneSlash size={20} />
+                )}
+              </motion.button>
+
+              <motion.button
+                type="button"
+                onClick={() => submitAnswer(false)}
+                disabled={isSubmitting || isAIPlaying || !isAnswerPhase || !answer.trim()}
+                whileTap={{ scale: 0.95 }}
+                className="px-5 py-2.5 rounded-full bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 transition disabled:bg-gray-300 disabled:cursor-not-allowed cursor-pointer"
+              >
+                {isSubmitting ? "Evaluating..." : "Submit Answer"}
+              </motion.button>
+
+              <button
+                type="button"
+                onClick={() => submitAnswer(true)}
+                disabled={isSubmitting || isAIPlaying || !isAnswerPhase}
+                className="px-4 py-2.5 rounded-full border border-gray-300 text-gray-700 text-sm font-medium hover:bg-gray-100 transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              >
+                Skip Question
+              </button>
+
+              {onFinish && (
+                <motion.button
+                  type="button"
+                  onClick={finishInterview}
+                  disabled={isSubmitting}
+                  whileTap={{ scale: 0.95 }}
+                  className="ml-auto px-5 py-2.5 rounded-full bg-gray-200 text-gray-700 text-sm font-medium hover:bg-gray-300 transition disabled:opacity-50 cursor-pointer"
+                >
+                  {isSubmitting ? "Finishing..." : "Finish Early"}
+                </motion.button>
+              )}
+
+              {submissionError && (
+                <div
+                  className="w-full rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+                  role="alert"
+                >
+                  {submissionError}{" "}
+                  <button
+                    type="button"
+                    onClick={() => submitAnswer(!answer.trim())}
+                    disabled={isSubmitting}
+                    className="ml-2 font-semibold underline cursor-pointer"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+
+              {finishError && (
+                <div
+                  className="w-full rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+                  role="alert"
+                >
+                  {finishError}{" "}
+                  <button
+                    type="button"
+                    onClick={finishInterview}
+                    disabled={isSubmitting}
+                    className="ml-2 font-semibold underline cursor-pointer"
+                  >
+                    Retry Finish
+                  </button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              className="mt-5 bg-emerald-50 border border-emerald-200 p-5 rounded-2xl shadow-sm space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-emerald-800 font-semibold">AI Evaluation</p>
+                {evaluation.score != null && (
+                  <span className="rounded-full bg-emerald-600 px-3 py-0.5 text-xs font-semibold text-white">
+                    Score: {evaluation.score}/10
+                  </span>
+                )}
+              </div>
+              <p className="text-emerald-800 text-sm leading-relaxed">
+                {evaluation.feedback}
+              </p>
+              {evaluation.strengths?.length > 0 && (
+                <p className="text-xs text-emerald-900">
+                  <strong>Strengths:</strong> {evaluation.strengths.join(" · ")}
                 </p>
-                <button
+              )}
+              {evaluation.suggestions?.length > 0 && (
+                <p className="text-xs text-emerald-900">
+                  <strong>Tip:</strong> {evaluation.suggestions[0]}
+                </p>
+              )}
+
+              {finishError && (
+                <div
+                  className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+                  role="alert"
+                >
+                  {finishError}
+                </div>
+              )}
+
+              <button
+                type="button"
                 onClick={handleNext}
-                className="w-full bg-gradient-to-r from-emerald-600 to-teal-500 text-white py-3 
-                rounded-xl shadow-md hover:opacity-90 transition flex items-center justify-center gap-1">
-                  Next Question <BsArrowRight size={18}/>
-                </button>
-              </motion.div>
-            )}
+                disabled={isSubmitting}
+                className="w-full bg-gradient-to-r from-emerald-600 to-teal-500 text-white py-3 rounded-xl shadow-md hover:opacity-90 transition flex items-center justify-center gap-2 font-medium disabled:opacity-60 cursor-pointer"
+              >
+                {isSubmitting
+                  ? "Generating Report..."
+                  : currentIndex + 1 >= questions.length
+                    ? "Finish & View Report"
+                    : "Next Question"}
+                {!isSubmitting && <BsArrowRight size={18} />}
+              </button>
+            </motion.div>
+          )}
         </div>
       </div>
     </div>

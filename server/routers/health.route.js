@@ -1,13 +1,23 @@
 import express from "express";
+import { checkDatabaseHealth } from "../config/prisma.js";
 
 const healthRouter = express.Router();
 
-// Health check endpoint for Docker healthcheck and load balancers
-healthRouter.get("/health", (req, res) => {
-  res.status(200).json({
+healthRouter.get("/health", async (req, res) => {
+  const db = await checkDatabaseHealth();
+  if (!db.ok) {
+    return res.status(503).json({
+      status: "unhealthy",
+      database: "disconnected",
+      timestamp: new Date().toISOString(),
+      uptime: process.uptime(),
+    });
+  }
+  return res.status(200).json({
     status: "healthy",
+    database: "connected",
     timestamp: new Date().toISOString(),
-    uptime: process.uptime()
+    uptime: process.uptime(),
   });
 });
 

@@ -7,8 +7,8 @@ COPY package*.json ./
 RUN npm ci
 
 # Accept build-time env vars for Vite
-ARG VITE_API_URL=http://localhost:5000
-ENV VITE_API_URL=$VITE_API_URL
+ARG VITE_SERVER_URL=http://localhost:8000
+ENV VITE_SERVER_URL=$VITE_SERVER_URL
 
 COPY . .
 RUN npm run build

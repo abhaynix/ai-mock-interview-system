@@ -154,3 +154,4 @@ env/
 
 # Windows
 *Zone.Identifier
+.neon

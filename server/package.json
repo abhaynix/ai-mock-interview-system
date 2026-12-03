@@ -6,14 +6,20 @@
   "scripts": {
     "dev": "nodemon server.js",
     "start": "node server.js",
-    "test": "node --experimental-vm-modules node_modules/.bin/jest --verbose --force-exit",
-    "test:authcat": "node --experimental-vm-modules node_modules/.bin/jest __tests__/authcat-validation.test.js --verbose --force-exit"
+    "postinstall": "prisma generate",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate:dev": "prisma migrate dev",
+    "prisma:migrate:deploy": "prisma migrate deploy",
+    "prisma:seed": "node prisma/seed.js",
+    "migrate:mongo": "node scripts/migrate-mongo-to-neon.js",
+    "test": "node --experimental-vm-modules node_modules/.bin/jest --verbose --force-exit"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@prisma/client": "^6.19.3",
     "axios": "^1.18.1",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
@@ -24,15 +30,16 @@
     "fs": "^0.0.1-security",
     "helmet": "^8.2.0",
     "jsonwebtoken": "^9.0.3",
-    "mongoose": "^7.8.9",
     "multer": "^2.2.0",
     "pdfjs-dist": "^6.1.200",
+    "pg": "^8.23.1",
     "uuid": "^10.0.0"
   },
   "devDependencies": {
     "jest": "^29.7.0",
-    "mongodb-memory-server": "^11.2.0",
     "nodemon": "^3.1.14",
+    "pg-mem": "^3.0.14",
+    "prisma": "^6.19.3",
     "supertest": "^7.2.2"
   }
 }

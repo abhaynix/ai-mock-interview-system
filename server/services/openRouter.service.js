@@ -1,81 +1,115 @@
 import axios from "axios";
 
-// Free-tier daily quotas differ sharply per model (gemini-3.6-flash allows only
-// 20 requests/day, which this project exhausts immediately). The lite model has a
-// far larger free quota and answers in ~1s, which is plenty for extraction and
-// feedback. Swappable without a code change.
-const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
+const DEFAULT_MODEL = "gemini-2.5-flash-lite";
+const REQUEST_TIMEOUT_MS = 45000;
+
+export const parseAiJson = (rawText) => {
+  if (typeof rawText !== "string" || !rawText.trim()) {
+    throw new SyntaxError("AI returned an empty JSON response.");
+  }
+  const cleaned = rawText
+    .replace(/^\s*```(?:json)?\s*/i, "")
+    .replace(/\s*```\s*$/i, "")
+    .trim();
+  return JSON.parse(cleaned);
+};
 
 export const askAi = async (messages) => {
-  try {
-    if (
-      !messages ||
-      !Array.isArray(messages) ||
-      messages.length === 0
-    ) {
-      throw new Error("Message array is empty.");
-    }
+  if (!Array.isArray(messages) || messages.length === 0) {
+    throw new Error("Message array is empty.");
+  }
 
-    const contents = messages.map((message) => ({
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    const error = new Error("AI service is not configured.");
+    error.status = 503;
+    throw error;
+  }
+
+  const model = (process.env.GEMINI_MODEL || DEFAULT_MODEL).trim() || DEFAULT_MODEL;
+  const systemText = messages
+    .filter((message) => message?.role === "system")
+    .map((message) => String(message.content || ""))
+    .filter(Boolean)
+    .join("\n");
+
+  const contents = messages
+    .filter((message) => message?.role !== "system")
+    .map((message) => ({
       role: message.role === "assistant" ? "model" : "user",
-      parts: [
-        {
-          text: String(message.content || ""),
-        },
-      ],
+      parts: [{ text: String(message.content || "") }],
     }));
 
-    const response = await axios.post(
-      `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
+  if (!contents.length) {
+    throw new Error("User message is required.");
+  }
+
+  try {
+    const { data } = await axios.post(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
       {
+        ...(systemText ? { systemInstruction: { parts: [{ text: systemText }] } } : {}),
         contents,
-        // gemini-3.x thinks by default, which pushed extraction latency past the
-        // request timeout. Low thinking is plenty for extraction/feedback prompts.
-        // ponytail: raise to "high" if answer quality regresses.
-        generationConfig: { thinkingConfig: { thinkingLevel: "low" } },
+        generationConfig: {
+          responseMimeType: "application/json",
+          thinkingConfig: { thinkingLevel: "low" },
+        },
       },
       {
         headers: {
-          "x-goog-api-key": process.env.GEMINI_API_KEY,
+          "x-goog-api-key": apiKey,
           "Content-Type": "application/json",
         },
-
-        // Bound the external request to prevent hanging requests. A full resume
-        // extraction measures ~11s, so 15s raced the model and failed intermittently.
-        timeout: 45000,
-      }
+        timeout: REQUEST_TIMEOUT_MS,
+      },
     );
 
-    // Gemini can split one answer across several parts (and interleave thought
-    // parts), so reading parts[0] alone truncates the response mid-JSON.
-    const content = (response?.data?.candidates?.[0]?.content?.parts ?? [])
+    const candidate = data?.candidates?.[0];
+    if (candidate?.finishReason === "SAFETY" || candidate?.finishReason === "RECITATION") {
+      const blockedError = new Error("AI response was blocked by safety filters.");
+      blockedError.status = 502;
+      throw blockedError;
+    }
+
+    const text = (candidate?.content?.parts || [])
       .filter((part) => !part.thought && typeof part.text === "string")
       .map((part) => part.text)
-      .join("");
+      .join("")
+      .trim();
 
-    if (!content || !content.trim()) {
-      throw new Error("AI returned empty response");
+    if (!text) {
+      const emptyError = new Error("AI returned an empty response.");
+      emptyError.status = 502;
+      throw emptyError;
     }
 
-    return content;
-  } catch (error) {
+    return text;
+  } catch (cause) {
     if (
-      error.message === "AI returned empty response" ||
-      error.message === "Message array is empty."
+      cause.message === "AI returned an empty response." ||
+      cause.message === "AI response was blocked by safety filters."
     ) {
-      throw error;
+      throw cause;
     }
 
-    const status = error.response?.status;
-    const upstream = error.response?.data?.error?.message || error.message;
+    const isTimeout =
+      cause.code === "ECONNABORTED" ||
+      cause.code === "ETIMEDOUT" ||
+      /timeout/i.test(cause.message || "");
 
-    console.error(`Gemini Error (model=${MODEL}, status=${status ?? "n/a"}):`, upstream);
-
-    // Keep the upstream status/reason on the error so callers can map it to a
-    // meaningful HTTP response instead of a blanket 502.
-    const err = new Error("Gemini API Error");
-    err.status = status;
-    err.upstreamMessage = upstream;
-    throw err;
+    const error = new Error(
+      isTimeout ? "AI service request timed out." : "AI service request failed.",
+    );
+    error.status =
+      cause.response?.status === 429
+        ? 429
+        : isTimeout
+          ? 504
+          : cause.response?.status
+            ? 502
+            : 503;
+    error.upstreamMessage = cause.response?.data?.error?.message || cause.message;
+    console.error(`Gemini request failed (${error.status}): ${error.upstreamMessage}`);
+    throw error;
   }
 };

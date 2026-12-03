@@ -1,12 +1,3 @@
-import React from "react";
+import ReportPage from "./ReportPage";
 
-function InterviewReport() {
-  return (
-    <div>
-
-    </div>
-  )
-  
-}
-
-export default InterviewReport
+export default ReportPage;
