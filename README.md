@@ -75,16 +75,31 @@ cp .env.example .env        # fill in secrets, Firebase values and VITE_SERVER_U
 docker compose up -d --build
 ```
 
+### Production with HTTPS
+
+Point the domain's DNS at the server, open ports 80 and 443, then set in `.env`:
+
+```env
+SITE_ADDRESS=yourdomain.com
+VITE_SERVER_URL=https://yourdomain.com
+CLIENT_URL=https://yourdomain.com
+COOKIE_SAME_SITE=lax
+```
+
+Run `docker compose up -d --build`. Caddy gets and renews the certificate; it is kept in the `caddy_data` volume. Add the domain to Firebase Authentication's authorized domains, or Google sign-in fails.
+
+Caddy needs ports 80 and 443 for itself. It will not start next to another proxy that holds them (Traefik, Dokploy, Nginx).
+
 | Service | What it is | Host port |
 |---------|-----------|-----------|
-| `frontend` | Vite build served by Nginx (SPA fallback to `index.html`) | `FRONTEND_PORT` (3000) |
-| `backend` | Express API, `NODE_ENV=production`, healthcheck on `/api/health` | `BACKEND_PORT` (8000) |
+| `frontend` | Caddy: serves the Vite build (SPA fallback) and proxies `/api/*` to the backend | `FRONTEND_PORT` (80) and 443 |
+| `backend` | Express API, `NODE_ENV=production`, healthcheck on `/api/health` | `127.0.0.1:BACKEND_PORT` (8000) |
 | `mongo` | `mongo:7` with root credentials from `.env`, data in the `mongo_data` volume | **not published** |
 
 - `VITE_*` values are baked into the bundle at **build** time; change them and re-run `docker compose build frontend`. The image build fails if the required ones are missing.
-- `VITE_SERVER_URL` is the API address as seen by the **browser**, and `CLIENT_URL` must be the frontend's origin.
+- The app and API share one origin. Locally, open `http://localhost` with `VITE_SERVER_URL` and `CLIENT_URL` both set to `http://localhost`.
 - Startup is health-gated: backend waits for a healthy MongoDB, frontend waits for a healthy backend. Services use `restart: unless-stopped`, and `docker stop` triggers a graceful shutdown.
-- Auth cookies are `Secure` in production. Browsers accept them on `http://localhost`, but a real deployment should sit behind HTTPS (also required for voice input). Set `COOKIE_SAME_SITE=lax` if the app and API share a site.
+- Auth cookies are `Secure` in production. Browsers accept them on `http://localhost`, but not on plain HTTP from another host, so production needs HTTPS (also required for voice input). With one origin, set `COOKIE_SAME_SITE=lax`.
 - For local development with Compass or `mongosh` on the host: `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build` (publishes MongoDB on `127.0.0.1:27017` and runs the API with `NODE_ENV=development`).
 
 ## Scripts
@@ -153,7 +168,7 @@ ai-mock-interview-system/
 │   ├── services/                # openRouter.service.js (Gemini client)
 │   ├── app.js                   # Express app factory (middleware, routes, 404/error handlers)
 │   └── server.js                # boot + graceful shutdown
-├── docker-compose.yml           # production stack (mongo, backend, frontend/Nginx)
+├── docker-compose.yml           # production stack (mongo, backend, frontend/Caddy)
 ├── docker-compose.dev.yml       # dev override (MongoDB on 127.0.0.1:27017)
 └── README.md
 ```

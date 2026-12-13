@@ -1,4 +1,4 @@
-# Production-oriented stack: MongoDB + API + static frontend (Nginx).
+# Production-oriented stack: MongoDB + API + Caddy (frontend + API proxy).
 #
 #   cp .env.example .env     # then fill in real values
 #   docker compose up -d --build
@@ -10,7 +10,7 @@ services:
   mongo:
     image: mongo:7
     restart: unless-stopped
-    # Leaves about 8GB of a 12GB host for Node, Nginx and the OS
+    # Leaves about 8GB of a 12GB host for Node, Caddy and the OS
     command: ["mongod", "--wiredTigerCacheSizeGB", "4"]
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:?Set MONGO_INITDB_ROOT_USERNAME in .env}
@@ -43,9 +43,10 @@ services:
       # Built from the Mongo credentials above. URL-encode special characters
       # in the password (e.g. @ -> %40).
       MONGODB_URL: mongodb://${MONGO_INITDB_ROOT_USERNAME}:${MONGO_INITDB_ROOT_PASSWORD}@mongo:27017/${MONGO_DB_NAME:-ai-mock-interview}?authSource=admin
-      CLIENT_URL: ${CLIENT_URL:-http://localhost:3000}
+      CLIENT_URL: ${CLIENT_URL:-http://localhost}
     ports:
-      - "${BACKEND_PORT:-8000}:8000"
+      # Loopback only: outside traffic reaches the API through Caddy
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
     depends_on:
       mongo:
         condition: service_healthy
@@ -65,7 +66,7 @@ services:
       # VITE_* values are baked into the bundle at build time. The API URL is
       # what the BROWSER calls, so it must be reachable from the user's machine.
       args:
-        VITE_SERVER_URL: ${VITE_SERVER_URL:-http://localhost:8000}
+        VITE_SERVER_URL: ${VITE_SERVER_URL:-http://localhost}
         VITE_FIREBASE_API_KEY: ${VITE_FIREBASE_API_KEY:-}
         VITE_FIREBASE_AUTH_DOMAIN: ${VITE_FIREBASE_AUTH_DOMAIN:-}
         VITE_FIREBASE_PROJECT_ID: ${VITE_FIREBASE_PROJECT_ID:-}
@@ -74,14 +75,22 @@ services:
         VITE_FIREBASE_APP_ID: ${VITE_FIREBASE_APP_ID:-}
     restart: unless-stopped
     ports:
-      - "${FRONTEND_PORT:-3000}:8080"
+      - "${FRONTEND_PORT:-80}:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
+    volumes:
+      # TLS certificates and Caddy state; losing them re-issues certificates
+      - caddy_data:/data
+      - caddy_config:/config
     depends_on:
       backend:
         condition: service_healthy
     networks:
       - interview-network
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:8080/"]
+      test: ["CMD-SHELL", "test -f /srv/index.html && wget -q -O /dev/null http://127.0.0.1:2019/config/"]
       interval: 15s
       timeout: 5s
       retries: 3
@@ -89,6 +98,8 @@ services:
 
 volumes:
   mongo_data:
+  caddy_data:
+  caddy_config:
 
 networks:
   interview-network:
