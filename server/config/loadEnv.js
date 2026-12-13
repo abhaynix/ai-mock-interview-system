@@ -18,6 +18,15 @@ for (const envPath of [
   dotenv.config({ path: envPath });
 }
 
+if (process.env.VERCEL && !process.env.CLIENT_URL) {
+  const vercelHost = process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.VERCEL_URL;
+  if (vercelHost) {
+    process.env.CLIENT_URL = /^https?:\/\//i.test(vercelHost)
+      ? vercelHost
+      : `https://${vercelHost}`;
+  }
+}
+
 const PLACEHOLDER_RE =
   /^(your[-_]|my[-_]|change[-_]?me|replace[-_]|placeholder|dummy|<)|your-project|firebase-adminsdk-x/i;
 const isPlaceholder = (v) => typeof v === "string" && PLACEHOLDER_RE.test(v.trim());

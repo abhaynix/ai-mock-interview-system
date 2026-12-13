@@ -23,7 +23,7 @@ const REQUEST_ID_PATTERN = /^[\w.-]{8,64}$/;
 
 // Built by a factory (rather than at import time) so tests can create an app
 // with their own environment, and server.js owns boot and shutdown.
-export function createApp({ appLogger = logger } = {}) {
+export function createApp({ appLogger = logger, ensureDb } = {}) {
   const app = express();
 
   app.set("trust proxy", 1);
@@ -76,15 +76,24 @@ export function createApp({ appLogger = logger } = {}) {
   app.use(express.json({ limit: "256kb" }));
   app.use(cookieParser());
 
+  if (typeof ensureDb === "function") {
+    app.use((req, res, next) => {
+      Promise.resolve(ensureDb())
+        .then(() => next())
+        .catch(next);
+    });
+  }
+
   app.use("/api/auth", authRouter);
   app.use("/api/user", userRouter);
   app.use("/api/interview", interviewRouter);
   app.use("/api/resume", resumeRouter);
   app.use("/api", healthRouter);
 
-  // Serve built React frontend on the same origin when client/dist is present
+  // Serve built React frontend on the same origin for standalone Node/Docker runs.
+  // On Vercel Services, the `client` service serves static assets independently.
   const indexHtmlPath = path.join(clientDistDir, "index.html");
-  if (fs.existsSync(indexHtmlPath)) {
+  if (!process.env.VERCEL && fs.existsSync(indexHtmlPath)) {
     app.use(express.static(clientDistDir));
     app.get(/^\/(?!api(?:\/|$)).*/, (_req, res) => {
       res.sendFile(indexHtmlPath);
