@@ -49,6 +49,10 @@ if (serverUrlValue) {
 }
 
 const missingFirebase = REQUIRED_FIREBASE_VARS.filter((name) => !readVar(name));
+// True when Google sign-in can be initialised. Code that touches Firebase checks
+// this instead of crashing the whole app on a missing key.
+export const isFirebaseConfigured = missingFirebase.length === 0;
+
 if (missingFirebase.length > 0) {
   problems.push(`Missing Firebase settings: ${missingFirebase.join(", ")}.`);
 }

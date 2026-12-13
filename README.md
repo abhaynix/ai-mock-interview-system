@@ -75,6 +75,17 @@ cp .env.example .env        # fill in secrets, Firebase values and VITE_SERVER_U
 docker compose up -d --build
 ```
 
+### Choosing the address (`SITE_ADDRESS`)
+
+`SITE_ADDRESS` tells Caddy what to serve:
+
+| Where | `SITE_ADDRESS` | `VITE_SERVER_URL` | `CLIENT_URL` |
+|-------|----------------|-------------------|--------------|
+| Local | `:80` (default) | `http://localhost` | `http://localhost` |
+| Production | `yourdomain.com` | `https://yourdomain.com` | `https://yourdomain.com` |
+
+A domain turns on automatic HTTPS (Let's Encrypt); `:80` is plain HTTP.
+
 ### Production with HTTPS
 
 Point the domain's DNS at the server, open ports 80 and 443, then set in `.env`:
@@ -96,6 +107,7 @@ Caddy needs ports 80 and 443 for itself. It will not start next to another proxy
 | `backend` | Express API, `NODE_ENV=production`, healthcheck on `/api/health` | `127.0.0.1:BACKEND_PORT` (8000) |
 | `mongo` | `mongo:7` with root credentials from `.env`, data in the `mongo_data` volume | **not published** |
 
+- **AI timeout:** `AI_TIMEOUT_MS` is the per-attempt timeout for Gemini calls (default `45000`). `25000` is recommended for large resume extractions. Calls retry up to twice on `429`/`5xx`.
 - `VITE_*` values are baked into the bundle at **build** time; change them and re-run `docker compose build frontend`. The image build fails if the required ones are missing.
 - The app and API share one origin. Locally, open `http://localhost` with `VITE_SERVER_URL` and `CLIENT_URL` both set to `http://localhost`.
 - Startup is health-gated: backend waits for a healthy MongoDB, frontend waits for a healthy backend. Services use `restart: unless-stopped`, and `docker stop` triggers a graceful shutdown.

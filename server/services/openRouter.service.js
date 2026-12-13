@@ -10,6 +10,10 @@ const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 // A full resume extraction measures ~11s on this model, and 15s raced it and
 // failed intermittently, so the default is generous. Override per environment.
 const DEFAULT_TIMEOUT_MS = 45000;
+// AI_TIMEOUT_MS is the documented name; AI_REQUEST_TIMEOUT_MS is still honoured.
+const configuredTimeoutMs = () =>
+  positiveNumber(process.env.AI_TIMEOUT_MS ?? process.env.AI_REQUEST_TIMEOUT_MS, DEFAULT_TIMEOUT_MS) ||
+  DEFAULT_TIMEOUT_MS;
 const DEFAULT_RETRY_DELAY_MS = 1000;
 const MAX_RETRY_AFTER_MS = 5000;
 const MAX_ATTEMPTS = 3; // the first try plus two retries
@@ -87,7 +91,7 @@ export const askAi = async (messages) => {
 
           // Bound the external request to prevent hanging requests. A full resume
           // extraction measures ~11s, so 15s raced the model and failed intermittently.
-          timeout: positiveNumber(process.env.AI_REQUEST_TIMEOUT_MS, DEFAULT_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS,
+          timeout: configuredTimeoutMs(),
         }
       );
 
