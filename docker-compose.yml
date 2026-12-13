@@ -10,6 +10,8 @@ services:
   mongo:
     image: mongo:7
     restart: unless-stopped
+    # Leaves about 8GB of a 12GB host for Node, Nginx and the OS
+    command: ["mongod", "--wiredTigerCacheSizeGB", "4"]
     environment:
       MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:?Set MONGO_INITDB_ROOT_USERNAME in .env}
       MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:?Set MONGO_INITDB_ROOT_PASSWORD in .env}

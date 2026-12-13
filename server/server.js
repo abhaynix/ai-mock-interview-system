@@ -5,6 +5,7 @@ import "./config/loadEnv.js";
 import mongoose from "mongoose";
 import connectDB from "./config/connectDB.js";
 import logger from "./config/logger.js";
+import { closeRedis } from "./config/redis.js";
 import { createShutdownHandler } from "./config/shutdown.js";
 import { createApp } from "./app.js";
 
@@ -14,7 +15,10 @@ let server = null;
 
 const shutdown = createShutdownHandler({
   getServer: () => server,
-  closeDb: () => mongoose.connection.close(),
+  closeDb: async () => {
+    await mongoose.connection.close();
+    await closeRedis();
+  },
   logger,
   timeoutMs: Number(process.env.SHUTDOWN_TIMEOUT_MS) || 10000,
 });

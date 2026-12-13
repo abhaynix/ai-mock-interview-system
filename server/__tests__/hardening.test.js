@@ -5,8 +5,8 @@ import { MongoMemoryServer } from 'mongodb-memory-server';
 import User from '../models/user.model.js';
 import Interview from '../models/interview.model.js';
 import { jest } from '@jest/globals';
-import fs from 'fs';
 import path from 'path';
+import cookieParser from 'cookie-parser';
 
 // Mock isAuth middleware
 jest.unstable_mockModule('../middleware/isAuth.js', () => ({
@@ -46,9 +46,11 @@ jest.unstable_mockModule('../config/token.js', () => ({
 // Mock Multer upload middleware
 import { upload } from '../middleware/multer.js';
 import fs from 'fs';
-import path from 'path';
 
 // NOW IMPORT CONTROLLER
+const { default: userRouter } = await import('../routers/user.route.js');
+const { default: interviewRouter } = await import('../routers/interview.route.js');
+const { default: resumeRouter } = await import('../routers/resume.route.js');
 const { googleAuth, refreshAuth } = await import('../controllers/auth.controller.js');
 const { getCurrentUser } = await import('../controllers/user.controller.js');
 const { generateQuestion, analyzeResume, submitAnswer } = await import('../controllers/interview.controller.js');

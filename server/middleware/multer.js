@@ -1,30 +1,14 @@
-import fs from "fs";
 import multer from "multer";
-import { v4 as uuidv4 } from "uuid";
-import path from "path";
 
-const uploadDir = "public";
-
-const storage = multer.diskStorage({
-  destination: function (req, file, cb) {
-    if (!fs.existsSync(uploadDir)) {
-      fs.mkdirSync(uploadDir, { recursive: true });
-    }
-    cb(null, uploadDir);
-  },
-  filename: function (req, file, cb) {
-    // Extract base filename to prevent path traversal vulnerability (e.g. ../../traversal.pdf)
-    const safeOriginalName = path.basename(file.originalname);
-    const filename = uuidv4() + "-" + safeOriginalName;
-    cb(null, filename)
-  }
-})
-
+// Memory storage: the upload is parsed straight from the buffer, so no temp
+// file can be left behind to fill the disk.
 export const upload = multer({
-  storage,
+  storage: multer.memoryStorage(),
   limits: {
-    fileSize: 5*1024*1024
-  }, // 5MB limit
+    fileSize: 5 * 1024 * 1024, // 5MB
+    files: 1,
+    fields: 10,
+  },
   fileFilter: (req, file, cb) => {
     // Only accept PDF files
     if (
@@ -36,4 +20,4 @@ export const upload = multer({
       cb(new Error("Only PDF files are allowed"), false);
     }
   },
-})
+});

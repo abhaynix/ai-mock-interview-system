@@ -22,9 +22,10 @@ const connectDB = async () => {
 
   try {
     await mongoose.connect(process.env.MONGODB_URL, {
+      maxPoolSize: 20,
       // Fail within seconds (not Mongoose's 30s default) when the DB is
       // unreachable, so a bad MONGODB_URL surfaces at boot
-      serverSelectionTimeoutMS: Number(process.env.MONGODB_SERVER_SELECTION_TIMEOUT_MS) || 10000,
+      serverSelectionTimeoutMS: Number(process.env.MONGODB_SERVER_SELECTION_TIMEOUT_MS) || 5000,
     });
     logger.info("MongoDB connected");
   } catch (error) {

@@ -78,14 +78,14 @@ describe('openRouter Service (askAi) resilience', () => {
       response: { status, headers, data: { error: { message } } },
     });
 
-  it.each([429, 500, 503])('retries once on a transient %i and returns the second answer', async (status) => {
+  it.each([429, 500, 503])('retries a transient %i and returns the second answer', async (status) => {
     mockPost.mockRejectedValueOnce(httpError(status)).mockResolvedValueOnce(okResponse);
 
     await expect(askAi([{ role: 'user', content: 'hi' }])).resolves.toBe('ok');
     expect(mockPost).toHaveBeenCalledTimes(2);
   });
 
-  it('gives up after the single retry and keeps the upstream status for callers', async () => {
+  it('gives up after two retries and keeps the upstream status for callers', async () => {
     mockPost.mockRejectedValue(httpError(429, 'quota exceeded'));
 
     await expect(askAi([{ role: 'user', content: 'hi' }])).rejects.toMatchObject({
@@ -93,7 +93,7 @@ describe('openRouter Service (askAi) resilience', () => {
       status: 429,
       upstreamMessage: 'quota exceeded',
     });
-    expect(mockPost).toHaveBeenCalledTimes(2);
+    expect(mockPost).toHaveBeenCalledTimes(3);
   });
 
   it.each([400, 401, 403, 404])('does not retry a non-transient %i', async (status) => {

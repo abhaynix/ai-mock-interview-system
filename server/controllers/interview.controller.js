@@ -1,12 +1,9 @@
-import fs from "fs";
-import path from "path";
 import mongoose from "mongoose";
-import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
+import logger from "../config/logger.js";
+import { extractPdfText } from "../services/pdfText.js";
 import { askAi } from "../services/openRouter.service.js";
 import Interview from "../models/interview.model.js";
 import User from "../models/user.model.js";
-
-const UPLOAD_ROOT = path.resolve(process.cwd(), "public");
 
 // The contract shared by analyzeResume's output and generateQuestion's input.
 // analyzeResume feeds generateQuestion directly, so both must agree on these.
@@ -24,36 +21,10 @@ const toCleanList = (value) =>
 const toCleanText = (value) =>
   typeof value === "string" ? value.trim().slice(0, MAX_TEXT_LENGTH) : "";
 
-const getSafeUploadPath = (inputPath) => {
-  if (!inputPath || typeof inputPath !== "string") return null;
-
-  // multer's diskStorage gives a path relative to the process cwd ("public/<file>"),
-  // so relative input must resolve against cwd - resolving against UPLOAD_ROOT
-  // would produce "public/public/<file>", which does not exist.
-  const resolvedPath = path.resolve(process.cwd(), inputPath);
-
-  const relative = path.relative(UPLOAD_ROOT, resolvedPath);
-  if (relative.startsWith("..") || path.isAbsolute(relative)) {
-    return null;
-  }
-
-  return resolvedPath;
-};
-
 export const analyzeResume = async (req, res) => {
-  const filepath = getSafeUploadPath(req.file?.path);
-
   try {
-    if (req.file && !filepath) {
-      console.error("Resume analysis: upload path outside upload root:", req.file.path);
-      return res.status(400).json({ message: "Invalid resume upload path" });
-    }
-
     const user = await User.findById(req.userId).select("isActive").lean();
     if (!user || user.isActive === false) {
-      if (filepath && fs.existsSync(filepath)) {
-        fs.unlinkSync(filepath);
-      }
       return res.status(403).json({ message: "This account has been deactivated." });
     }
 
@@ -61,25 +32,9 @@ export const analyzeResume = async (req, res) => {
       return res.status(400).json({ message: "Resume required" });
     }
 
-    const fileBuffer = await fs.promises.readFile(filepath);
-    const uint8Array = new Uint8Array(fileBuffer);
-    const pdf = await pdfjsLib.getDocument({ data: uint8Array }).promise;
-
-    // PERFORMANCE OPTIMIZATION: Parse PDF pages in parallel instead of sequentially.
-    // This reduces processing latency significantly for multi-page resumes.
-    const pagePromises = Array.from({ length: pdf.numPages }, (_, i) => {
-      const pageNum = i + 1;
-      return pdf.getPage(pageNum).then(async (page) => {
-        const content = await page.getTextContent();
-        return content.items.map((item) => item.str).join(" ");
-      });
-    });
-
-    const pagesTexts = await Promise.all(pagePromises);
-    let resumeText = pagesTexts.join("\n").replace(/\s+/g, " ").trim();
+    const resumeText = await extractPdfText(req.file.buffer);
 
     if (!resumeText) {
-      fs.unlinkSync(filepath);
       return res
         .status(422)
         .json({ message: "Could not extract text from PDF" });
@@ -108,8 +63,6 @@ export const analyzeResume = async (req, res) => {
       .trim();
     const parsed = JSON.parse(cleaned);
 
-    fs.unlinkSync(filepath);
-
     // The model does not reliably honour the limits above (a real resume yields
     // ~30 skills), so enforce the contract here rather than letting
     // generate-question reject the payload we just handed the client.
@@ -121,16 +74,14 @@ export const analyzeResume = async (req, res) => {
       resumeText,
     });
   } catch (error) {
-    if (filepath && fs.existsSync(filepath)) {
-      fs.unlinkSync(filepath);
+    logger.error({ err: error }, "resume analysis failed");
+
+    if (error?.name === "PdfBusyError") {
+      return res.status(503).json({ message: "Server is busy. Please try again in a moment." });
     }
-    console.error(
-      "Resume analysis error:",
-      error.response?.data || error.stack || error.message,
-    );
 
     // A file we cannot parse is a bad request, not a server fault.
-    if (error?.name === "InvalidPDFException" || /Invalid PDF/i.test(error.message || "")) {
+    if (["InvalidPDFException", "PasswordException", "PdfTimeoutError"].includes(error?.name) || /Invalid PDF/i.test(error.message || "")) {
       return res.status(422).json({ message: "Could not read the PDF. Please upload a valid PDF resume." });
     }
 
@@ -346,7 +297,7 @@ export const generateQuestion = async (req, res) => {
       creditLeft: updatedUser.credits,
     });
   } catch (error) {
-    console.error("Generate question error:", error);
+    logger.error({ err: error }, "generate question failed");
     return res.status(500).json({ message: "Failed to generate questions" });
   }
 };
@@ -481,7 +432,8 @@ export const submitAnswer = async (req, res) => {
         .trim();
       parsedResponse = JSON.parse(cleaned);
     } catch (parseErr) {
-      console.error("AI Evaluation JSON parse error:", parseErr, "Response was:", aiResponse);
+      // Not the response text: it can quote the candidate's answer
+      logger.error({ err: parseErr.name, length: aiResponse.length }, "AI evaluation is not valid JSON");
       return res.status(500).json({ message: "Failed to parse evaluation from AI." });
     }
 
@@ -518,7 +470,7 @@ export const submitAnswer = async (req, res) => {
     await Interview.updateOne({ _id: interviewId }, { $set: updateQuery });
     return res.status(200).json({ feedback, score });
   } catch (err) {
-    console.log(err);
+    logger.error({ err }, "submit answer failed");
     return res.status(500).json({ message: "Failed to submit answer" });
   }
 }
@@ -596,7 +548,7 @@ export const finishInterview = async (req, res) => {
       totalQuestions: totalQuestion
     });
   } catch (error) {
-    console.error("Finish interview error:", error);
+    logger.error({ err: error }, "finish interview failed");
     return res.status(500).json({ message: "Failed to finish interview" });
   }
 };
