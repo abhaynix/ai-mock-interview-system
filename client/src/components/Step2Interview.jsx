@@ -7,15 +7,25 @@ import { FaMicrophone, FaMicrophoneSlash } from "react-icons/fa";
 import axios from "axios";
 import { BsArrowRight } from "react-icons/bs";
 import { Toaster, toast } from "sonner";
-
-const ServerUrl = import.meta.env.VITE_SERVER_URL || "http://localhost:8000";
+import { serverUrl as ServerUrl } from "../config";
 
 // Standard constructor first, WebKit-prefixed one as the fallback (Chrome,
 // Edge and Safari). Firefox has neither, so voice input is simply unavailable.
-const getSpeechRecognition = () =>
-  typeof window === "undefined"
-    ? null
-    : window.SpeechRecognition || window.webkitSpeechRecognition || null;
+// Browsers only expose speech recognition in a secure context (HTTPS or
+// localhost); on plain HTTP it silently fails, so treat that as unsupported.
+const getSpeechRecognition = () => {
+  if (typeof window === "undefined") return null;
+  if (window.isSecureContext === false) return null;
+
+  return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+};
+
+// Why voice input is unavailable, phrased for the candidate (who can always
+// fall back to typing in the answer box).
+const getVoiceUnavailableMessage = () =>
+  typeof window !== "undefined" && window.isSecureContext === false
+    ? "Voice input needs a secure (HTTPS) connection, so it isn't available here. You can type your answer in the box."
+    : "Voice input isn't available in this browser. You can type your answer in the box.";
 
 // Errors after which retrying would only loop: the user (or browser) has said no
 const FATAL_RECOGNITION_ERRORS = [
@@ -469,7 +479,7 @@ function Step2Interview({ interviewData = null, onFinish = null }) {
 
     if (!SpeechRecognition) {
       toast.info(
-        "Voice input isn't available in this browser. You can type your answer in the box.",
+        getVoiceUnavailableMessage(),
         { id: VOICE_TOAST_ID, duration: 8000 }
       );
       return;
@@ -643,7 +653,7 @@ function Step2Interview({ interviewData = null, onFinish = null }) {
     } else {
       if (!recognitionRef.current) {
         toast.info(
-          "Voice input isn't available in this browser. You can type your answer in the box.",
+          getVoiceUnavailableMessage(),
           { id: VOICE_TOAST_ID, duration: 8000 }
         );
         return;

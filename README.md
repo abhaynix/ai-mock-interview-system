@@ -1,6 +1,6 @@
 # InterviewIQ.AI — AI Mock Interview System
 
-A full-stack, AI-powered mock interview platform. Candidates upload a resume (or enter details manually); the backend extracts structured data and uses Groq to generate tailored interview questions and feedback.
+A full-stack, AI-powered mock interview platform. Candidates upload a resume (or enter details manually); the backend extracts structured data and uses Google Gemini to generate tailored interview questions and feedback.
 
 ## Tech Stack
 
@@ -8,16 +8,16 @@ A full-stack, AI-powered mock interview platform. Candidates upload a resume (or
 |-------|-------------------------------------------|
 | Frontend | React `19.2`, Vite `8.0`, React Router `7.14`, Tailwind CSS `4.2` (`@tailwindcss/vite`), Redux Toolkit `2.11` + react-redux `9.2`, Firebase Auth `12.12`, axios `1.15`, sonner `2.0`, motion `12.38` (framer-motion also present), lucide-react `1.8`, react-icons `5.6`, clsx `2.1`, tailwind-merge `3.5` |
 | Backend | Node.js + Express `4.22`, Mongoose `7.8` (MongoDB driver bundled), jsonwebtoken `9.0`, cookie-parser `1.4.7`, cors `2.8.6`, helmet `8.2`, dotenv `16.6`, firebase-admin `13.10`, multer `2.2` (resume upload), pdfjs-dist `6.1` (PDF text extraction), uuid `10.0`, axios `1.18` |
-| AI | Groq `llama-3.3-70b-versatile` via `https://api.groq.com/openai/v1/chat/completions` (key: `GROQ_API_KEY`) |
+| AI | Google Gemini (`GEMINI_MODEL`, default `gemini-3.5-flash-lite`) via the `generateContent` REST API (key: `GEMINI_API_KEY`); 45s timeout and one retry on 429/5xx |
 | Database | MongoDB (local or Atlas) via Mongoose |
 
-> Notes: `react-hook-form`, `zod`, and `express-rate-limit` are present in `package.json` but are **not yet wired into application code**. The AI client lives in `server/services/openRouter.service.js` (name is legacy — it calls Groq, not OpenRouter).
+> Notes: `react-hook-form`, `zod`, and `express-rate-limit` are present in `package.json` but are **not yet wired into application code**. The AI client lives in `server/services/openRouter.service.js` (name is legacy — it calls Gemini, not OpenRouter).
 
 ## Prerequisites
 
 - Node.js (LTS recommended; no `engines` constraint is set in either `package.json`).
 - A MongoDB instance (local `mongod` or Atlas connection string).
-- A Firebase project (for Google Sign-In) and a Groq API key.
+- A Firebase project (for Google Sign-In) and a Google Gemini API key.
 
 This is **not** a monorepo with workspace tooling — `client/` and `server/` are two independent packages. Install and run them separately.
 
@@ -28,22 +28,20 @@ This is **not** a monorepo with workspace tooling — `client/` and `server/` ar
 cd server
 npm install
 ```
-Create `server/.env`:
+Copy `server/.env.example` to `server/.env` and fill it in:
 ```env
 PORT=8000
-MONGODB_URL=mongodb://localhost:27017/ai-mock-interview-system
+MONGODB_URL=mongodb://localhost:27017/ai-mock-interview
 JWT_SECRET=your_super_secret_jwt_key
-CLIENT_URL=http://localhost:5173
+CLIENT_URL=http://localhost:5173        # comma-separated for several origins
+GEMINI_API_KEY=your_gemini_api_key
 
 # Firebase Admin SDK
 FIREBASE_PROJECT_ID=your-firebase-project-id
 FIREBASE_CLIENT_EMAIL=firebase-adminsdk@example.iam.gserviceaccount.com
 FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
-
-# Groq (REQUIRED — AI calls fail without it)
-GROQ_API_KEY=your_groq_api_key
 ```
-> Keep `FIREBASE_PRIVATE_KEY` as a literal `\n` (single backslash-n); the server converts `\\n` → newline at runtime. `PORT` must be `8000` to match the client's default `VITE_SERVER_URL` (`http://localhost:8000`).
+> The server **validates its environment on boot** and exits with a list of anything missing or malformed (`MONGODB_URL`, `JWT_SECRET`, `CLIENT_URL`, `GEMINI_API_KEY` and the three Firebase values). In production `JWT_SECRET` must also be 32+ characters and not a placeholder. Keep `FIREBASE_PRIVATE_KEY` in double quotes with literal `\n` sequences. `PORT` defaults to `8000` to match the client's default `VITE_SERVER_URL`.
 
 ```bash
 npm run dev      # nodemon
@@ -62,12 +60,32 @@ VITE_FIREBASE_PROJECT_ID=your_project_id
 VITE_FIREBASE_STORAGE_BUCKET=your_project_id.appspot.com
 VITE_FIREBASE_MESSAGING_SENDER_ID=your_sender_id
 VITE_FIREBASE_APP_ID=your_app_id
-# Optional — defaults to http://localhost:8000
+# API base URL. Optional in dev (defaults to http://localhost:8000),
+# REQUIRED for production builds (VITE_API_URL is accepted as an alias).
 # VITE_SERVER_URL=http://localhost:8000
 ```
 ```bash
 npm run dev       # vite (port 5173)
 ```
+
+## Docker (production-style)
+
+```bash
+cp .env.example .env        # fill in secrets, Firebase values and VITE_SERVER_URL
+docker compose up -d --build
+```
+
+| Service | What it is | Host port |
+|---------|-----------|-----------|
+| `frontend` | Vite build served by Nginx (SPA fallback to `index.html`) | `FRONTEND_PORT` (3000) |
+| `backend` | Express API, `NODE_ENV=production`, healthcheck on `/api/health` | `BACKEND_PORT` (8000) |
+| `mongo` | `mongo:7` with root credentials from `.env`, data in the `mongo_data` volume | **not published** |
+
+- `VITE_*` values are baked into the bundle at **build** time; change them and re-run `docker compose build frontend`. The image build fails if the required ones are missing.
+- `VITE_SERVER_URL` is the API address as seen by the **browser**, and `CLIENT_URL` must be the frontend's origin.
+- Startup is health-gated: backend waits for a healthy MongoDB, frontend waits for a healthy backend. Services use `restart: unless-stopped`, and `docker stop` triggers a graceful shutdown.
+- Auth cookies are `Secure` in production. Browsers accept them on `http://localhost`, but a real deployment should sit behind HTTPS (also required for voice input). Set `COOKIE_SAME_SITE=lax` if the app and API share a site.
+- For local development with Compass or `mongosh` on the host: `docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build` (publishes MongoDB on `127.0.0.1:27017` and runs the API with `NODE_ENV=development`).
 
 ## Scripts
 
@@ -82,7 +100,7 @@ npm run dev       # vite (port 5173)
 | client | `npm run lint` | ESLint (flat config) |
 | client | `npm run preview` | preview built output |
 
-> **Testing status:** Test tooling is wired but **no test specs exist in the repo yet**; `npm run test:authcat` points at a not-yet-created file. `npm test` currently runs with zero tests.
+> **Testing:** `cd server && npm test` runs the Jest suites. Some suites start an in-memory MongoDB (`mongodb-memory-server`), which downloads a `mongod` binary on first run, so they need internet access. `npm run test:authcat` points at a file that does not exist yet.
 
 ## API
 
@@ -95,7 +113,8 @@ Base URL: `http://localhost:8000` (path prefix `/api`). Auth: JWT in the `token`
 | GET  | `/api/auth/me` | required | Current user |
 | GET  | `/api/user/current-user` | required | Current user (used by client bootstrap) |
 | POST | `/api/interview/resume` | required | Multipart `resume` PDF → analysis (same handler as below) |
-| POST | `/api/resume/analyze` | required | Multipart `resume` PDF → text extraction + Groq → `{role, experience, skills, projects, resumeText}` |
+| GET  | `/api/health` | public | `200 {status:"healthy"}` while MongoDB is connected, `503 {status:"unhealthy"}` otherwise (used by Docker healthchecks) |
+| POST | `/api/resume/analyze` | required | Multipart `resume` PDF → text extraction + Gemini → `{role, experience, skills, projects, resumeText}` |
 | POST | `/api/interview/generate-question` | required | Body `{role, experience, mode, resumeText, skills, projects}` → 5 questions, deducts 50 credits |
 | POST | `/api/interview/submit-answer` | required | Body `{interviewId, questionIndex, answer, timeTaken}` → score/feedback |
 | GET  | `/api/interview/finish` | required | Finalize interview |
@@ -105,8 +124,8 @@ Base URL: `http://localhost:8000` (path prefix `/api`). Auth: JWT in the `token`
 ## Core Features (verified in code)
 
 - **Google Sign-In** — Firebase Admin verifies the ID token; backend issues a stateless JWT cookie.
-- **Resume analysis** — PDF uploaded server-side, text extracted with `pdfjs-dist`, then sent to Groq to extract role / experience / skills / projects.
-- **AI interview generation** — Groq produces 5 mode-specific questions; each generation costs 50 credits (users start with 100).
+- **Resume analysis** — PDF uploaded server-side, text extracted with `pdfjs-dist`, then sent to Gemini to extract role / experience / skills / projects.
+- **AI interview generation** — Gemini produces 5 mode-specific questions; each generation costs 50 credits (users start with 100).
 - **Interview session & answers** — candidates answer; backend scores and gives feedback per question.
 - **Results & report** — final performance report rendered in-step (Step 3) of the interview flow.
 - **Credits** — tracked on the `User` model, deducted per generated interview.
@@ -126,18 +145,20 @@ ai-mock-interview-system/
 │       ├── App.jsx
 │       └── main.jsx             # Redux <Provider> + <BrowserRouter>
 ├── server/                      # Express backend
-│   ├── config/                  # connectDB.js, token.js
+│   ├── config/                  # env validation (loadEnv/env), logger, cors, cookies, shutdown, connectDB, token
 │   ├── controllers/             # auth, user, interview
 │   ├── middleware/              # isAuth.js (JWT), multer.js (upload)
 │   ├── models/                  # user.model.js, interview.model.js
 │   ├── routers/                 # auth, user, interview, resume
-│   ├── services/                # openRouter.service.js (Groq client)
-│   └── server.js
-├── Dockerfile
+│   ├── services/                # openRouter.service.js (Gemini client)
+│   ├── app.js                   # Express app factory (middleware, routes, 404/error handlers)
+│   └── server.js                # boot + graceful shutdown
+├── docker-compose.yml           # production stack (mongo, backend, frontend/Nginx)
+├── docker-compose.dev.yml       # dev override (MongoDB on 127.0.0.1:27017)
 └── README.md
 ```
 
 ## Known Constraints
 
-- **Groq rate limits** (llama-3.3-70b-versatile free tier is commonly ~30 RPM / 1,000 RPD / 12,000 TPM — *verify against current Groq docs*, as limits vary by tier). Each interview triggers 1–2 Groq calls.
+- **Gemini quotas:** free-tier limits differ sharply per model and are easy to exhaust; on 429/5xx the server retries once, then returns a 429/502 to the client. Each interview triggers 1–2 Gemini calls.
 - The `token` cookie is a single 7-day `access` token; there is currently no refresh flow.

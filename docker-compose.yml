@@ -1,65 +1,89 @@
-# Development docker-compose configuration
-# Backend and frontend use bind mounts for hot reload
-# Mongo persists data via named volume
-
-version: '3.8'
+# Production-oriented stack: MongoDB + API + static frontend (Nginx).
+#
+#   cp .env.example .env     # then fill in real values
+#   docker compose up -d --build
+#
+# For local development with a published MongoDB port, layer the dev override:
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
 
 services:
   mongo:
-    image: mongo:latest
-    container_name: interview-mongo-dev
+    image: mongo:7
+    restart: unless-stopped
     environment:
-      MONGO_INITDB_DATABASE: ai-mock-interview
-    ports:
-      - "27017:27017"
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:?Set MONGO_INITDB_ROOT_USERNAME in .env}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:?Set MONGO_INITDB_ROOT_PASSWORD in .env}
+      MONGO_INITDB_DATABASE: ${MONGO_DB_NAME:-ai-mock-interview}
+    # Deliberately no `ports:` — only the backend (same Docker network) can
+    # reach the database.
     volumes:
       - mongo_data:/data/db
     networks:
       - interview-network
     healthcheck:
-      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      test: ["CMD-SHELL", "mongosh --quiet --eval \"db.adminCommand('ping').ok\" | grep -q 1"]
       interval: 10s
       timeout: 5s
       retries: 5
-      start_period: 10s
+      start_period: 20s
 
   backend:
     build:
       context: ./server
       dockerfile: Dockerfile
-    container_name: interview-backend-dev
+    restart: unless-stopped
+    init: true
     env_file:
       - .env
     environment:
-      NODE_ENV: development
-      MONGODB_URL: mongodb://mongo:27017/ai-mock-interview
+      NODE_ENV: production
+      PORT: "8000"
+      # Built from the Mongo credentials above. URL-encode special characters
+      # in the password (e.g. @ -> %40).
+      MONGODB_URL: mongodb://${MONGO_INITDB_ROOT_USERNAME}:${MONGO_INITDB_ROOT_PASSWORD}@mongo:27017/${MONGO_DB_NAME:-ai-mock-interview}?authSource=admin
+      CLIENT_URL: ${CLIENT_URL:-http://localhost:3000}
     ports:
-      - "5000:5000"
+      - "${BACKEND_PORT:-8000}:8000"
     depends_on:
       mongo:
         condition: service_healthy
     networks:
       - interview-network
-    stdin_open: true
-    tty: true
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
 
   frontend:
-    image: node:20-alpine
-    container_name: interview-frontend-dev
-    working_dir: /app
-    command: npm run dev
-    env_file:
-      - .env
-    environment:
-      VITE_API_URL: http://localhost:5000
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+      # VITE_* values are baked into the bundle at build time. The API URL is
+      # what the BROWSER calls, so it must be reachable from the user's machine.
+      args:
+        VITE_SERVER_URL: ${VITE_SERVER_URL:-http://localhost:8000}
+        VITE_FIREBASE_API_KEY: ${VITE_FIREBASE_API_KEY:-}
+        VITE_FIREBASE_AUTH_DOMAIN: ${VITE_FIREBASE_AUTH_DOMAIN:-}
+        VITE_FIREBASE_PROJECT_ID: ${VITE_FIREBASE_PROJECT_ID:-}
+        VITE_FIREBASE_STORAGE_BUCKET: ${VITE_FIREBASE_STORAGE_BUCKET:-}
+        VITE_FIREBASE_MESSAGING_SENDER_ID: ${VITE_FIREBASE_MESSAGING_SENDER_ID:-}
+        VITE_FIREBASE_APP_ID: ${VITE_FIREBASE_APP_ID:-}
+    restart: unless-stopped
     ports:
-      - "5173:5173"
+      - "${FRONTEND_PORT:-3000}:8080"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     networks:
       - interview-network
-    stdin_open: true
-    tty: true
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:8080/"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
 volumes:
   mongo_data:

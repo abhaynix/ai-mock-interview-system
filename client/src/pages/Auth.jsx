@@ -15,10 +15,8 @@ import {
   selectIsLoading,
 } from "../redux/userSlice";
 import { useNavigate, useLocation } from "react-router-dom";
-import { appConfig } from "../config";
+import { appConfig, serverUrl as ServerUrl } from "../config";
 import axios from "axios";
-
-const ServerUrl = import.meta.env.VITE_SERVER_URL || "http://localhost:8000";
 
 function Auth({ isModal = false }) {
   const dispatch = useDispatch();

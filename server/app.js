@@ -1,0 +1,99 @@
+import crypto from "crypto";
+import express from "express";
+import helmet from "helmet";
+import cookieParser from "cookie-parser";
+import cors from "cors";
+import pinoHttp from "pino-http";
+import logger from "./config/logger.js";
+import { createCorsOptions } from "./config/cors.js";
+import authRouter from "./routers/auth.route.js";
+import userRouter from "./routers/user.route.js";
+import interviewRouter from "./routers/interview.route.js";
+import resumeRouter from "./routers/resume.route.js";
+import healthRouter from "./routers/health.route.js";
+
+const REQUEST_ID_PATTERN = /^[\w.-]{8,64}$/;
+
+// Built by a factory (rather than at import time) so tests can create an app
+// with their own environment, and server.js owns boot and shutdown.
+export function createApp({ appLogger = logger } = {}) {
+  const app = express();
+
+  app.set("trust proxy", 1);
+  app.use(helmet());
+
+  // Structured request logging. Every request gets an ID (a well-formed
+  // incoming X-Request-Id is reused so traces span the proxy and the API) that
+  // is echoed back in the response and attached to every log line via req.log.
+  app.use(
+    pinoHttp({
+      logger: appLogger,
+      genReqId: (req, res) => {
+        const incoming = req.headers["x-request-id"];
+        const id =
+          typeof incoming === "string" && REQUEST_ID_PATTERN.test(incoming)
+            ? incoming
+            : crypto.randomUUID();
+        res.setHeader("X-Request-Id", id);
+        return id;
+      },
+      // Probes hit /api/health every few seconds; keep them out of the logs
+      autoLogging: { ignore: (req) => req.url === "/api/health" },
+      customLogLevel: (req, res, error) => {
+        if (error || res.statusCode >= 500) return "error";
+        if (res.statusCode >= 400) return "warn";
+        return "info";
+      },
+      customProps: (req) => (req.userId ? { userId: String(req.userId) } : {}),
+      serializers: {
+        // Only what is useful for debugging. No body, and no query string
+        // (query strings can carry tokens); headers are redacted by the logger.
+        req: (req) => ({
+          id: req.id,
+          method: req.method,
+          url: String(req.url).split("?")[0],
+          remoteAddress: req.remoteAddress,
+        }),
+        res: (res) => ({ statusCode: res.statusCode }),
+      },
+    })
+  );
+
+  app.use(cors(createCorsOptions(process.env.CLIENT_URL)));
+  app.use(express.json({ limit: "16kb" }));
+  app.use(cookieParser());
+
+  app.use("/api/auth", authRouter);
+  app.use("/api/user", userRouter);
+  app.use("/api/interview", interviewRouter);
+  app.use("/api/resume", resumeRouter);
+  app.use("/api", healthRouter);
+
+  // Unknown route: JSON, like every other response from this API
+  app.use((req, res) => {
+    res.status(404).json({ message: "Route not found." });
+  });
+
+  // Express identifies error handlers by their four arguments, so `next` must stay
+  app.use((err, req, res, next) => {
+    if (err.message === "Only PDF files are allowed") {
+      return res.status(400).json({ message: err.message });
+    }
+    if (err.code === "LIMIT_FILE_SIZE") {
+      return res.status(400).json({ message: "File exceeds the 5MB size limit." });
+    }
+    if (err.type === "entity.parse.failed") {
+      return res.status(400).json({ message: "Request body is not valid JSON." });
+    }
+    if (err.type === "entity.too.large") {
+      return res.status(413).json({ message: "Request body is too large." });
+    }
+
+    (req.log || appLogger).error({ err }, "unhandled error");
+    return res.status(500).json({ message: "Internal server error." });
+  });
+
+  return app;
+}
+
+export default createApp;

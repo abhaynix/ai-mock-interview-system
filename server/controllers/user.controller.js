@@ -1,12 +1,5 @@
 import User from "../models/user.model.js";
-
-const isProduction = process.env.NODE_ENV === "production";
-const COOKIE_OPTIONS = {
-  httpOnly: true,
-  secure: isProduction,
-  sameSite: isProduction ? "none" : "lax",
-  path: "/",
-};
+import { getCookieOptions } from "../config/cookies.js";
 
 export const getCurrentUser = async (req, res) => {
   try {
@@ -20,15 +13,8 @@ export const getCurrentUser = async (req, res) => {
     }
 
     if (user.isActive === false) {
-      const isProduction = process.env.NODE_ENV === "production";
-      const COOKIE_OPTIONS = {
-        httpOnly: true,
-        secure: isProduction,
-        sameSite: isProduction ? "none" : "lax",
-        path: "/",
-      };
-      res.clearCookie("token", COOKIE_OPTIONS);
-      res.clearCookie("refreshToken", COOKIE_OPTIONS);
+      res.clearCookie("token", getCookieOptions());
+      res.clearCookie("refreshToken", getCookieOptions());
       console.warn(`Deactivated user access attempt blocked: ${userId}`);
       return res.status(401).json({ message: "Authentication required." });
     }

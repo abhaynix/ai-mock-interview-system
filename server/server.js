@@ -1,58 +1,52 @@
-import express from "express";
-import dotenv from "dotenv";
-import helmet from "helmet";
+// MUST stay the first import: loads .env and validates it before any module
+// that reads those values (Firebase Admin, JWT, AI client) is evaluated.
+import "./config/loadEnv.js";
+
+import mongoose from "mongoose";
 import connectDB from "./config/connectDB.js";
-import cookieParser from "cookie-parser";
-import cors from "cors";
-import authRouter from "./routers/auth.route.js";
-import userRouter from "./routers/user.route.js";
-import interviewRouter from "./routers/interview.route.js";
-import resumeRouter from "./routers/resume.route.js";
-import healthRouter from "./routers/health.route.js";
-dotenv.config();
+import logger from "./config/logger.js";
+import { createShutdownHandler } from "./config/shutdown.js";
+import { createApp } from "./app.js";
 
-const app = express();
+const PORT = Number(process.env.PORT) || 8000;
 
-app.set("trust proxy", 1);
-app.use(helmet());
+let server = null;
 
-const corsOptions = {
-  origin: process.env.CLIENT_URL ,
-  credentials: true,
-};
-
-app.use(cors(corsOptions));
-app.use(express.json({ limit: "16kb" }));
-app.use(cookieParser());
-
-app.use("/api/auth", authRouter);
-app.use("/api/user", userRouter);
-app.use("/api/interview", interviewRouter);
-app.use("/api/resume", resumeRouter);
-app.use("/api", healthRouter);
-
-app.use((err, req, res, next) => {
-  if (err.message === "Only PDF files are allowed") {
-    return res.status(400).json({ message: err.message });
-  }
-  if (err.code === "LIMIT_FILE_SIZE") {
-    return res.status(400).json({ message: "File exceeds the 5MB size limit." });
-  }
-  console.error("Unhandled error:", err.stack || err.message);
-  return res.status(500).json({ message: "Internal server error." });
+const shutdown = createShutdownHandler({
+  getServer: () => server,
+  closeDb: () => mongoose.connection.close(),
+  logger,
+  timeoutMs: Number(process.env.SHUTDOWN_TIMEOUT_MS) || 10000,
 });
 
-const PORT = process.env.PORT || 5000;
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));
+
+process.on("unhandledRejection", (reason) => {
+  logger.error({ err: reason }, "unhandled promise rejection");
+});
+
+process.on("uncaughtException", (error) => {
+  // State is unknown after an uncaught exception: log it and exit so the
+  // orchestrator restarts a clean process.
+  logger.fatal({ err: error }, "uncaught exception");
+  process.exit(1);
+});
 
 const start = async () => {
   try {
     await connectDB();
 
-    app.listen(PORT, () => {
-      console.log(`Server running on port ${PORT}`);
+    server = createApp().listen(PORT, () => {
+      logger.info({ port: PORT, env: process.env.NODE_ENV || "development" }, "server listening");
     });
+
+    // Stay above the idle timeout of common load balancers (e.g. AWS ALB's 60s)
+    // so they never reuse a connection the server is about to close.
+    server.keepAliveTimeout = 65_000;
+    server.headersTimeout = 66_000;
   } catch (error) {
-    console.error("Failed to start server:", error.message);
+    logger.fatal({ err: error }, "failed to start server");
     process.exit(1);
   }
 };
