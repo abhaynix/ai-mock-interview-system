@@ -6,6 +6,7 @@ import { motion } from "motion/react";
 import { FaMicrophone, FaMicrophoneSlash, FaVolumeMute, FaVolumeUp } from "react-icons/fa";
 import api from "../api";
 import { BsArrowRight } from "react-icons/bs";
+import { Toaster, toast } from "sonner";
 
 const DIFFICULTY_STYLES = {
   easy: "bg-emerald-50 text-emerald-700 border-emerald-200",
@@ -13,10 +14,41 @@ const DIFFICULTY_STYLES = {
   hard: "bg-rose-50 text-rose-700 border-rose-200",
 };
 
-const getSpeechRecognitionCtor = () =>
-  typeof window !== "undefined"
-    ? window.SpeechRecognition || window.webkitSpeechRecognition || null
-    : null;
+// Standard constructor first, WebKit-prefixed one as the fallback (Chrome,
+// Edge and Safari). Firefox has neither, so voice input is simply unavailable.
+// Browsers only expose speech recognition in a secure context (HTTPS or
+// localhost); on plain HTTP it silently fails, so treat that as unsupported.
+const getSpeechRecognition = () => {
+  if (typeof window === "undefined") return null;
+  if (window.isSecureContext === false) return null;
+
+  return window.SpeechRecognition || window.webkitSpeechRecognition || null;
+};
+
+// Why voice input is unavailable, phrased for the candidate (who can always
+// fall back to typing in the answer box).
+const getVoiceUnavailableMessage = () =>
+  typeof window !== "undefined" && window.isSecureContext === false
+    ? "Voice input needs a secure (HTTPS) connection, so it isn't available here. You can type your answer in the box."
+    : "Voice input isn't available in this browser. You can type your answer in the box.";
+
+// Errors after which retrying would only loop: the user (or browser) has said no
+const FATAL_RECOGNITION_ERRORS = [
+  "not-allowed",
+  "service-not-allowed",
+  "audio-capture",
+];
+const MAX_NETWORK_ERRORS = 3;
+const RESTART_DELAY_MS = 150;
+const VOICE_TOAST_ID = "voice-input";
+
+// Join two pieces of text with exactly one space between them
+const joinText = (base, addition) => {
+  const text = (addition || "").trim();
+  if (!text) return base;
+  if (!base) return text;
+  return /\s$/.test(base) ? `${base}${text}` : `${base} ${text}`;
+};
 
 function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 0 }) {
   const questions = interviewData?.questions || [];
@@ -27,9 +59,12 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
 
   const [isListening, setIsListening] = useState(false);
   const [answer, setAnswer] = useState("");
+  // Words still being recognised. Kept apart from `answer` so the candidate's
+  // manual edits in the textarea are never overwritten by a late result.
+  const [interimTranscript, setInterimTranscript] = useState("");
   const [evaluation, setEvaluation] = useState(null);
   const [isIntroPhase, setIsIntroPhase] = useState(safeInitialIndex === 0);
-  const [isMicOn, setIsMicOn] = useState(true);
+  const [isMicOn, setIsMicOn] = useState(() => Boolean(getSpeechRecognition()));
   const [micPermissionError, setMicPermissionError] = useState("");
   const [isAIPlaying, setIsAIPlaying] = useState(false);
   const [isVoiceMuted, setIsVoiceMuted] = useState(false);
@@ -52,33 +87,77 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
   const recognitionRef = useRef(null);
   const videoRef = useRef(null);
   const isAIPlayingRef = useRef(false);
-  const isMicOnRef = useRef(true);
+  const isMicOnRef = useRef(Boolean(getSpeechRecognition()));
   const isVoiceMutedRef = useRef(false);
   const speechTokenRef = useRef(0);
   const suppressRestartRef = useRef(false);
+  const answerRef = useRef("");
+  const interimRef = useRef("");
+  const isSubmittingRef = useRef(false);
+  const evaluationRef = useRef(null);
+  const restartTimerRef = useRef(null);
+  const networkErrorsRef = useRef(0);
+  // Set once an answer is submitted so a late final result from the closing
+  // recognition session cannot append to (and duplicate) the sent answer.
+  const ignoreResultsRef = useRef(false);
   const isAnswerPhaseRef = useRef(false);
   const voiceLockedRef = useRef(false);
   const submitLockRef = useRef(false);
-  const answerRef = useRef("");
   const timeLeftRef = useRef(timeLeft);
 
   useEffect(() => {
-    answerRef.current = answer;
     timeLeftRef.current = timeLeft;
-  }, [answer, timeLeft]);
+  }, [timeLeft]);
+
+  useEffect(() => {
+    isSubmittingRef.current = isSubmitting;
+    evaluationRef.current = evaluation;
+  }, [isSubmitting, evaluation]);
 
   const currentQuestion = questions[currentIndex] || null;
-  const speechRecognitionSupported = Boolean(getSpeechRecognitionCtor());
+  const speechRecognitionSupported = Boolean(getSpeechRecognition());
   const videoSource = voiceGender === "male" ? maleVideo : femaleVideo;
+
+  // What the candidate sees: finalised text plus the words still being spoken
+  const displayAnswer = interimTranscript
+    ? `${answer}${answer ? " " : ""}${interimTranscript}`
+    : answer;
 
   const setAnswerPhase = useCallback((value) => {
     isAnswerPhaseRef.current = value;
     setIsAnswerPhase(value);
   }, []);
 
+  const updateAnswer = useCallback((value) => {
+    answerRef.current = value;
+    setAnswer(value);
+  }, []);
+
+  const updateInterim = useCallback((value) => {
+    interimRef.current = value;
+    setInterimTranscript(value);
+  }, []);
+
+  // Chrome ends a session on its own after a pause; keep the transcript safe
+  // by turning any words that never got finalised into part of the answer.
+  const commitInterim = useCallback(() => {
+    const pending = interimRef.current.trim();
+    if (!pending) return;
+
+    updateAnswer(joinText(answerRef.current, pending));
+    updateInterim("");
+  }, [updateAnswer, updateInterim]);
+
   const stopMic = useCallback(() => {
     if (recognitionRef.current) {
+      // A deliberate stop must not be undone by the auto-restart in onend
       suppressRestartRef.current = true;
+
+      if (restartTimerRef.current) {
+        clearTimeout(restartTimerRef.current);
+        restartTimerRef.current = null;
+      }
+
       try {
         recognitionRef.current.stop();
       } catch {
@@ -96,11 +175,16 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
       isAnswerPhaseRef.current
     ) {
       suppressRestartRef.current = false;
+      ignoreResultsRef.current = false;
+
       try {
         recognitionRef.current.start();
         setIsListening(true);
-      } catch {
-        // Browser throws if recognition is already running
+      } catch (error) {
+        // InvalidStateError just means recognition is already running
+        if (error?.name !== "InvalidStateError") {
+          console.warn("Speech recognition could not start:", error);
+        }
       }
     }
   }, []);
@@ -273,15 +357,40 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
 
   // Speech recognition setup
   useEffect(() => {
-    const SpeechRecognition = getSpeechRecognitionCtor();
+    const SpeechRecognition = getSpeechRecognition();
+
     if (!SpeechRecognition) {
+      toast.info(
+        getVoiceUnavailableMessage(),
+        { id: VOICE_TOAST_ID, duration: 8000 }
+      );
       return undefined;
     }
 
     const recognition = new SpeechRecognition();
     recognition.lang = "en-US";
     recognition.continuous = true;
-    recognition.interimResults = false;
+    recognition.interimResults = true;
+
+    // Mic is unusable (denied, missing, or the speech service keeps failing):
+    // turn it off, stop retrying and point the candidate at the text box.
+    const disableVoiceInput = (message) => {
+      suppressRestartRef.current = true;
+      isMicOnRef.current = false;
+      setIsMicOn(false);
+      setIsListening(false);
+      setMicPermissionError(message);
+
+      toast.info(message, { id: VOICE_TOAST_ID, duration: 8000 });
+    };
+
+    const canRestart = () =>
+      !suppressRestartRef.current &&
+      isMicOnRef.current &&
+      !isAIPlayingRef.current &&
+      isAnswerPhaseRef.current &&
+      !isSubmittingRef.current &&
+      !evaluationRef.current;
 
     recognition.onstart = () => {
       setIsListening(true);
@@ -289,50 +398,129 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
     };
 
     recognition.onresult = (event) => {
-      const lastResult = event.results[event.results.length - 1];
-      const transcript = lastResult?.[0]?.transcript?.trim();
-      if (!transcript) return;
-      setAnswer((prev) => (prev ? `${prev} ${transcript}` : transcript));
+      if (ignoreResultsRef.current) return;
+
+      // A healthy result means any earlier network trouble has cleared
+      networkErrorsRef.current = 0;
+
+      // event.results holds the whole session, so only walk what changed since
+      // the last event. Finalised phrases join the answer exactly once; the
+      // rest is the live (interim) text, which is replaced on every event.
+      let finalText = "";
+      let interimText = "";
+
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const result = event.results[i];
+        const transcript = result?.[0]?.transcript?.trim();
+
+        if (!transcript) continue;
+
+        if (result.isFinal) {
+          finalText = joinText(finalText, transcript);
+        } else {
+          interimText = joinText(interimText, transcript);
+        }
+      }
+
+      if (finalText) {
+        updateAnswer(joinText(answerRef.current, finalText));
+      }
+
+      updateInterim(interimText);
     };
 
     recognition.onerror = (event) => {
-      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
-        isMicOnRef.current = false;
-        setIsMicOn(false);
-        setMicPermissionError(
-          "Microphone permission denied. Please allow mic access or type your answer below.",
+      const error = event?.error;
+
+      // Silence and our own stop()/abort() are normal: onend follows and
+      // restarts the session if it is still wanted.
+      if (error === "no-speech" || error === "aborted") {
+        return;
+      }
+
+      console.warn("Speech recognition error:", error);
+
+      if (FATAL_RECOGNITION_ERRORS.includes(error)) {
+        disableVoiceInput(
+          error === "audio-capture"
+            ? "No microphone was found, so voice input isn't available. You can type your answer in the box."
+            : "Microphone access is blocked, so voice input isn't available. You can type your answer in the box."
         );
+        return;
+      }
+
+      if (error === "network") {
+        networkErrorsRef.current += 1;
+
+        if (networkErrorsRef.current >= MAX_NETWORK_ERRORS) {
+          disableVoiceInput(
+            "Voice input keeps losing its connection. You can type your answer in the box."
+          );
+          return;
+        }
       }
       setIsListening(false);
     };
 
     recognition.onend = () => {
       setIsListening(false);
-      if (
-        !suppressRestartRef.current &&
-        isMicOnRef.current &&
-        !isAIPlayingRef.current &&
-        isAnswerPhaseRef.current
-      ) {
+
+      // Words that never got finalised must not be lost or left hanging
+      commitInterim();
+
+      // Chrome ends recognition on its own after a pause; resume it so the
+      // candidate can keep answering, after a short breather so start() does
+      // not race the session that just closed.
+      if (restartTimerRef.current) {
+        clearTimeout(restartTimerRef.current);
+        restartTimerRef.current = null;
+      }
+
+      if (!canRestart()) return;
+
+      restartTimerRef.current = setTimeout(() => {
+        restartTimerRef.current = null;
+
+        // Things may have changed during the delay
+        if (!canRestart()) return;
+
         try {
           recognition.start();
-        } catch {
-          // Already restarted
+        } catch (error) {
+          // InvalidStateError: a session is already running, nothing to do
+          if (error?.name !== "InvalidStateError") {
+            console.warn("Speech recognition could not restart:", error);
+          }
         }
-      }
+      }, RESTART_DELAY_MS);
     };
 
     recognitionRef.current = recognition;
 
     return () => {
       suppressRestartRef.current = true;
+
+      if (restartTimerRef.current) {
+        clearTimeout(restartTimerRef.current);
+        restartTimerRef.current = null;
+      }
+
+      // Detach first so nothing fires into an unmounted component
+      recognition.onstart = null;
+      recognition.onresult = null;
+      recognition.onerror = null;
+      recognition.onend = null;
+
       try {
-        recognition.stop();
+        recognition.abort();
       } catch {
-        // Already stopped
+        // Recognition may already be stopped
       }
       recognitionRef.current = null;
+      toast.dismiss(VOICE_TOAST_ID);
     };
+    // The handlers only touch refs, state setters and module-level helpers
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Run intro and speak current question
@@ -400,10 +588,24 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
   const submitAnswer = useCallback(
     async (allowEmpty = false) => {
       if (submitLockRef.current || !currentQuestion) return;
-      const currentAnswer = answerRef.current;
-      if (!allowEmpty && !currentAnswer.trim()) return;
+
+      // Flush words that were still being recognised (a click mid-sentence, or
+      // the timer running out) into the answer that gets sent.
+      const pendingSpeech = interimRef.current.trim();
+      const finalAnswer = pendingSpeech
+        ? joinText(answerRef.current, pendingSpeech)
+        : answerRef.current;
+
+      if (!allowEmpty && !finalAnswer.trim()) return;
 
       submitLockRef.current = true;
+      ignoreResultsRef.current = true;
+
+      if (pendingSpeech) {
+        updateAnswer(finalAnswer);
+        updateInterim("");
+      }
+
       setAnswerPhase(false);
       stopMic();
       setIsSubmitting(true);
@@ -415,7 +617,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
         const result = await api.post("/api/interview/submit-answer", {
           interviewId,
           questionIndex: currentIndex,
-          answer: currentAnswer,
+          answer: finalAnswer,
           timeTaken: elapsed,
         });
 
@@ -438,7 +640,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
         submitLockRef.current = false;
       }
     },
-    [currentIndex, currentQuestion, interviewId, setAnswerPhase, stopMic],
+    [currentIndex, currentQuestion, interviewId, setAnswerPhase, stopMic, updateAnswer, updateInterim],
   );
 
   // Question countdown timer (never resets on unrelated rerenders)
@@ -482,13 +684,29 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
   ]);
 
   const toggleMic = () => {
-    if (!speechRecognitionSupported) return;
+    if (!speechRecognitionSupported) {
+      toast.info(
+        getVoiceUnavailableMessage(),
+        { id: VOICE_TOAST_ID, duration: 8000 }
+      );
+      return;
+    }
     if (isMicOn) {
       stopMic();
       isMicOnRef.current = false;
       setIsMicOn(false);
     } else {
       setMicPermissionError("");
+      if (!recognitionRef.current) {
+        toast.info(
+          getVoiceUnavailableMessage(),
+          { id: VOICE_TOAST_ID, duration: 8000 }
+        );
+        return;
+      }
+
+      // A fresh attempt after the candidate fixed their mic or connection
+      networkErrorsRef.current = 0;
       isMicOnRef.current = true;
       setIsMicOn(true);
       startMic();
@@ -525,6 +743,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
     submitLockRef.current = true;
 
     setFinishError("");
+    ignoreResultsRef.current = true;
     setAnswerPhase(false);
     setIsSubmitting(true);
     stopMic();
@@ -553,6 +772,29 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
     }
   };
 
+  // Textarea edits. While live words are showing, the box displays
+  // `answer + interim`, so work out which part the candidate actually changed.
+  const handleAnswerChange = (e) => {
+    const value = e.target.value;
+    const interim = interimRef.current;
+
+    if (interim) {
+      for (const suffix of [` ${interim}`, interim]) {
+        if (value.endsWith(suffix)) {
+          // Edit was in the finalised text: keep the live words as they are
+          updateAnswer(value.slice(0, value.length - suffix.length));
+          return;
+        }
+      }
+
+      // The edit touched the live words themselves: what is on screen is now
+      // the candidate's own text
+      updateInterim("");
+    }
+
+    updateAnswer(value);
+  };
+
   const handleNext = async () => {
     const nextIndex = currentIndex + 1;
     if (nextIndex >= questions.length) {
@@ -560,7 +802,8 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
       return;
     }
 
-    setAnswer("");
+    updateAnswer("");
+    updateInterim("");
     setEvaluation(null);
     setSubmissionError("");
     setFinishError("");
@@ -575,6 +818,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-teal-100 flex items-center justify-center p-4 sm:p-6">
+      <Toaster position="top-center" />
       <div className="w-full max-w-[1400px] min-h-[80vh] bg-white rounded-3xl shadow-2xl border border-gray-200 flex flex-col lg:flex-row overflow-hidden">
         {/* Left Section */}
         <div className="w-full lg:w-[35%] bg-white flex flex-col items-center p-6 space-y-6 border-b lg:border-b-0 lg:border-r border-gray-200">
@@ -713,8 +957,8 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
           </label>
           <textarea
             id="candidate-answer"
-            value={answer}
-            onChange={(e) => setAnswer(e.target.value)}
+            value={displayAnswer}
+            onChange={handleAnswerChange}
             disabled={Boolean(evaluation) || isSubmitting}
             maxLength={5000}
             placeholder={
@@ -737,7 +981,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
                       ? "Microphone ready"
                       : "Microphone muted"}
             </span>
-            <span>{answer.length} / 5000</span>
+            <span>{displayAnswer.length} / 5000</span>
           </div>
 
           {!evaluation ? (
@@ -762,7 +1006,12 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
               <motion.button
                 type="button"
                 onClick={() => submitAnswer(false)}
-                disabled={isSubmitting || isAIPlaying || !isAnswerPhase || !answer.trim()}
+                disabled={
+                  isSubmitting ||
+                  isAIPlaying ||
+                  !isAnswerPhase ||
+                  !(answer + " " + interimTranscript).trim()
+                }
                 whileTap={{ scale: 0.95 }}
                 className="px-5 py-2.5 rounded-full bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 transition disabled:bg-gray-300 disabled:cursor-not-allowed cursor-pointer"
               >
@@ -798,7 +1047,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
                   {submissionError}{" "}
                   <button
                     type="button"
-                    onClick={() => submitAnswer(!answer.trim())}
+                    onClick={() => submitAnswer(!displayAnswer.trim())}
                     disabled={isSubmitting}
                     className="ml-2 font-semibold underline cursor-pointer"
                   >

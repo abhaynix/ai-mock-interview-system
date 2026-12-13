@@ -1,21 +1,21 @@
-# Multi-stage build for backend
-# Stage 1: Production dependencies + Prisma Client generation
+# Multi-stage build for the API
+# Stage 1: production dependencies + Prisma Client generation
 FROM node:20-alpine AS deps
 WORKDIR /app
 
 COPY package.json package-lock.json ./
 COPY prisma ./prisma
-RUN npm ci --omit=dev && ./node_modules/.bin/prisma generate
+RUN npm ci --omit=dev && npm cache clean --force && ./node_modules/.bin/prisma generate
 
-# Stage 2: Runtime
+# Stage 2: runtime
 FROM node:20-alpine AS runtime
 WORKDIR /app
 
-ENV NODE_ENV=production
+ENV NODE_ENV=production \
+    PORT=8000
 
-# Create non-root user for security
-RUN addgroup -g 1001 -S nodejs && \
-    adduser -S nodejs -u 1001
+# Run as an unprivileged user
+RUN addgroup -g 1001 -S nodejs && adduser -S nodejs -u 1001 -G nodejs
 
 # Copy production node_modules (includes prisma CLI + generated @prisma/client)
 COPY --from=deps --chown=nodejs:nodejs /app/node_modules ./node_modules
@@ -25,14 +25,12 @@ COPY --chown=nodejs:nodejs . .
 RUN printf '#!/bin/sh\nset -e\nif [ -z "$DATABASE_URL" ]; then echo "ERROR: DATABASE_URL is not set" >&2; exit 1; fi\nif [ -z "$JWT_ACCESS_SECRET" ] && [ -z "$JWT_SECRET" ]; then echo "ERROR: JWT_ACCESS_SECRET (or JWT_SECRET) is not set" >&2; exit 1; fi\n./node_modules/.bin/prisma migrate deploy\nexec node server.js\n' > /startup.sh && \
     chmod +x /startup.sh
 
-# Switch to non-root user
 USER nodejs
 
-# Expose backend port
 EXPOSE 8000
 
-# Health check: polls server readiness
-HEALTHCHECK --interval=10s --timeout=5s --start-period=15s --retries=3 \
-  CMD node -e "const port = process.env.PORT || 8000; require('http').get('http://localhost:' + port + '/api/health', (r) => {if (r.statusCode !== 200) throw new Error(r.statusCode)})" || exit 1
+# 127.0.0.1, not localhost: Alpine resolves localhost to ::1 first.
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8000)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 CMD ["/startup.sh"]

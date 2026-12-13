@@ -9,9 +9,9 @@ import {
   verifyRefreshToken,
 } from "../config/token.js";
 import {
-  COOKIE_OPTIONS,
-  ACCESS_COOKIE_OPTIONS,
-  REFRESH_COOKIE_OPTIONS,
+  getCookieOptions,
+  getAccessCookieOptions,
+  getRefreshCookieOptions,
 } from "../config/cookies.js";
 
 const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -51,9 +51,10 @@ export function serializeUser(user) {
 }
 
 function clearAuthCookies(res) {
-  res.clearCookie("token", COOKIE_OPTIONS);
-  res.clearCookie("refreshToken", COOKIE_OPTIONS);
-  res.clearCookie("deviceId", COOKIE_OPTIONS);
+  const cookieOpts = getCookieOptions();
+  res.clearCookie("token", cookieOpts);
+  res.clearCookie("refreshToken", cookieOpts);
+  res.clearCookie("deviceId", cookieOpts);
 }
 
 export const googleAuth = async (req, res) => {
@@ -156,8 +157,8 @@ export const googleAuth = async (req, res) => {
       },
     });
 
-    res.cookie("token", accessToken, ACCESS_COOKIE_OPTIONS);
-    res.cookie("refreshToken", refreshToken, REFRESH_COOKIE_OPTIONS);
+    res.cookie("token", accessToken, getAccessCookieOptions());
+    res.cookie("refreshToken", refreshToken, getRefreshCookieOptions());
 
     return res.status(200).json(serializeUser(user));
   } catch (error) {
@@ -301,8 +302,8 @@ export const refreshAuth = async (req, res) => {
       return res.status(401).json({ message: "Authentication required." });
     }
 
-    res.cookie("token", newAccessToken, ACCESS_COOKIE_OPTIONS);
-    res.cookie("refreshToken", newRefreshToken, REFRESH_COOKIE_OPTIONS);
+    res.cookie("token", newAccessToken, getAccessCookieOptions());
+    res.cookie("refreshToken", newRefreshToken, getRefreshCookieOptions());
 
     return res.status(200).json(serializeUser(tokenRecord.user));
   } catch (error) {

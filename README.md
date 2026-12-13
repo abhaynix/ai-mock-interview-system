@@ -9,9 +9,9 @@ Candidates sign in with Google, optionally upload a PDF resume for AI extraction
 | Layer | Technology |
 |---|---|
 | Frontend | React 19, Vite 8, React Router 7, Tailwind CSS 4 (`@tailwindcss/vite`), Redux Toolkit 2, Axios, Firebase Auth 12, Motion, Lucide/React Icons |
-| Backend | Node.js, Express 4, Prisma ORM 6 (`@prisma/client`), JSON Web Tokens (`jsonwebtoken`), Cookie Parser, Helmet, CORS, Express Rate Limit, Firebase Admin SDK 13, Multer 2, `pdfjs-dist` |
+| Backend | Node.js, Express 4, Prisma ORM 6 (`@prisma/client`), Pino (`pino`, `pino-http`), JSON Web Tokens (`jsonwebtoken`), Cookie Parser, Helmet, CORS, Express Rate Limit, Firebase Admin SDK 13, Multer 2, `pdfjs-dist` |
 | Database | Neon Serverless PostgreSQL (`users`, `resumes`, `interviews`, `questions`, `answers`, `credit_transactions`, `refresh_tokens`) |
-| AI Provider | Google Gemini (`https://generativelanguage.googleapis.com/v1beta/models/<GEMINI_MODEL>:generateContent`, default `gemini-2.5-flash-lite`) in `server/services/openRouter.service.js` |
+| AI Provider | Google Gemini (`https://generativelanguage.googleapis.com/v1beta/models/<GEMINI_MODEL>:generateContent`, default `gemini-2.5-flash-lite`) in `server/services/openRouter.service.js` (45s timeout + one retry on 429/5xx) |
 
 > `client/` and `server/` are two independent npm packages (no workspace tooling). Install and run commands separately in each directory.
 
@@ -57,7 +57,7 @@ GEMINI_API_KEY=your-gemini-api-key
 GEMINI_MODEL=gemini-2.5-flash-lite
 ```
 
-> Keep `FIREBASE_PRIVATE_KEY` with literal `\n` escapes; the server converts `\\n` to newlines at runtime.
+> The server **validates its environment on boot** (`server/config/loadEnv.js` / `server/config/env.js`) and exits with a list of anything missing or malformed. In production, the JWT secret must be 32+ characters and not a placeholder. Keep `FIREBASE_PRIVATE_KEY` with literal `\n` escapes; the server converts `\\n` to newlines at runtime.
 
 ### 3. Frontend (`client/.env`)
 
@@ -119,12 +119,12 @@ MONGODB_URL="mongodb+srv://..." DATABASE_URL="postgresql://..." node scripts/mig
 
 The script uses deterministic UUIDs so it is safe to re-run without duplicating records and never modifies source MongoDB data.
 
-## Production Deployment
+## Production Deployment & Docker
 
 1. Run Prisma migrations against the Neon direct URL:
    ```bash
    cd server && npx prisma migrate deploy
    ```
-2. Set `NODE_ENV=production` on the backend (`Secure` + `SameSite=None` cookies, `trust proxy` enabled), `CLIENT_URL` to your HTTPS frontend origin(s), and `DATABASE_URL` to your Neon pooled connection string (`?sslmode=require`).
+2. Set `NODE_ENV=production` on the backend (`Secure` + `SameSite=None` cookies by default, or `COOKIE_SAME_SITE=lax` for same-site deployments; `trust proxy` enabled), `CLIENT_URL` to your HTTPS frontend origin(s), and `DATABASE_URL` to your Neon pooled connection string (`?sslmode=require`).
 3. Build the frontend with `VITE_SERVER_URL` pointing to your HTTPS backend origin (`cd client && npm run build`).
-4. Docker support is provided via `docker-compose.yml`, `server/Dockerfile`, and `client/Dockerfile`.
+4. Docker support is provided via `docker-compose.yml`, `server/Dockerfile`, and `client/Dockerfile` (Nginx with SPA fallback).

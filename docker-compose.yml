@@ -1,41 +1,59 @@
-# Development docker-compose configuration
-# Connects backend to Neon PostgreSQL via DATABASE_URL / DIRECT_URL in .env
+# Production-oriented stack: API (Neon PostgreSQL via Prisma) + static frontend (Nginx).
+#
+#   cp .env.example .env     # then fill in real values
+#   docker compose up -d --build
 
 services:
   backend:
     build:
       context: ./server
       dockerfile: Dockerfile
-    container_name: interview-backend-dev
+    restart: unless-stopped
     env_file:
       - .env
     environment:
-      NODE_ENV: development
-      PORT: 8000
+      NODE_ENV: production
+      PORT: "8000"
+      CLIENT_URL: ${CLIENT_URL:-http://localhost:3000}
     ports:
-      - "8000:8000"
+      - "${BACKEND_PORT:-8000}:8000"
     networks:
       - interview-network
-    stdin_open: true
-    tty: true
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
 
   frontend:
-    image: node:20-alpine
-    container_name: interview-frontend-dev
-    working_dir: /app
-    command: npm run dev
-    env_file:
-      - .env
-    environment:
-      VITE_SERVER_URL: http://localhost:8000
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+      # VITE_* values are baked into the bundle at build time. The API URL is
+      # what the BROWSER calls, so it must be reachable from the user's machine.
+      args:
+        VITE_SERVER_URL: ${VITE_SERVER_URL:-http://localhost:8000}
+        VITE_FIREBASE_API_KEY: ${VITE_FIREBASE_API_KEY:-}
+        VITE_FIREBASE_AUTH_DOMAIN: ${VITE_FIREBASE_AUTH_DOMAIN:-}
+        VITE_FIREBASE_PROJECT_ID: ${VITE_FIREBASE_PROJECT_ID:-}
+        VITE_FIREBASE_STORAGE_BUCKET: ${VITE_FIREBASE_STORAGE_BUCKET:-}
+        VITE_FIREBASE_MESSAGING_SENDER_ID: ${VITE_FIREBASE_MESSAGING_SENDER_ID:-}
+        VITE_FIREBASE_APP_ID: ${VITE_FIREBASE_APP_ID:-}
+    restart: unless-stopped
     ports:
-      - "5173:5173"
+      - "${FRONTEND_PORT:-3000}:8080"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
     networks:
       - interview-network
-    stdin_open: true
-    tty: true
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:8080/"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
 networks:
   interview-network:

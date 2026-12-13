@@ -1,5 +1,5 @@
 import prisma from "../config/prisma.js";
-import { COOKIE_OPTIONS } from "../config/cookies.js";
+import { getCookieOptions } from "../config/cookies.js";
 import { serializeUser } from "./auth.controller.js";
 
 export const getCurrentUser = async (req, res) => {
@@ -9,8 +9,9 @@ export const getCurrentUser = async (req, res) => {
     });
 
     if (!user) {
-      res.clearCookie("token", COOKIE_OPTIONS);
-      res.clearCookie("refreshToken", COOKIE_OPTIONS);
+      const cookieOpts = getCookieOptions();
+      res.clearCookie("token", cookieOpts);
+      res.clearCookie("refreshToken", cookieOpts);
       return res.status(401).json({ message: "Authentication required." });
     }
 
@@ -19,8 +20,9 @@ export const getCurrentUser = async (req, res) => {
         where: { userId: user.id, revokedAt: null },
         data: { revokedAt: new Date() },
       });
-      res.clearCookie("token", COOKIE_OPTIONS);
-      res.clearCookie("refreshToken", COOKIE_OPTIONS);
+      const cookieOpts = getCookieOptions();
+      res.clearCookie("token", cookieOpts);
+      res.clearCookie("refreshToken", cookieOpts);
       return res.status(401).json({ message: "Authentication required." });
     }
 

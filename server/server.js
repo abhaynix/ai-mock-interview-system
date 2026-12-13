@@ -1,115 +1,47 @@
-import "./config/env.js";
-import express from "express";
-import helmet from "helmet";
-import path from "path";
-import { fileURLToPath } from "url";
+import "./config/loadEnv.js";
+
 import { connectDB, disconnectDB } from "./config/prisma.js";
-import { validateStartupConfig } from "./config/env.js";
-import cookieParser from "cookie-parser";
-import cors from "cors";
-import authRouter from "./routers/auth.route.js";
-import userRouter from "./routers/user.route.js";
-import interviewRouter from "./routers/interview.route.js";
-import resumeRouter from "./routers/resume.route.js";
-import healthRouter from "./routers/health.route.js";
+import logger from "./config/logger.js";
+import { createShutdownHandler } from "./config/shutdown.js";
+import { createApp } from "./app.js";
 
-const app = express();
+const PORT = Number(process.env.PORT) || 8000;
 
-app.set("trust proxy", 1);
-app.use(
-  helmet({
-    crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
-  }),
-);
+let server = null;
 
-const allowedOrigins = (process.env.CLIENT_URL || "http://localhost:5173")
-  .split(",")
-  .map((origin) => origin.trim().replace(/\/+$/, ""))
-  .filter(Boolean);
-
-const corsOptions = {
-  origin(origin, callback) {
-    if (!origin) return callback(null, true);
-    const normalized = origin.replace(/\/+$/, "");
-    if (allowedOrigins.includes(normalized)) {
-      return callback(null, true);
-    }
-    return callback(new Error("Not allowed by CORS"));
-  },
-  credentials: true,
-};
-
-app.use(cors(corsOptions));
-app.use(express.json({ limit: "256kb" }));
-app.use(cookieParser());
-
-app.use("/api/auth", authRouter);
-app.use("/api/user", userRouter);
-app.use("/api/interview", interviewRouter);
-app.use("/api/resume", resumeRouter);
-app.use("/api", healthRouter);
-
-app.use((err, req, res, next) => {
-  if (err.message === "Only PDF files are allowed") {
-    return res.status(400).json({ message: err.message });
-  }
-  if (err.code === "LIMIT_FILE_SIZE") {
-    return res.status(400).json({ message: "File exceeds the 5MB size limit." });
-  }
-  if (err.type === "entity.too.large") {
-    return res.status(413).json({ message: "Request payload exceeds the size limit." });
-  }
-  if (err instanceof SyntaxError && err.status === 400 && "body" in err) {
-    return res.status(400).json({ message: "Invalid JSON payload." });
-  }
-  if (err.message === "Not allowed by CORS") {
-    return res.status(403).json({ message: "Origin not allowed by CORS." });
-  }
-  console.error("Unhandled error:", err.stack || err.message);
-  return res.status(500).json({ message: "Internal server error." });
+const shutdown = createShutdownHandler({
+  getServer: () => server,
+  closeDb: () => disconnectDB(),
+  logger,
+  timeoutMs: Number(process.env.SHUTDOWN_TIMEOUT_MS) || 10000,
 });
 
-const PORT = process.env.PORT || 8000;
+process.on("SIGTERM", () => shutdown("SIGTERM"));
+process.on("SIGINT", () => shutdown("SIGINT"));
 
-export const start = async () => {
-  const validation = validateStartupConfig(process.env);
-  if (!validation.valid) {
-    for (const errMsg of validation.errors) {
-      console.error(`Failed to start server: ${errMsg}`);
-    }
-    process.exit(1);
-  }
+process.on("unhandledRejection", (reason) => {
+  logger.error({ err: reason }, "unhandled promise rejection");
+});
 
+process.on("uncaughtException", (error) => {
+  logger.fatal({ err: error }, "uncaught exception");
+  process.exit(1);
+});
+
+const start = async () => {
   try {
     await connectDB();
 
-    const server = app.listen(PORT, () => {
-      console.log(`Server running on port ${PORT}`);
+    server = createApp().listen(PORT, () => {
+      logger.info({ port: PORT, env: process.env.NODE_ENV || "development" }, "server listening");
     });
 
-    const shutdown = async (signal) => {
-      console.log(`Received ${signal}, shutting down gracefully...`);
-      server.close(async () => {
-        await disconnectDB();
-        process.exit(0);
-      });
-    };
-
-    process.once("SIGINT", () => shutdown("SIGINT"));
-    process.once("SIGTERM", () => shutdown("SIGTERM"));
-
-    return server;
+    server.keepAliveTimeout = 65_000;
+    server.headersTimeout = 66_000;
   } catch (error) {
-    console.error("Failed to start server:", error.message);
+    logger.fatal({ err: error }, "failed to start server");
     process.exit(1);
   }
 };
 
-const isMainModule =
-  process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-
-if (isMainModule) {
-  start();
-}
-
-export default app;
+start();
