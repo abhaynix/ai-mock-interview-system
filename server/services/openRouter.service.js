@@ -62,6 +62,102 @@ const redactSecrets = (text) => {
   return safe.replace(/AIza[0-9A-Za-z_-]{20,}/g, "[redacted]");
 };
 
+const buildMockAiResponse = (messages) => {
+  const systemText = messages
+    .filter((m) => m?.role === "system")
+    .map((m) => String(m.content || ""))
+    .join("\n");
+  const userText = messages
+    .filter((m) => m?.role !== "system")
+    .map((m) => String(m.content || ""))
+    .join("\n");
+
+  if (/Extract structured data from resume/i.test(systemText)) {
+    return JSON.stringify({
+      role: "Full-Stack Software Engineer",
+      experience: "3 years",
+      projects: [
+        "Real-Time Analytics Dashboard",
+        "Automated CI/CD Deployment Pipeline",
+        "Customer Portal Redesign",
+      ],
+      skills: ["JavaScript", "TypeScript", "React", "Node.js", "PostgreSQL", "REST APIs"],
+    });
+  }
+
+  if (/Generate EXACTLY 5 interview questions/i.test(systemText)) {
+    const roleMatch = userText.match(/Role:\s*([^\n]+)/i);
+    const modeMatch = userText.match(/InterviewMode:\s*([^\n]+)/i);
+    const role = (roleMatch?.[1] || "Software Engineer").trim();
+    const mode = (modeMatch?.[1] || "Technical").trim();
+
+    if (/behavioral|hr/i.test(mode)) {
+      return JSON.stringify({
+        questions: [
+          `Tell me about a time you took ownership of a challenging ${role} deliverable under a tight deadline.`,
+          `Describe a situation where you disagreed with a teammate on a technical approach and how you resolved it.`,
+          `Can you share an example of constructive feedback you received recently and how it changed your work?`,
+          `Tell me about a project that did not go as planned and what you learned from handling the setback.`,
+          `Describe how you mentor or unblock teammates when competing priorities create pressure across your team.`,
+        ],
+      });
+    }
+
+    if (/system/i.test(mode)) {
+      return JSON.stringify({
+        questions: [
+          `How would you structure the core API and data model for a collaborative workspace serving ${role} teams?`,
+          `What caching and indexing strategies would you apply to keep read latency low as traffic grows rapidly?`,
+          `How would you design a reliable background job pipeline that handles retries and avoids duplicate processing?`,
+          `Walk me through how you would monitor, alert on, and mitigate a sudden spike in error rates.`,
+          `How would you evolve a monolithic service into modular components without interrupting active production users?`,
+        ],
+      });
+    }
+
+    return JSON.stringify({
+      questions: [
+        `What core tools and patterns do you rely on most in your day-to-day work as a ${role}?`,
+        `How do you structure automated tests to catch regressions quickly without slowing down feature delivery?`,
+        `Walk me through how you debug a subtle production issue that you cannot immediately reproduce locally.`,
+        `How do you evaluate performance bottlenecks and decide which optimizations will deliver the biggest user impact?`,
+        `Describe an architectural trade-off you made recently and how you would refine it knowing what you know today.`,
+      ],
+    });
+  }
+
+  const answerMatch = userText.match(/Answer:\s*([\s\S]*)$/i);
+  const candidateAnswer = (answerMatch?.[1] || "").trim();
+  const wordCount = candidateAnswer ? candidateAnswer.split(/\s+/).length : 0;
+  const baseScore = wordCount >= 35 ? 8 : wordCount >= 18 ? 7 : wordCount >= 8 ? 6 : 4;
+
+  return JSON.stringify({
+    technicalAccuracy: baseScore,
+    relevance: Math.min(10, baseScore + 1),
+    completeness: Math.max(3, baseScore - 1),
+    communication: Math.min(10, baseScore + 1),
+    confidence: baseScore,
+    finalScore: baseScore,
+    feedback:
+      wordCount >= 18
+        ? "Clear, relevant explanation with solid structure. Adding a concrete metric or real project outcome would strengthen it further."
+        : "Good starting point that addresses the core idea. Expanding with specific examples and trade-offs will make your answer stronger.",
+    strengths: [
+      "Directly addresses the question with clear phrasing",
+      "Logical flow that is easy for an interviewer to follow",
+    ],
+    weaknesses: [
+      "Could include more concrete metrics or edge-case considerations",
+    ],
+    suggestions: [
+      "Anchor your explanation with a brief real-world example and measurable impact",
+      "Explicitly state key trade-offs behind your chosen approach",
+    ],
+    suggestedAnswer:
+      "Start with a concise one-sentence summary of your approach, walk through two concrete implementation steps or trade-offs, and finish with the measurable outcome you observed in practice.",
+  });
+};
+
 export const askAi = async (messages) => {
   if (!Array.isArray(messages) || messages.length === 0) {
     throw new Error("Message array is empty.");
@@ -69,6 +165,9 @@ export const askAi = async (messages) => {
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
+    if (process.env.AI_STUDIO_MOCK_AI === "true") {
+      return buildMockAiResponse(messages);
+    }
     const error = new Error("AI service is not configured.");
     error.status = 503;
     throw error;

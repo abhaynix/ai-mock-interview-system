@@ -1,4 +1,7 @@
 import crypto from "crypto";
+import fs from "fs";
+import path from "path";
+import { fileURLToPath } from "url";
 import express from "express";
 import helmet from "helmet";
 import cookieParser from "cookie-parser";
@@ -12,6 +15,10 @@ import interviewRouter from "./routers/interview.route.js";
 import resumeRouter from "./routers/resume.route.js";
 import healthRouter from "./routers/health.route.js";
 
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const clientDistDir = path.resolve(__dirname, "../client/dist");
+
 const REQUEST_ID_PATTERN = /^[\w.-]{8,64}$/;
 
 // Built by a factory (rather than at import time) so tests can create an app
@@ -22,6 +29,8 @@ export function createApp({ appLogger = logger } = {}) {
   app.set("trust proxy", 1);
   app.use(
     helmet({
+      contentSecurityPolicy: false,
+      frameguard: false,
       crossOriginOpenerPolicy: { policy: "same-origin-allow-popups" },
     })
   );
@@ -72,6 +81,15 @@ export function createApp({ appLogger = logger } = {}) {
   app.use("/api/interview", interviewRouter);
   app.use("/api/resume", resumeRouter);
   app.use("/api", healthRouter);
+
+  // Serve built React frontend on the same origin when client/dist is present
+  const indexHtmlPath = path.join(clientDistDir, "index.html");
+  if (fs.existsSync(indexHtmlPath)) {
+    app.use(express.static(clientDistDir));
+    app.get(/^\/(?!api(?:\/|$)).*/, (_req, res) => {
+      res.sendFile(indexHtmlPath);
+    });
+  }
 
   // Unknown route: JSON, like every other response from this API
   app.use((req, res) => {

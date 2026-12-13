@@ -6,7 +6,7 @@ import { closeRedis } from "./config/redis.js";
 import { createShutdownHandler } from "./config/shutdown.js";
 import { createApp } from "./app.js";
 
-const PORT = Number(process.env.PORT) || 8000;
+const PORT = Number(process.env.PORT) || 3000;
 
 let server = null;
 
@@ -36,7 +36,7 @@ const start = async () => {
   try {
     await connectDB();
 
-    server = createApp().listen(PORT, () => {
+    server = createApp().listen(PORT, "0.0.0.0", () => {
       logger.info({ port: PORT, env: process.env.NODE_ENV || "development" }, "server listening");
     });
 

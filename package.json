@@ -1,6 +1,10 @@
 {
   "scripts": {
+    "dev": "npm --prefix client run build && node server/server.js",
+    "start": "node server/server.js",
     "build": "npm --prefix client run build",
+    "lint": "npm --prefix client run lint",
+    "postinstall": "npm --prefix client install --no-audit --no-fund && npm --prefix server install --no-audit --no-fund",
     "migrate": "npm --prefix server run migrate",
     "test": "npm --prefix server test"
   },

@@ -45,7 +45,20 @@ function Auth({ isModal = false }) {
 
   const handleGoogleAuth = async () => {
     if (!isFirebaseConfigured || !auth || !provider) {
-      dispatch(setError("Google sign-in is not configured for this deployment."));
+      try {
+        dispatch(setError(null));
+        dispatch(setLoading(true));
+        const result = await api.post("/api/auth/demo");
+        dispatch(setUserData(result.data));
+      } catch (error) {
+        const message =
+          error.response?.data?.message ||
+          "Demo sign-in failed. Please try again.";
+        dispatch(setError(message));
+        dispatch(setUserData(null));
+      } finally {
+        dispatch(setLoading(false));
+      }
       return;
     }
 
@@ -138,11 +151,11 @@ function Auth({ isModal = false }) {
           onClick={handleGoogleAuth}
           whileHover={{ opacity: 0.9, scale: 1.03 }}
           whileTap={{ scale: 0.98 }}
-          aria-label="Continue with Google"
+          aria-label={isFirebaseConfigured ? "Continue with Google" : "Continue with Demo Account"}
           className="w-full flex items-center justify-center gap-3 py-3 bg-black text-white rounded-full shadow-md font-medium select-none transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 disabled:opacity-70 disabled:cursor-not-allowed cursor-pointer"
         >
-          <FcGoogle size={20} />
-          Continue with Google
+          {isFirebaseConfigured ? <FcGoogle size={20} /> : <IoSparkles size={18} />}
+          {isFirebaseConfigured ? "Continue with Google" : "Continue with Demo Account"}
         </motion.button>
       </motion.div>
     </div>

@@ -167,6 +167,74 @@ export const googleAuth = async (req, res) => {
   }
 };
 
+export const demoAuth = async (_req, res) => {
+  try {
+    const isReal = (v) =>
+      typeof v === "string" &&
+      v.trim().length > 0 &&
+      !/^(your[-_]|change[-_]?me|replace[-_]?me|placeholder|<)|your-project/i.test(v.trim());
+    const firebaseConfigured = Boolean(
+      isReal(process.env.FIREBASE_PROJECT_ID) &&
+        isReal(process.env.FIREBASE_CLIENT_EMAIL) &&
+        isReal(process.env.FIREBASE_PRIVATE_KEY),
+    );
+    if (firebaseConfigured && process.env.NODE_ENV === "production") {
+      return res.status(403).json({ message: "Demo sign-in is disabled." });
+    }
+
+    const demoEmail = "demo@prepwise.ai";
+    let user = await prisma.user.findFirst({ where: { email: demoEmail } });
+
+    if (!user) {
+      user = await prisma.$transaction(async (tx) => {
+        const created = await tx.user.create({
+          data: {
+            name: "Alex Rivera",
+            email: demoEmail,
+            profileImage: "",
+            credits: 150,
+            lastLoginAt: new Date(),
+          },
+        });
+        await tx.creditTransaction.create({
+          data: {
+            userId: created.id,
+            amount: 150,
+            transactionType: "initial_grant",
+            description: "Welcome credit grant",
+            idempotencyKey: `initial-grant:${created.id}`,
+          },
+        });
+        return created;
+      });
+    } else {
+      user = await prisma.user.update({
+        where: { id: user.id },
+        data: { lastLoginAt: new Date() },
+      });
+    }
+
+    const accessToken = genAccessToken(user.id, user.role);
+    const refreshToken = genRefreshToken(user.id, user.role);
+
+    await prisma.refreshToken.create({
+      data: {
+        userId: user.id,
+        tokenHash: hashToken(refreshToken),
+        expiresAt: new Date(Date.now() + REFRESH_TTL_MS),
+      },
+    });
+
+    res.cookie("token", accessToken, getAccessCookieOptions());
+    res.cookie("refreshToken", refreshToken, getRefreshCookieOptions());
+
+    return res.status(200).json(serializeUser(user));
+  } catch (error) {
+    console.error("Demo auth error:", error.message);
+    return res.status(500).json({ message: "Demo sign-in failed." });
+  }
+};
+
 export const logOut = async (req, res) => {
   try {
     const refreshToken = req.cookies?.refreshToken;
