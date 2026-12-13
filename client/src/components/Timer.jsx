@@ -10,7 +10,14 @@ function Timer({ timeLeft = 0, totalTime = 0 }) {
 
   const percentage =
     validTotalTime > 0 ? Math.min(100, (validTimeLeft / validTotalTime) * 100) : 0;
-  const isLowTime = validTimeLeft > 0 && validTimeLeft <= 5;
+  const isCritical = validTimeLeft > 0 && validTimeLeft <= 5;
+  const isLowTime = validTimeLeft > 0 && validTimeLeft < 15;
+  const color = isCritical ? "#ef4444" : isLowTime ? "#f59e0b" : "#10b981";
+
+  // Announce only at a few thresholds; a per-second live region is noisy.
+  const announcement = [30, 15, 10, 5].includes(validTimeLeft)
+    ? `${validTimeLeft} seconds remaining`
+    : "";
 
   return (
     <div
@@ -19,16 +26,18 @@ function Timer({ timeLeft = 0, totalTime = 0 }) {
       aria-valuemin={0}
       aria-valuemax={validTotalTime}
       aria-valuetext={`${validTimeLeft} seconds remaining`}
-      aria-live="polite"
-      className="w-20 h-20"
+      className="relative w-20 h-20 tabular-nums"
     >
+      <span className="sr-only" aria-live="polite">
+        {announcement}
+      </span>
       <CircularProgressbar
         value={percentage}
         text={`${validTimeLeft}s`}
         styles={buildStyles({
           textSize: "28px",
-          pathColor: isLowTime ? "#ef4444" : "#10b981",
-          textColor: isLowTime ? "#ef4444" : "#10b981",
+          pathColor: color,
+          textColor: color,
           trailColor: "#e5e7eb",
           pathTransitionDuration: 0.5,
         })}
