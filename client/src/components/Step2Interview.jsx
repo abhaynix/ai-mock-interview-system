@@ -4,6 +4,7 @@ import maleVideo from "../assets/Videos/male-ai.mp4?url";
 import Timer from "./Timer.jsx";
 import { motion } from "motion/react";
 import { FaMicrophone, FaMicrophoneSlash, FaVolumeMute, FaVolumeUp } from "react-icons/fa";
+import { ImSpinner2 } from "react-icons/im";
 import api from "../api";
 import { BsArrowRight } from "react-icons/bs";
 import { Toaster, toast } from "sonner";
@@ -41,6 +42,11 @@ const FATAL_RECOGNITION_ERRORS = [
 const MAX_NETWORK_ERRORS = 3;
 const RESTART_DELAY_MS = 150;
 const VOICE_TOAST_ID = "voice-input";
+
+// Mirrors the server's limit on /api/interview/submit-answer
+const MAX_ANSWER_LENGTH = 5000;
+const FOCUS_RING =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2";
 
 // Join two pieces of text with exactly one space between them
 const joinText = (base, addition) => {
@@ -83,6 +89,9 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
   const [timeLeft, setTimeLeft] = useState(
     questions[safeInitialIndex]?.timeLimit || 60,
   );
+  const [isAdvancing, setIsAdvancing] = useState(false);
+  const advanceLockRef = useRef(false);
+  const [voiceSupported] = useState(() => Boolean(getSpeechRecognition()));
 
   const recognitionRef = useRef(null);
   const videoRef = useRef(null);
@@ -796,19 +805,62 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
   };
 
   const handleNext = async () => {
-    const nextIndex = currentIndex + 1;
-    if (nextIndex >= questions.length) {
-      await finishInterview();
-      return;
-    }
+    if (advanceLockRef.current) return;
+    advanceLockRef.current = true;
+    setIsAdvancing(true);
 
-    updateAnswer("");
-    updateInterim("");
-    setEvaluation(null);
-    setSubmissionError("");
-    setFinishError("");
-    setTimeLeft(questions[nextIndex]?.timeLimit || 60);
-    setCurrentIndex(nextIndex);
+    try {
+      const nextIndex = currentIndex + 1;
+      if (nextIndex >= questions.length) {
+        await finishInterview();
+        return;
+      }
+
+      updateAnswer("");
+      updateInterim("");
+      setEvaluation(null);
+      setSubmissionError("");
+      setFinishError("");
+      setTimeLeft(questions[nextIndex]?.timeLimit || 60);
+      setCurrentIndex(nextIndex);
+    } finally {
+      advanceLockRef.current = false;
+      setIsAdvancing(false);
+    }
+  };
+
+  const canSubmit =
+    !isSubmitting &&
+    !isAIPlaying &&
+    isAnswerPhase &&
+    Boolean((answer + " " + interimTranscript).trim());
+
+  const answerLength = displayAnswer.length;
+  const counterTone =
+    answerLength >= MAX_ANSWER_LENGTH
+      ? "text-red-600 font-semibold"
+      : answerLength >= MAX_ANSWER_LENGTH * 0.9
+        ? "text-amber-600 font-semibold"
+        : "text-gray-400";
+
+  let voiceStatus;
+  if (!voiceSupported) {
+    voiceStatus = { label: "Voice Unavailable — Type Below", dot: "bg-gray-400", text: "text-gray-600", pulse: false };
+  } else if (isAIPlaying) {
+    voiceStatus = { label: "AI Speaking", dot: "bg-emerald-500", text: "text-emerald-700", pulse: false };
+  } else if (!isMicOn) {
+    voiceStatus = { label: "Mic Muted", dot: "bg-gray-400", text: "text-gray-600", pulse: false };
+  } else if (isListening) {
+    voiceStatus = { label: "Listening", dot: "bg-emerald-500", text: "text-emerald-700", pulse: true };
+  } else {
+    voiceStatus = { label: "Mic Ready", dot: "bg-emerald-300", text: "text-gray-600", pulse: false };
+  }
+
+  const handleAnswerKeyDown = (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      if (canSubmit) submitAnswer(false);
+    }
   };
 
   const difficultyClass =
@@ -822,7 +874,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
       <div className="w-full max-w-[1400px] min-h-[80vh] bg-white rounded-3xl shadow-2xl border border-gray-200 flex flex-col lg:flex-row overflow-hidden">
         {/* Left Section */}
         <div className="w-full lg:w-[35%] bg-white flex flex-col items-center p-6 space-y-6 border-b lg:border-b-0 lg:border-r border-gray-200">
-          <div className="w-full max-w-md rounded-2xl overflow-hidden shadow-xl bg-black">
+          <div className="w-full max-w-md aspect-video bg-black rounded-2xl overflow-hidden shadow-xl">
             <video
               src={videoSource}
               key={videoSource}
@@ -831,7 +883,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
               loop
               playsInline
               preload="auto"
-              className="w-full h-auto object-cover"
+              className="w-full h-full object-cover"
             />
           </div>
 
@@ -960,28 +1012,39 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
             value={displayAnswer}
             onChange={handleAnswerChange}
             disabled={Boolean(evaluation) || isSubmitting}
-            maxLength={5000}
+            onKeyDown={handleAnswerKeyDown}
+            maxLength={MAX_ANSWER_LENGTH}
+            aria-label="Your answer"
+            aria-describedby="answer-hint answer-counter"
             placeholder={
               isIntroPhase
                 ? "Interview starting shortly…"
                 : "Type your answer here or use the microphone button below..."
             }
-            className="flex-1 min-h-[160px] bg-gray-100 p-4 sm:p-6 rounded-2xl resize-none outline-none border border-gray-200 focus:ring-2 focus:ring-emerald-500 transition text-gray-800 disabled:opacity-70"
+            className="flex-1 min-h-40 bg-gray-100 p-4 sm:p-6 rounded-2xl resize-none outline-none border border-gray-200 focus-visible:ring-2 focus-visible:ring-emerald-500 transition text-gray-800 disabled:opacity-70"
           />
 
-          <div className="mt-2 flex items-center justify-between text-xs text-gray-400">
-            <span>
-              {!speechRecognitionSupported
-                ? "Voice input unavailable in this browser — text input enabled."
-                : micPermissionError
-                  ? micPermissionError
-                  : isListening
-                    ? "Microphone active — transcribing speech..."
-                    : isMicOn
-                      ? "Microphone ready"
-                      : "Microphone muted"}
+          <div className="mt-2 flex items-center justify-between gap-3 min-h-6 text-xs">
+            <span
+              role="status"
+              className={`inline-flex items-center gap-2 min-w-0 font-medium ${voiceStatus.text}`}
+            >
+              <span
+                aria-hidden="true"
+                className={`h-2 w-2 shrink-0 rounded-full ${voiceStatus.dot} ${voiceStatus.pulse ? "animate-pulse" : ""}`}
+              />
+              <span className="truncate">
+                {micPermissionError || voiceStatus.label}
+              </span>
             </span>
-            <span>{displayAnswer.length} / 5000</span>
+            <span className="shrink-0 tabular-nums">
+              <span id="answer-hint" className="hidden sm:inline text-gray-400 mr-3">
+                Ctrl+Enter to submit
+              </span>
+              <span id="answer-counter" className={counterTone}>
+                {answerLength} / {MAX_ANSWER_LENGTH}
+              </span>
+            </span>
           </div>
 
           {!evaluation ? (
@@ -991,8 +1054,9 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
                 onClick={toggleMic}
                 disabled={!speechRecognitionSupported || isSubmitting}
                 whileTap={{ scale: 0.9 }}
-                aria-label={isMicOn ? "Mute microphone" : "Unmute microphone"}
-                className={`w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center rounded-full shadow-lg transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                aria-label={isMicOn ? "Mute microphone" : "Turn microphone on"}
+                aria-pressed={isMicOn}
+                className={`w-12 h-12 sm:w-14 sm:h-14 shrink-0 flex items-center justify-center rounded-full shadow-lg transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${FOCUS_RING} ${
                   isListening ? "bg-emerald-600" : "bg-black"
                 } text-white`}
               >
@@ -1113,15 +1177,18 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
               <button
                 type="button"
                 onClick={handleNext}
-                disabled={isSubmitting}
-                className="w-full bg-gradient-to-r from-emerald-600 to-teal-500 text-white py-3 rounded-xl shadow-md hover:opacity-90 transition flex items-center justify-center gap-2 font-medium disabled:opacity-60 cursor-pointer"
+                disabled={isAdvancing || isSubmitting}
+                aria-busy={isAdvancing || isSubmitting}
+                className={`w-full min-h-11 bg-gradient-to-r from-emerald-600 to-teal-500 text-white py-3 rounded-xl shadow-md hover:opacity-90 transition flex items-center justify-center gap-2 font-medium disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer ${FOCUS_RING}`}
               >
                 {isSubmitting
                   ? "Generating Report..."
-                  : currentIndex + 1 >= questions.length
-                    ? "Finish & View Report"
-                    : "Next Question"}
-                {!isSubmitting && <BsArrowRight size={18} />}
+                  : isAdvancing
+                    ? "Loading..."
+                    : currentIndex + 1 >= questions.length
+                      ? "Finish & View Report"
+                      : "Next Question"}
+                {!isSubmitting && !isAdvancing && <BsArrowRight size={18} aria-hidden="true" />}
               </button>
             </motion.div>
           )}

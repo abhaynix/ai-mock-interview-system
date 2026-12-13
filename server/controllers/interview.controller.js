@@ -206,10 +206,10 @@ const buildReportPayload = (interview, completedAtOverride = null) => {
 };
 
 export const analyzeResume = async (req, res) => {
-  const filepath = getSafeUploadPath(req.file?.path);
+  const filepath = req.file?.path ? getSafeUploadPath(req.file.path) : null;
 
   try {
-    if (req.file && !filepath) {
+    if (req.file?.path && !filepath) {
       return res.status(400).json({ message: "Invalid resume upload path" });
     }
 
@@ -224,11 +224,13 @@ export const analyzeResume = async (req, res) => {
       return res.status(403).json({ message: "This account has been deactivated." });
     }
 
-    if (!req.file) {
+    if (!req.file || (!req.file.buffer && !filepath)) {
       return res.status(400).json({ message: "Resume required" });
     }
 
-    const fileBuffer = await fs.promises.readFile(filepath);
+    const fileBuffer = req.file.buffer
+      ? req.file.buffer
+      : await fs.promises.readFile(filepath);
     if (fileBuffer.subarray(0, 5).toString("utf8") !== "%PDF-") {
       return res.status(400).json({ message: "Only PDF files are allowed" });
     }

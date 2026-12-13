@@ -2,6 +2,7 @@ import "./config/loadEnv.js";
 
 import { connectDB, disconnectDB } from "./config/prisma.js";
 import logger from "./config/logger.js";
+import { closeRedis } from "./config/redis.js";
 import { createShutdownHandler } from "./config/shutdown.js";
 import { createApp } from "./app.js";
 
@@ -11,7 +12,10 @@ let server = null;
 
 const shutdown = createShutdownHandler({
   getServer: () => server,
-  closeDb: () => disconnectDB(),
+  closeDb: async () => {
+    await disconnectDB();
+    await closeRedis();
+  },
   logger,
   timeoutMs: Number(process.env.SHUTDOWN_TIMEOUT_MS) || 10000,
 });

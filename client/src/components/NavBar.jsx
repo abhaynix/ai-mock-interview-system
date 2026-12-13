@@ -73,15 +73,15 @@ function NavBar() {
         initial={{ opacity: 0, y: -40 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3 }}
-        className="w-full max-w-6xl bg-white rounded-[24px] shadow-sm border border-gray-200 px-5 sm:px-8 py-4 flex items-center relative justify-between"
+        className="w-full max-w-6xl bg-white rounded-[24px] shadow-sm border border-gray-200 px-4 sm:px-8 py-4 flex items-center relative justify-between"
       >
         <button
           onClick={() => navigate("/")}
           aria-label="InterviewIQ.AI - Go to home page"
-          className="flex items-center gap-3 rounded-xl p-1.5 hover:bg-gray-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
+          className="flex items-center gap-3 rounded-xl p-1.5 min-h-11 hover:bg-gray-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
         >
           <div className="bg-black text-white p-2 rounded-lg">
-            <BsRobot size={18} />
+            <BsRobot size={18} aria-hidden="true" />
           </div>
           <span className="font-semibold hidden md:block text-lg text-gray-900">
             InterviewIQ.AI
@@ -102,7 +102,7 @@ function NavBar() {
           </nav>
         )}
 
-        <div className="flex items-center gap-4 sm:gap-6 relative">
+        <div className="flex items-center gap-3 sm:gap-6 relative">
           <div className="relative" ref={creditsRef}>
             <button
               onClick={() => {
@@ -113,6 +113,7 @@ function NavBar() {
                 setShowCreditsPopup(!showCreditsPopup);
                 setShowUserPopup(false);
               }}
+              type="button"
               aria-label={
                 userData
                   ? `Credits: ${userData?.credits ?? 0}. Click to view details.`
@@ -120,9 +121,9 @@ function NavBar() {
               }
               aria-expanded={showCreditsPopup}
               aria-haspopup="true"
-              className="flex items-center gap-2 bg-gray-100 px-4 py-2 rounded-full text-md hover:bg-gray-200 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
+              className="flex items-center gap-2 min-h-11 bg-gray-100 px-4 py-2 rounded-full text-md tabular-nums hover:bg-gray-200 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
             >
-              <BsCoin size={20} />
+              <BsCoin size={20} aria-hidden="true" />
               <span>{userData?.credits ?? 0}</span>
             </button>
             {showCreditsPopup && (
@@ -138,7 +139,7 @@ function NavBar() {
                     setShowCreditsPopup(false);
                     navigate("/dashboard");
                   }}
-                  className="w-full bg-black text-white py-2 rounded-lg text-sm hover:bg-gray-800 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-emerald-500 cursor-pointer"
+                  className="w-full min-h-11 bg-black text-white py-2 rounded-lg text-sm hover:bg-gray-800 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-emerald-500 cursor-pointer"
                 >
                   Open Dashboard
                 </button>
@@ -159,10 +160,10 @@ function NavBar() {
               aria-label={userData ? `User menu for ${userData?.name || "user"}` : "Sign in"}
               aria-expanded={showUserPopup}
               aria-haspopup="true"
-              className="w-9 h-9 rounded-full flex items-center justify-center overflow-hidden font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
+              className="w-11 h-11 rounded-full flex items-center justify-center overflow-hidden font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-emerald-500 cursor-pointer"
             >
               {userData?.picture ? (
-                <img src={userData.picture} alt="Profile" className="w-full h-full object-cover" />
+                <img src={userData.picture} alt="" className="w-full h-full object-cover" />
               ) : (
                 <span className="w-full h-full bg-black text-white flex items-center justify-center rounded-full">
                   {userData?.name ? userData.name.slice(0, 1).toUpperCase() : <FaUserAstronaut size={18} />}
@@ -179,7 +180,7 @@ function NavBar() {
                     setShowUserPopup(false);
                     navigate("/dashboard");
                   }}
-                  className="w-full text-left text-sm py-2 px-2.5 rounded-lg text-gray-600 hover:text-emerald-600 hover:bg-emerald-50 transition cursor-pointer"
+                  className="w-full min-h-11 text-left text-sm py-2 px-2.5 rounded-lg text-gray-600 hover:text-emerald-600 hover:bg-emerald-50 transition cursor-pointer"
                 >
                   Dashboard
                 </button>
@@ -188,7 +189,7 @@ function NavBar() {
                     setShowUserPopup(false);
                     navigate("/interview");
                   }}
-                  className="w-full text-left text-sm py-2 px-2.5 rounded-lg text-gray-600 hover:text-emerald-600 hover:bg-emerald-50 transition cursor-pointer"
+                  className="w-full min-h-11 text-left text-sm py-2 px-2.5 rounded-lg text-gray-600 hover:text-emerald-600 hover:bg-emerald-50 transition cursor-pointer"
                 >
                   Start Interview
                 </button>
@@ -197,7 +198,7 @@ function NavBar() {
                     setShowUserPopup(false);
                     navigate("/profile");
                   }}
-                  className="w-full text-left text-sm py-2 px-2.5 rounded-lg text-gray-600 hover:text-emerald-600 hover:bg-emerald-50 transition cursor-pointer"
+                  className="w-full min-h-11 text-left text-sm py-2 px-2.5 rounded-lg text-gray-600 hover:text-emerald-600 hover:bg-emerald-50 transition cursor-pointer"
                 >
                   Profile
                 </button>
@@ -206,15 +207,15 @@ function NavBar() {
                     setShowUserPopup(false);
                     navigate("/history");
                   }}
-                  className="w-full text-left text-sm py-2 px-2.5 rounded-lg text-gray-600 hover:text-emerald-600 hover:bg-emerald-50 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
+                  className="w-full min-h-11 text-left text-sm py-2 px-2.5 rounded-lg text-gray-600 hover:text-emerald-600 hover:bg-emerald-50 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
                 >
                   Interview History
                 </button>
                 <button
                   onClick={handleLogout}
-                  className="w-full text-left text-sm py-2 px-2.5 flex items-center gap-2 text-red-500 hover:text-red-600 hover:bg-red-50/50 rounded-lg transition focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 mt-1 cursor-pointer"
+                  className="w-full min-h-11 text-left text-sm py-2 px-2.5 flex items-center gap-2 text-red-500 hover:text-red-600 hover:bg-red-50/50 rounded-lg transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 mt-1 cursor-pointer"
                 >
-                  <HiOutlineLogout size={16} />
+                  <HiOutlineLogout size={16} aria-hidden="true" />
                   Logout
                 </button>
               </div>

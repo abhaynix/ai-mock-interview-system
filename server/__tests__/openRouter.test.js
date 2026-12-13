@@ -148,14 +148,14 @@ describe('openRouter Service (askAi) resilience', () => {
       response: { status, headers, data: { error: { message } } },
     });
 
-  it.each([429, 500, 503])('retries once on a transient %i and returns the second answer', async (status) => {
+  it.each([429, 500, 503])('retries a transient %i and returns the second answer', async (status) => {
     mockPost.mockRejectedValueOnce(httpError(status)).mockResolvedValueOnce(okResponse);
 
     await expect(askAi([{ role: 'user', content: 'hi' }])).resolves.toBe('ok');
     expect(mockPost).toHaveBeenCalledTimes(2);
   });
 
-  it('gives up after the single retry and keeps the upstream status for callers', async () => {
+  it('gives up after two retries and keeps the upstream status for callers', async () => {
     mockPost.mockRejectedValue(httpError(429, 'quota exceeded'));
 
     await expect(askAi([{ role: 'user', content: 'hi' }])).rejects.toMatchObject({
@@ -163,7 +163,7 @@ describe('openRouter Service (askAi) resilience', () => {
       status: 429,
       upstreamMessage: 'quota exceeded',
     });
-    expect(mockPost).toHaveBeenCalledTimes(2);
+    expect(mockPost).toHaveBeenCalledTimes(3);
   });
 
   it.each([400, 401, 403, 404])('does not retry a non-transient %i', async (status) => {
@@ -180,8 +180,9 @@ describe('openRouter Service (askAi) resilience', () => {
     expect(mockPost).toHaveBeenCalledTimes(1);
   });
 
-  it('uses AI_REQUEST_TIMEOUT_MS when set', async () => {
-    process.env.AI_REQUEST_TIMEOUT_MS = '15000';
+  it('uses AI_TIMEOUT_MS when set', async () => {
+    delete process.env.AI_REQUEST_TIMEOUT_MS;
+    process.env.AI_TIMEOUT_MS = '25000';
     mockPost.mockResolvedValue(okResponse);
 
     await askAi([{ role: 'user', content: 'hi' }]);
@@ -189,8 +190,20 @@ describe('openRouter Service (askAi) resilience', () => {
     expect(mockPost).toHaveBeenCalledWith(
       expect.any(String),
       expect.any(Object),
-      expect.objectContaining({ timeout: 15000 })
+      expect.objectContaining({ timeout: 25000 })
     );
+  });
+
+  it('still honours the older AI_REQUEST_TIMEOUT_MS name, and AI_TIMEOUT_MS wins when both are set', async () => {
+    delete process.env.AI_TIMEOUT_MS;
+    process.env.AI_REQUEST_TIMEOUT_MS = '15000';
+    mockPost.mockResolvedValue(okResponse);
+    await askAi([{ role: 'user', content: 'hi' }]);
+    expect(mockPost).toHaveBeenLastCalledWith(expect.any(String), expect.any(Object), expect.objectContaining({ timeout: 15000 }));
+
+    process.env.AI_TIMEOUT_MS = '25000';
+    await askAi([{ role: 'user', content: 'hi' }]);
+    expect(mockPost).toHaveBeenLastCalledWith(expect.any(String), expect.any(Object), expect.objectContaining({ timeout: 25000 }));
   });
 
   it('never leaks the API key through the error callers receive', async () => {
