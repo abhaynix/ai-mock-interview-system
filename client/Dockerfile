@@ -32,15 +32,15 @@ RUN for v in VITE_SERVER_URL VITE_FIREBASE_API_KEY VITE_FIREBASE_AUTH_DOMAIN VIT
 COPY . .
 RUN npm run build
 
-# Stage 2: serve the static files with Nginx (unprivileged image, port 8080)
-FROM nginxinc/nginx-unprivileged:1.27-alpine AS runtime
+# Stage 2: Caddy serves the static files and proxies /api to the backend
+FROM caddy:2-alpine AS runtime
 
-COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY --from=builder /app/dist /usr/share/nginx/html
+COPY Caddyfile /etc/caddy/Caddyfile
+COPY --from=builder /app/dist /srv
 
-EXPOSE 8080
+EXPOSE 80 443
 
-HEALTHCHECK --interval=15s --timeout=5s --start-period=5s --retries=3 \
-  CMD wget --quiet --tries=1 --spider http://127.0.0.1:8080/ || exit 1
-
-CMD ["nginx", "-g", "daemon off;"]
+# Checks the build is present and Caddy's local admin API answers. A request to
+# port 80 is no use here: with a domain set, it only tests the HTTPS redirect.
+HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --retries=3 \
+  CMD test -f /srv/index.html && wget -q -O /dev/null http://127.0.0.1:2019/config/ || exit 1
