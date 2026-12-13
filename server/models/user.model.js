@@ -43,8 +43,7 @@ const userSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
-userSchema.index({ email: 1 });
-userSchema.index({ firebaseUID: 1 }, { sparse: true });
+// email and firebaseUID are already indexed by `unique` above
 userSchema.index({ role: 1 });
 userSchema.index({ createdAt: -1 });
 userSchema.index({ isActive: 1 });

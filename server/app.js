@@ -82,6 +82,9 @@ export function createApp({ appLogger = logger } = {}) {
     if (err.code === "LIMIT_FILE_SIZE") {
       return res.status(400).json({ message: "File exceeds the 5MB size limit." });
     }
+    if (err.name === "MulterError") {
+      return res.status(400).json({ message: "Invalid file upload." });
+    }
     if (err.type === "entity.parse.failed") {
       return res.status(400).json({ message: "Request body is not valid JSON." });
     }

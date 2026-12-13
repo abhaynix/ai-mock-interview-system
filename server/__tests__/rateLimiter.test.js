@@ -1,6 +1,6 @@
 import request from 'supertest';
 import express from 'express';
-import { sessionLimiter } from '../middleware/rateLimiter.js';
+import { sessionLimiter, sessionKey } from '../middleware/rateLimiter.js';
 import { jest } from '@jest/globals';
 
 const app = express();
@@ -30,5 +30,12 @@ describe('Rate Limiter Middleware', () => {
     const response = await request(app).get('/test-session-limit');
     expect(response.status).toBe(429);
     expect(response.body.message).toBe('Too many requests, please try again later');
+  });
+});
+
+describe('sessionLimiter key', () => {
+  it('separates users who share one IP, and falls back to the IP', () => {
+    expect(sessionKey({ userId: 'a', ip: '10.0.0.1' })).not.toBe(sessionKey({ userId: 'b', ip: '10.0.0.1' }));
+    expect(sessionKey({ ip: '10.0.0.1' })).toBe('10.0.0.1');
   });
 });

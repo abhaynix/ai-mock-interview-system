@@ -10,9 +10,13 @@ const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 // A full resume extraction measures ~11s on this model, and 15s raced it and
 // failed intermittently, so the default is generous. Override per environment.
 const DEFAULT_TIMEOUT_MS = 45000;
+// AI_TIMEOUT_MS is the documented name; AI_REQUEST_TIMEOUT_MS is still honoured.
+const configuredTimeoutMs = () =>
+  positiveNumber(process.env.AI_TIMEOUT_MS ?? process.env.AI_REQUEST_TIMEOUT_MS, DEFAULT_TIMEOUT_MS) ||
+  DEFAULT_TIMEOUT_MS;
 const DEFAULT_RETRY_DELAY_MS = 1000;
 const MAX_RETRY_AFTER_MS = 5000;
-const MAX_ATTEMPTS = 2; // the first try plus ONE retry
+const MAX_ATTEMPTS = 3; // the first try plus two retries
 
 // Quota (429) and server-side (5xx) failures are usually momentary; anything
 // else (400 bad request, 401/403 bad key, ...) will fail again identically.
@@ -26,14 +30,15 @@ const positiveNumber = (value, fallback) => {
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Respect a short Retry-After, but never stall a user request for long
-const retryDelayMs = (error) => {
-  const base = positiveNumber(process.env.AI_RETRY_DELAY_MS, DEFAULT_RETRY_DELAY_MS);
+// Exponential backoff: base, then 2x base
+const retryDelayMs = (error, attempt) => {
+  const base = positiveNumber(process.env.AI_RETRY_DELAY_MS, DEFAULT_RETRY_DELAY_MS) * 2 ** (attempt - 1);
   const retryAfterSeconds = Number(error.response?.headers?.["retry-after"]);
 
   if (Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0) {
     return Math.min(Math.max(base, retryAfterSeconds * 1000), MAX_RETRY_AFTER_MS);
   }
-  return base;
+  return Math.min(base, MAX_RETRY_AFTER_MS);
 };
 
 // Upstream error text goes into logs and (outside production) API responses.
@@ -86,7 +91,7 @@ export const askAi = async (messages) => {
 
           // Bound the external request to prevent hanging requests. A full resume
           // extraction measures ~11s, so 15s raced the model and failed intermittently.
-          timeout: positiveNumber(process.env.AI_REQUEST_TIMEOUT_MS, DEFAULT_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS,
+          timeout: configuredTimeoutMs(),
         }
       );
 
@@ -103,10 +108,10 @@ export const askAi = async (messages) => {
           throw requestError;
         }
 
-        const delay = retryDelayMs(requestError);
+        const delay = retryDelayMs(requestError, attempt);
         logger.warn(
           { model: MODEL, status, attempt, retryInMs: delay },
-          "transient AI error, retrying once"
+          "transient AI error, retrying"
         );
         await sleep(delay);
       }
