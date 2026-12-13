@@ -57,3 +57,80 @@ describe('openRouter Service (askAi) Security Hardening', () => {
     await expect(askAi(null)).rejects.toThrow('Message array is empty.');
   });
 });
+
+describe('openRouter Service (askAi) resilience', () => {
+  const originalEnv = { ...process.env };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockPost.mockReset();
+    process.env.AI_RETRY_DELAY_MS = '0';
+    process.env.GEMINI_API_KEY = 'AIzaSySecretSecretSecretSecret1234567';
+  });
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+  });
+
+  const okResponse = { data: { candidates: [{ content: { parts: [{ text: 'ok' }] } }] } };
+  const httpError = (status, message = 'upstream problem', headers = {}) =>
+    Object.assign(new Error(`Request failed with status code ${status}`), {
+      response: { status, headers, data: { error: { message } } },
+    });
+
+  it.each([429, 500, 503])('retries once on a transient %i and returns the second answer', async (status) => {
+    mockPost.mockRejectedValueOnce(httpError(status)).mockResolvedValueOnce(okResponse);
+
+    await expect(askAi([{ role: 'user', content: 'hi' }])).resolves.toBe('ok');
+    expect(mockPost).toHaveBeenCalledTimes(2);
+  });
+
+  it('gives up after the single retry and keeps the upstream status for callers', async () => {
+    mockPost.mockRejectedValue(httpError(429, 'quota exceeded'));
+
+    await expect(askAi([{ role: 'user', content: 'hi' }])).rejects.toMatchObject({
+      message: 'Gemini API Error',
+      status: 429,
+      upstreamMessage: 'quota exceeded',
+    });
+    expect(mockPost).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([400, 401, 403, 404])('does not retry a non-transient %i', async (status) => {
+    mockPost.mockRejectedValue(httpError(status));
+
+    await expect(askAi([{ role: 'user', content: 'hi' }])).rejects.toThrow('Gemini API Error');
+    expect(mockPost).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not retry when there is no response at all (e.g. timeout)', async () => {
+    mockPost.mockRejectedValue(Object.assign(new Error('timeout of 45000ms exceeded'), { code: 'ECONNABORTED' }));
+
+    await expect(askAi([{ role: 'user', content: 'hi' }])).rejects.toThrow('Gemini API Error');
+    expect(mockPost).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses AI_REQUEST_TIMEOUT_MS when set', async () => {
+    process.env.AI_REQUEST_TIMEOUT_MS = '15000';
+    mockPost.mockResolvedValue(okResponse);
+
+    await askAi([{ role: 'user', content: 'hi' }]);
+
+    expect(mockPost).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.any(Object),
+      expect.objectContaining({ timeout: 15000 })
+    );
+  });
+
+  it('never leaks the API key through the error callers receive', async () => {
+    const key = process.env.GEMINI_API_KEY;
+    mockPost.mockRejectedValue(httpError(400, `API key ${key} is not valid`));
+
+    const error = await askAi([{ role: 'user', content: 'hi' }]).catch((e) => e);
+
+    expect(error.upstreamMessage).not.toContain(key);
+    expect(error.upstreamMessage).toContain('[redacted]');
+    expect(JSON.stringify(error, Object.getOwnPropertyNames(error))).not.toContain(key);
+  });
+});

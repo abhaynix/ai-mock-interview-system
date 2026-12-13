@@ -8,8 +8,7 @@ import { HiOutlineLogout } from "react-icons/hi";
 import { useNavigate } from "react-router-dom";
 import axios from "axios";
 import AuthModel from "./AuthModel";
-
-const ServerUrl = import.meta.env.VITE_SERVER_URL || "http://localhost:8000";
+import { serverUrl as ServerUrl } from "../config";
 
 function NavBar() {
   const userData = useSelector(selectUser);

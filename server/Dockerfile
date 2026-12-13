@@ -1,39 +1,34 @@
-# Multi-stage build for backend
-# Stage 1: Dependencies installation
+# Multi-stage build for the API
+# Stage 1: production dependencies only
 FROM node:20-alpine AS deps
 WORKDIR /app
 COPY package*.json ./
-RUN npm ci --omit=dev
+RUN npm ci --omit=dev && npm cache clean --force
 
-# Stage 2: Runtime
+# Stage 2: runtime
 FROM node:20-alpine AS runtime
 WORKDIR /app
 
-# Create non-root user for security
-RUN addgroup -g 1001 -S nodejs && \
-    adduser -S nodejs -u 1001
+ENV NODE_ENV=production \
+    PORT=8000
 
-# Copy dependencies from deps stage
+# Run as an unprivileged user
+RUN addgroup -g 1001 -S nodejs && adduser -S nodejs -u 1001 -G nodejs
+
 COPY --from=deps --chown=nodejs:nodejs /app/node_modules ./node_modules
 COPY --chown=nodejs:nodejs . .
 
-# Validate critical environment variables at startup
-RUN echo '#!/bin/sh' > /startup.sh && \
-    echo 'if [ -z "$GROQ_API_KEY" ]; then echo "ERROR: GROQ_API_KEY is not set" >&2; exit 1; fi' >> /startup.sh && \
-    echo 'if [ -z "$MONGODB_URL" ]; then echo "ERROR: MONGODB_URL is not set" >&2; exit 1; fi' >> /startup.sh && \
-    echo 'if [ -z "$JWT_SECRET" ]; then echo "ERROR: JWT_SECRET is not set" >&2; exit 1; fi' >> /startup.sh && \
-    echo 'exec node server.js' >> /startup.sh && \
-    chmod +x /startup.sh
-
-# Switch to non-root user
 USER nodejs
 
-# Expose backend port
-EXPOSE 5000
+EXPOSE 8000
 
-# Health check: polls server readiness
-HEALTHCHECK --interval=10s --timeout=5s --start-period=15s --retries=3 \
-  CMD node -e "require('http').get('http://localhost:5000/api/health', (r) => {if (r.statusCode !== 200) throw new Error(r.statusCode)})" || exit 1
+# Required secrets are validated by the app itself on boot (config/loadEnv.js);
+# a missing one exits with a clear message instead of a half-working container.
+# /api/health returns 503 while MongoDB is unreachable.
+# 127.0.0.1, not localhost: Alpine resolves localhost to ::1 first.
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=3 \
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8000)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
-# ESM-compatible entrypoint with env var validation
-CMD ["/startup.sh"]
+# Run node directly (no shell wrapper) so it is PID 1 and receives SIGTERM from
+# `docker stop` for a graceful shutdown.
+CMD ["node", "server.js"]

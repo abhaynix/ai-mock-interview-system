@@ -3,6 +3,11 @@ import { initializeApp, cert, getApps } from "firebase-admin/app";
 import { getAuth } from "firebase-admin/auth";
 import User from "../models/user.model.js";
 import { genToken, genAccessToken, genRefreshToken } from "../config/token.js";
+import {
+  getCookieOptions,
+  getTokenCookieOptions,
+  getRefreshCookieOptions,
+} from "../config/cookies.js";
 
 // Firebase Admin — initialised once per process
 if (!getApps().length) {
@@ -15,23 +20,6 @@ if (!getApps().length) {
   });
 }
 const adminAuth = getAuth();
-
-// Cookie options (inline — no separate cookie.js file)
-const isProduction = process.env.NODE_ENV === "production";
-const COOKIE_OPTIONS = {
-  httpOnly: true,
-  secure: isProduction,
-  sameSite: isProduction ? "none" : "lax",
-  path: "/",
-};
-const TOKEN_COOKIE_OPTIONS = {
-  ...COOKIE_OPTIONS,
-  maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
-};
-const REFRESH_COOKIE_OPTIONS = {
-  ...COOKIE_OPTIONS,
-  maxAge: 30 * 24 * 60 * 60 * 1000, // 30 days
-};
 
 const USER_DATA_FIELDS = [
   "_id",
@@ -109,7 +97,7 @@ export const googleAuth = async (req, res) => {
     }
 
     const token = genToken(user._id, user.role);
-    res.cookie("token", token, TOKEN_COOKIE_OPTIONS);
+    res.cookie("token", token, getTokenCookieOptions());
 
     return res.status(200).json(sanitizeUser(user));
   } catch (error) {
@@ -119,9 +107,9 @@ export const googleAuth = async (req, res) => {
 
 export const logOut = async (req, res) => {
   try {
-    res.clearCookie("token", COOKIE_OPTIONS);
-    res.clearCookie("refreshToken", COOKIE_OPTIONS);
-    res.clearCookie("deviceId", COOKIE_OPTIONS);
+    res.clearCookie("token", getCookieOptions());
+    res.clearCookie("refreshToken", getCookieOptions());
+    res.clearCookie("deviceId", getCookieOptions());
     return res.status(200).json({ message: "Logged out successfully." });
   } catch (error) {
     return res.status(500).json({ message: "Logout failed." });
@@ -137,7 +125,7 @@ export const getMe = async (req, res) => {
       .lean();
 
     if (!user || !user.isActive) {
-      res.clearCookie("token", COOKIE_OPTIONS);
+      res.clearCookie("token", getCookieOptions());
       return res.status(401).json({ message: "Authentication required." });
     }
 
@@ -171,16 +159,16 @@ export const refreshAuth = async (req, res) => {
       .select('_id name email picture credits role lastLoginAt createdAt isActive')
       .lean();
     if (!user || !user.isActive) {
-      res.clearCookie("token", COOKIE_OPTIONS);
-      res.clearCookie("refreshToken", COOKIE_OPTIONS);
+      res.clearCookie("token", getCookieOptions());
+      res.clearCookie("refreshToken", getCookieOptions());
       return res.status(401).json({ message: "Authentication required." });
     }
 
     const newToken = genAccessToken(user._id, user.role);
     const newRefreshToken = genRefreshToken(user._id, user.role);
 
-    res.cookie("token", newToken, TOKEN_COOKIE_OPTIONS);
-    res.cookie("refreshToken", newRefreshToken, REFRESH_COOKIE_OPTIONS);
+    res.cookie("token", newToken, getTokenCookieOptions());
+    res.cookie("refreshToken", newRefreshToken, getRefreshCookieOptions());
 
     return res.status(200).json(sanitizeUser(user));
   } catch (error) {

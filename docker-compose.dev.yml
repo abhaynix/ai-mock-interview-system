@@ -1,0 +1,14 @@
+# Local-development override. Never use on a server.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+#
+# Publishes MongoDB on the loopback interface only, so tools such as
+# MongoDB Compass can connect from this machine and from nowhere else.
+services:
+  mongo:
+    ports:
+      - "127.0.0.1:27017:27017"
+
+  backend:
+    environment:
+      NODE_ENV: development
