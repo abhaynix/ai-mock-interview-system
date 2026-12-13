@@ -13,6 +13,12 @@ import axios from "axios";
 import { serverUrl } from "../config";
 import { useSelector, useDispatch } from "react-redux";
 import { setUserData } from "../redux/userSlice";
+import MicCheck from "./MicCheck.jsx";
+
+// Mirrors the server: POST /api/interview/generate-question
+const CREDIT_COST = 50;
+const QUESTION_COUNT = 5;
+
 // Must match the contract enforced by POST /api/interview/generate-question.
 const MAX_LIST_ITEMS = 15;
 const MAX_TEXT_LENGTH = 100;
@@ -37,6 +43,7 @@ function Step1SetUp({ onStart }) {
   const [loading, setLoading] = useState(false);
   const {userData}= useSelector((state)=>state.user);
   const dispatch = useDispatch();
+  const hasEnoughCredits = !(userData?.credits < CREDIT_COST);
   const [role, setRole] = useState("");
   const [experience, setExperience] = useState("");
   const [mode, setMode] = useState("Technical");
@@ -229,7 +236,7 @@ function Step1SetUp({ onStart }) {
         dispatch(setUserData({ ...userData, credits: result.data.creditLeft }));
       }
       setLoading(false);
-      onStart(result.data);
+      onStart({ ...result.data, role: role.trim(), mode });
     } catch (error) {
       console.log("generate-question error:", error.response?.data || error.message);
       setErrors({
@@ -344,8 +351,11 @@ function Step1SetUp({ onStart }) {
                   maxLength={100}
                   placeholder="e.g., Frontend Developer, DevOps Engineer"
                   value={role}
-                  onChange={(e) => setRole(e.target.value)}
-                  onBlur={() => validate()}
+                  onChange={(e) => {
+                    setRole(e.target.value);
+                    setErrors((prev) => ({ ...prev, role: undefined }));
+                  }}
+                  onBlur={() => role && validate()}
                   className={`w-full pl-11 pr-4 py-3 text-gray-800 placeholder:text-gray-400 border rounded-xl focus:ring-4 focus:ring-emerald-500/15 focus:border-emerald-500 outline-none transition ${errors.role ? "border-red-300 bg-red-50" : "border-gray-200"
                     }`}
                 />
@@ -367,8 +377,11 @@ function Step1SetUp({ onStart }) {
                   maxLength={100}
                   placeholder="e.g., 3 years, Senior, Mid-level"
                   value={experience}
-                  onChange={(e) => setExperience(e.target.value)}
-                  onBlur={() => validate()}
+                  onChange={(e) => {
+                    setExperience(e.target.value);
+                    setErrors((prev) => ({ ...prev, experience: undefined }));
+                  }}
+                  onBlur={() => experience && validate()}
                   className={`w-full pl-11 pr-4 py-3 text-gray-800 placeholder:text-gray-400 border rounded-xl focus:ring-4 focus:ring-emerald-500/15 focus:border-emerald-500 outline-none transition ${errors.experience
                       ? "border-red-300 bg-red-50"
                       : "border-gray-200"
@@ -490,6 +503,22 @@ function Step1SetUp({ onStart }) {
             </motion.div>
           )}
           <div className="mt-6">
+            <MicCheck />
+
+            <div className="mb-3 rounded-xl border border-gray-200 bg-gray-50 px-4 py-3 text-sm text-gray-600">
+              <p>
+                <span className="font-semibold text-gray-800">{QUESTION_COUNT} questions</span>
+                {" · "}
+                <span className="font-semibold text-gray-800">{CREDIT_COST} credits</span>
+                {typeof userData?.credits === "number" && ` · You have ${userData.credits}`}
+              </p>
+              {!hasEnoughCredits && (
+                <p className="mt-1 text-red-600">
+                  You need at least {CREDIT_COST} credits to start.
+                </p>
+              )}
+            </div>
+
             {errors.submit && (
               <p className="mb-3 text-sm text-red-500 text-center" role="alert">
                 {errors.submit}
@@ -497,18 +526,19 @@ function Step1SetUp({ onStart }) {
             )}
             <motion.button
               onClick={handleStart}
-              disabled={!role || !experience || loading}
+              disabled={!role || !experience || loading || analyzing || !hasEnoughCredits}
+              aria-busy={loading || analyzing}
               whileHover={{ scale: 1.02 }}
               whileTap={{ scale: 0.97 }}
               className="w-full px-6 py-3 rounded-xl bg-emerald-600 text-white font-semibold text-base shadow-lg shadow-emerald-600/25 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none transition flex items-center justify-center gap-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
             >
-              {loading ? (
+              {loading || analyzing ? (
                 <>
                   <svg className="animate-spin h-5 w-5 text-white" fill="none" viewBox="0 0 24 24">
                     <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                     <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
                   </svg>
-                  Processing...
+                  {analyzing ? "Analyzing resume..." : "Generating questions..."}
                 </>
               ) : (
                 "Start Interview"
