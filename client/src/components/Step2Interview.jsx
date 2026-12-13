@@ -6,6 +6,7 @@ import { motion } from "motion/react";
 import { FaMicrophone, FaMicrophoneSlash } from "react-icons/fa";
 import axios from "axios";
 import { BsArrowRight } from "react-icons/bs";
+import { ImSpinner2 } from "react-icons/im";
 import { Toaster, toast } from "sonner";
 import { serverUrl as ServerUrl } from "../config";
 
@@ -37,6 +38,11 @@ const MAX_NETWORK_ERRORS = 3;
 const RESTART_DELAY_MS = 150;
 const VOICE_TOAST_ID = "voice-input";
 
+// Mirrors the server's limit on /api/interview/submit-answer
+const MAX_ANSWER_LENGTH = 5000;
+const FOCUS_RING =
+  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2";
+
 // Join two pieces of text with exactly one space between them
 const joinText = (base, addition) => {
   const text = (addition || "").trim();
@@ -63,6 +69,9 @@ function Step2Interview({ interviewData = null, onFinish = null }) {
   // The candidate's turn: opens only once the AI has finished the question
   const [isAnswerPhase, setIsAnswerPhase] = useState(false);
   const [isFinished, setIsFinished] = useState(false);
+  const [isAdvancing, setIsAdvancing] = useState(false);
+  const advanceLockRef = useRef(false);
+  const [voiceSupported] = useState(() => Boolean(getSpeechRecognition()));
 
   const recognitionRef = useRef(null);
   const videoRef = useRef(null);
@@ -703,7 +712,7 @@ function Step2Interview({ interviewData = null, onFinish = null }) {
         {
           interviewId,
           questionIndex: currentIndex,
-          answer: finalAnswer,
+          answer: finalAnswer.slice(0, MAX_ANSWER_LENGTH),
           timeTaken:
             (currentQuestion.timeLimit || 60) - timeLeft,
         },{withCredentials: true}
@@ -765,18 +774,63 @@ function Step2Interview({ interviewData = null, onFinish = null }) {
   };
 
   const handleNext = async ()=> {
-    updateAnswer("")
-    updateInterim("")
-    setFeedback("")
+    // Ref, not state: a fast double-click lands before the re-render
+    if (advanceLockRef.current) return;
+    advanceLockRef.current = true;
+    setIsAdvancing(true);
 
-    if (currentIndex + 1 >= questions.length) {
-      finishInterview();
-      return;
+    try {
+      updateAnswer("")
+      updateInterim("")
+      setFeedback("")
+
+      if (currentIndex + 1 >= questions.length) {
+        finishInterview();
+        return;
+      }
+      await speakText("Alright, let's move to the next question.");
+
+      setCurrentIndex(currentIndex + 1);
+    } finally {
+      advanceLockRef.current = false;
+      setIsAdvancing(false);
     }
-    await speakText("Alright, let's move to the next question.");
-
-    setCurrentIndex(currentIndex + 1);
   }
+
+  const canSubmit =
+    !isSubmitting &&
+    !isAIPlaying &&
+    isAnswerPhase &&
+    Boolean((answer + " " + interimTranscript).trim());
+
+  const answerLength = displayAnswer.length;
+  const counterTone =
+    answerLength >= MAX_ANSWER_LENGTH
+      ? "text-red-600 font-semibold"
+      : answerLength >= MAX_ANSWER_LENGTH * 0.9
+        ? "text-amber-600 font-semibold"
+        : "text-gray-400";
+
+  let voiceStatus;
+  if (!voiceSupported) {
+    voiceStatus = { label: "Voice Unavailable — Type Below", dot: "bg-gray-400", text: "text-gray-600", pulse: false };
+  } else if (isAIPlaying) {
+    voiceStatus = { label: "AI Speaking", dot: "bg-emerald-500", text: "text-emerald-700", pulse: false };
+  } else if (!isMicOn) {
+    voiceStatus = { label: "Mic Muted", dot: "bg-gray-400", text: "text-gray-600", pulse: false };
+  } else if (isListening) {
+    voiceStatus = { label: "Listening", dot: "bg-emerald-500", text: "text-emerald-700", pulse: true };
+  } else {
+    voiceStatus = { label: "Mic Ready", dot: "bg-emerald-300", text: "text-gray-600", pulse: false };
+  }
+
+  // Ctrl+Enter / Cmd+Enter submits, under the same rules as the button
+  const handleAnswerKeyDown = (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      if (canSubmit) submitAnswer();
+    }
+  };
 
   const finishInterview = async () =>{
     if (submitLockRef.current) return;
@@ -815,7 +869,7 @@ function Step2Interview({ interviewData = null, onFinish = null }) {
         {/* Left Section */}
         <div className="w-full lg:w-[35%] bg-white flex flex-col items-center p-6 space-y-6 border-r border-gray-200">
 
-          <div className="w-full max-w-md rounded-2xl overflow-hidden shadow-xl">
+          <div className="w-full max-w-md aspect-video bg-gray-100 rounded-2xl overflow-hidden shadow-xl">
             <video
               src={videoSource}
               key={videoSource}
@@ -824,7 +878,7 @@ function Step2Interview({ interviewData = null, onFinish = null }) {
               loop
               playsInline
               preload="auto"
-              className="w-full h-auto object-cover"
+              className="w-full h-full object-cover"
             />
           </div>
 
@@ -913,44 +967,76 @@ function Step2Interview({ interviewData = null, onFinish = null }) {
           <textarea
             value={displayAnswer}
             onChange={handleAnswerChange}
+            onKeyDown={handleAnswerKeyDown}
+            maxLength={MAX_ANSWER_LENGTH}
+            aria-label="Your answer"
+            aria-describedby="answer-hint answer-counter"
             placeholder="Type Your Answer Here..."
-            className="flex-1 bg-gray-100 p-4 sm:p-6 rounded-2xl resize-none outline-none border border-gray-200 focus:ring-2 focus:ring-emerald-500 transition text-gray-800"
+            className="flex-1 min-h-40 bg-gray-100 p-4 sm:p-6 rounded-2xl resize-none outline-none border border-gray-200 focus-visible:ring-2 focus-visible:ring-emerald-500 transition text-gray-800"
           />
 
-          {!feedback ? (<div className="flex items-center gap-4 mt-6">
+          <div className="mt-2 flex items-center justify-between gap-3 min-h-6 text-xs">
+            <span
+              role="status"
+              className={`inline-flex items-center gap-2 min-w-0 font-medium ${voiceStatus.text}`}
+            >
+              <span
+                aria-hidden="true"
+                className={`h-2 w-2 shrink-0 rounded-full ${voiceStatus.dot} ${voiceStatus.pulse ? "animate-pulse" : ""}`}
+              />
+              <span className="truncate">{voiceStatus.label}</span>
+            </span>
+            <span className="shrink-0 tabular-nums">
+              <span id="answer-hint" className="hidden sm:inline text-gray-400 mr-3">
+                Ctrl+Enter to submit
+              </span>
+              <span id="answer-counter" className={counterTone}>
+                {answerLength} / {MAX_ANSWER_LENGTH}
+              </span>
+            </span>
+          </div>
+
+          {!feedback ? (<div className="flex flex-wrap items-center gap-3 sm:gap-4 mt-4">
 
             <motion.button
+              type="button"
               onClick={toggleMic}
+              aria-label={isMicOn ? "Mute microphone" : "Turn microphone on"}
+              aria-pressed={isMicOn}
               whileTap={{ scale: 0.9 }}
-              className={`w-12 h-12 sm:w-14 sm:h-14 flex items-center justify-center rounded-full shadow-lg transition-colors ${
+              className={`w-12 h-12 sm:w-14 sm:h-14 shrink-0 flex items-center justify-center rounded-full shadow-lg transition-colors ${FOCUS_RING} ${
                 isListening
                   ? "bg-emerald-600"
                   : "bg-black"
               } text-white`}
             >
               {isMicOn ? (
-                <FaMicrophone size={20} />
+                <FaMicrophone size={20} aria-hidden="true" />
               ) : (
-                <FaMicrophoneSlash size={20} />
+                <FaMicrophoneSlash size={20} aria-hidden="true" />
               )}
             </motion.button>
 
             <motion.button
+              type="button"
               onClick={submitAnswer}
-              disabled={isSubmitting || isAIPlaying || !isAnswerPhase || !(answer + " " + interimTranscript).trim()}
+              disabled={!canSubmit}
+              aria-busy={isSubmitting}
               whileTap={{ scale: 0.95 }}
-              className="px-5 py-2 rounded-full bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 transition disabled:bg-gray-400"
+              className={`min-h-11 px-5 py-2 rounded-full bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 transition disabled:bg-gray-400 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2 ${FOCUS_RING}`}
             >
+              {isSubmitting && <ImSpinner2 className="animate-spin" size={14} aria-hidden="true" />}
               {isSubmitting ? "Submitting..." : "Submit Answer"}
             </motion.button>
 
             {onFinish && (
               <motion.button
+                type="button"
                 onClick={finishInterview}
                 disabled={isSubmitting}
                 whileTap={{scale: 0.95}}
-                className="ml-auto px-5 py-2 rounded-full bg-gray-200 text-gray-700 text-sm font-medium hover:bg-gray-300 transition
-              disabled:bg-gray-500">
+                className={`ml-auto min-h-11 px-5 py-2 rounded-full bg-gray-200 text-gray-700 text-sm font-medium hover:bg-gray-300 transition
+              disabled:bg-gray-500 disabled:cursor-not-allowed ${FOCUS_RING}`}>
                 {isSubmitting?"Submitting...":
                 "Finish"}
               </motion.button>
@@ -966,10 +1052,17 @@ function Step2Interview({ interviewData = null, onFinish = null }) {
                   {feedback}
                 </p>
                 <button
+                type="button"
                 onClick={handleNext}
-                className="w-full bg-gradient-to-r from-emerald-600 to-teal-500 text-white py-3 
-                rounded-xl shadow-md hover:opacity-90 transition flex items-center justify-center gap-1">
-                  Next Question <BsArrowRight size={18}/>
+                disabled={isAdvancing || isSubmitting}
+                aria-busy={isAdvancing}
+                className={`w-full min-h-11 bg-gradient-to-r from-emerald-600 to-teal-500 text-white py-3
+                rounded-xl shadow-md hover:opacity-90 transition flex items-center justify-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed ${FOCUS_RING}`}>
+                  {isAdvancing ? (
+                    <><ImSpinner2 className="animate-spin" size={16} aria-hidden="true" /> Loading...</>
+                  ) : (
+                    <>Next Question <BsArrowRight size={18} aria-hidden="true"/></>
+                  )}
                 </button>
               </motion.div>
             )}

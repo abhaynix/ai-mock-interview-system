@@ -44,6 +44,7 @@ function Step1SetUp({ onStart }) {
 
   const [resumeFile, setResumeFile] = useState(null);
   const [analyzing, setAnalyzing] = useState(false);
+  const [fileError, setFileError] = useState("");
 
   const handleModeKeyDown = (e) => {
     const currentIndex = MODES.findIndex((m) => m.id === mode);
@@ -155,8 +156,33 @@ function Step1SetUp({ onStart }) {
     return Object.keys(newErrors).length === 0;
   };
 
+  // Mirrors the server: PDF only, 5 MB max
+  const MAX_RESUME_BYTES = 5 * 1024 * 1024;
+  const formatSize = (bytes) =>
+    bytes < 1024 * 1024
+      ? `${Math.max(1, Math.round(bytes / 1024))} KB`
+      : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+
+  const acceptResumeFile = (file) => {
+    if (!file || analyzing) return;
+    const isPdf = file.type === "application/pdf" || /\.pdf$/i.test(file.name);
+    if (!isPdf) {
+      setFileError("Only PDF files are supported. Please choose a .pdf resume.");
+      return;
+    }
+    if (file.size > MAX_RESUME_BYTES) {
+      setFileError(`This file is ${formatSize(file.size)}. The maximum size is 5 MB.`);
+      return;
+    }
+    setFileError("");
+    setAnalysisStatus(null);
+    setAnalysisError("");
+    setAnalysisResult(null);
+    setResumeFile(file);
+  };
+
   const handleUploadResume = async () => {
-    if (!resumeFile) return;
+    if (!resumeFile || analyzing) return;
     setAnalyzing(true);
     setAnalysisStatus(null);
     setAnalysisError("");
@@ -167,7 +193,6 @@ function Step1SetUp({ onStart }) {
         headers: { "Content-Type": "multipart/form-data" },
         withCredentials: true,
       });
-      console.log("Resume analysis server data:", response.data);
       setAnalysisResult(response.data);
       const r = response.data?.role;
       const e = response.data?.experience;
@@ -179,7 +204,6 @@ function Step1SetUp({ onStart }) {
       }, 1300);
     } catch (error) {
       console.error("Resume analysis failed:", error);
-      console.log("Resume analysis server error data:", error.response?.data);
       setAnalysisStatus("error");
       setAnalysisError(
         error.response?.data?.message || "Failed to analyze resume. Please try again."
@@ -201,7 +225,6 @@ function Step1SetUp({ onStart }) {
         { role, experience, mode, resumeText, skills, projects },
         { withCredentials: true }
       );
-      console.log(result.data);
       if (userData) {
         dispatch(setUserData({ ...userData, credits: result.data.creditLeft }));
       }
@@ -362,7 +385,7 @@ function Step1SetUp({ onStart }) {
                 Interview Mode <span className="text-red-500">*</span>
               </span>
               <div
-                className="grid grid-cols-3 gap-3"
+                className="grid grid-cols-3 gap-2 sm:gap-3"
                 role="radiogroup"
                 aria-label="Interview Mode"
                 onKeyDown={handleModeKeyDown}
@@ -376,13 +399,13 @@ function Step1SetUp({ onStart }) {
                     role="radio"
                     aria-checked={mode === m.id}
                     tabIndex={mode === m.id ? 0 : -1}
-                    className={`p-4 rounded-xl border-2 text-center transition-all duration-200 flex flex-col items-center gap-2.5 focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-500/20 focus-visible:border-emerald-500 ${mode === m.id
+                    className={`min-w-0 min-h-11 p-3 sm:p-4 rounded-xl border-2 text-center transition-all duration-200 flex flex-col items-center gap-2 sm:gap-2.5 focus:outline-none focus-visible:ring-4 focus-visible:ring-emerald-500/20 focus-visible:border-emerald-500 ${mode === m.id
                         ? "border-emerald-500 bg-emerald-50 text-emerald-700 shadow-sm"
                         : "border-gray-200 hover:border-emerald-300 text-gray-600"
                       }`}
                   >
                     <m.icon className="text-xl" />
-                    <span className="font-medium text-sm">{m.label}</span>
+                    <span className="font-medium text-xs sm:text-sm max-w-full break-words">{m.label}</span>
                   </button>
                 ))}
               </div>
@@ -408,7 +431,7 @@ function Step1SetUp({ onStart }) {
                       resumeFile ? "text-gray-800" : "text-gray-500"
                     }`}
                   >
-                    {resumeFile ? resumeFile.name : "Upload Resume (Optional)"}
+                    {resumeFile ? `${resumeFile.name} · ${formatSize(resumeFile.size)}` : "Upload Resume (Optional)"}
                   </span>
                 </button>
                 {resumeFile && (
@@ -417,11 +440,12 @@ function Step1SetUp({ onStart }) {
                     onClick={(e) => {
                       e.stopPropagation();
                       setResumeFile(null);
+                      setFileError("");
                       setAnalysisResult(null);
                       setAnalysisStatus(null);
                     }}
                     aria-label="Remove selected resume"
-                    className="px-4 py-3 border border-red-200 hover:border-red-500 hover:bg-red-50 text-red-500 rounded-xl transition focus:outline-none focus-visible:ring-4 focus-visible:ring-red-500/25 flex items-center justify-center shrink-0 cursor-pointer"
+                    className="min-h-11 min-w-11 px-4 py-3 border border-red-200 hover:border-red-500 hover:bg-red-50 text-red-500 rounded-xl transition focus:outline-none focus-visible:ring-4 focus-visible:ring-red-500/25 flex items-center justify-center shrink-0 cursor-pointer"
                   >
                     <FaTimes size={18} />
                   </button>
@@ -511,7 +535,6 @@ function Step1SetUp({ onStart }) {
             role="dialog"
             aria-modal="true"
             aria-labelledby="upload-resume-title"
-            ref={modalRef}
             className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl p-6"
           >
             <button
@@ -519,9 +542,9 @@ function Step1SetUp({ onStart }) {
               onClick={closeUploadModal}
               ref={closeBtnRef}
               aria-label="Close upload modal"
-              className="absolute top-4 right-4 text-gray-500 hover:text-black transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-full p-1"
+              className="absolute top-2 right-2 text-gray-500 hover:text-black transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-full h-11 w-11 flex items-center justify-center"
             >
-              <FaTimes size={18} />
+              <FaTimes size={18} aria-hidden="true" />
             </button>
 
             <h3 id="upload-resume-title" className="text-lg font-bold tracking-tight text-gray-900">
@@ -535,19 +558,19 @@ function Step1SetUp({ onStart }) {
               whileHover={analysisStatus === "success" ? undefined : { scale: 1.01 }}
               animate={{ scale: isDragging ? 1.02 : 1 }}
               onClick={
-                analysisStatus === "success"
+                analysisStatus === "success" || analyzing
                   ? undefined
                   : () => document.getElementById("resumeUpload")?.click()
               }
               onKeyDown={(e) => {
-                if (analysisStatus !== "success" && (e.key === "Enter" || e.key === " ")) {
+                if (e.target === e.currentTarget && analysisStatus !== "success" && !analyzing && (e.key === "Enter" || e.key === " ")) {
                   e.preventDefault();
                   document.getElementById("resumeUpload")?.click();
                 }
               }}
               onDragOver={(e) => {
                 e.preventDefault();
-                if (analysisStatus !== "success") {
+                if (analysisStatus !== "success" && !analyzing) {
                   setIsDragging(true);
                 }
               }}
@@ -559,10 +582,7 @@ function Step1SetUp({ onStart }) {
                 e.preventDefault();
                 setIsDragging(false);
                 if (analysisStatus !== "success") {
-                  const file = e.dataTransfer.files?.[0];
-                  if (file && file.type === "application/pdf") {
-                    setResumeFile(file);
-                  }
+                  acceptResumeFile(e.dataTransfer.files?.[0]);
                 }
               }}
               role={analysisStatus === "success" ? undefined : "button"}
@@ -574,7 +594,8 @@ function Step1SetUp({ onStart }) {
                   ? `Selected resume file: ${resumeFile.name}. Click or press Enter to change.`
                   : "Click, press Enter, or drag and drop to upload PDF resume"
               }
-              className={`group mt-5 border-2 border-dashed rounded-2xl p-6 text-center transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+              aria-busy={analyzing}
+              className={`group mt-5 min-h-[220px] flex flex-col items-center justify-center border-2 border-dashed rounded-2xl p-6 text-center transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                 analysisStatus === "success"
                   ? "border-emerald-300 bg-emerald-50/60"
                   : isDragging
@@ -586,12 +607,12 @@ function Step1SetUp({ onStart }) {
                 key={resumeFile ? resumeFile.name : "empty-file-input"}
                 type="file"
                 id="resumeUpload"
-                key={resumeFile ? resumeFile.name : "empty"}
-                accept="application/pdf"
+                accept="application/pdf,.pdf"
                 className="hidden"
+                disabled={analyzing}
                 onChange={(e) => {
-                  const file = e.target.files[0];
-                  if (file) setResumeFile(file);
+                  acceptResumeFile(e.target.files?.[0]);
+                  e.target.value = "";
                 }}
               />
               {analysisStatus === "success" ? (
@@ -608,12 +629,14 @@ function Step1SetUp({ onStart }) {
                   <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 group-hover:bg-emerald-100 transition-colors">
                     <FaFileUpload className="text-2xl text-emerald-600" />
                   </span>
-                  <p className="mt-3 text-gray-700 font-medium">
+                  <p className="mt-3 max-w-full break-all text-gray-700 font-medium">
                     {resumeFile
                       ? resumeFile.name
-                      : "Click to upload resume (Optional)"}
+                      : "Click or drag & drop your resume (Optional)"}
                   </p>
-                  <p className="mt-0.5 text-xs text-gray-500">PDF up to 5MB</p>
+                  <p className="mt-0.5 text-xs text-gray-500 tabular-nums">
+                    {resumeFile ? `PDF · ${formatSize(resumeFile.size)}` : "PDF up to 5MB"}
+                  </p>
                   {resumeFile && (
                     <div className="flex justify-center gap-3 mt-4">
                       <motion.button
@@ -624,8 +647,11 @@ function Step1SetUp({ onStart }) {
                           handleUploadResume();
                         }}
                         disabled={analyzing}
-                        className="min-h-[44px] bg-gray-900 text-white px-5 py-2.5 rounded-lg hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
+                        className="min-h-[44px] min-w-[10.5rem] inline-flex items-center justify-center gap-2 bg-gray-900 text-white px-5 py-2.5 rounded-lg hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
                       >
+                        {analyzing && (
+                          <span aria-hidden="true" className="h-4 w-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
+                        )}
                         {analyzing ? "Analyzing..." : "Analyze Resume"}
                       </motion.button>
                       <motion.button
@@ -634,6 +660,7 @@ function Step1SetUp({ onStart }) {
                         onClick={(e) => {
                           e.stopPropagation();
                           setResumeFile(null);
+                          setFileError("");
                           setAnalysisResult(null);
                           setAnalysisStatus(null);
                         }}
@@ -649,16 +676,16 @@ function Step1SetUp({ onStart }) {
               )}
             </motion.div>
 
-            {analysisStatus === "error" && (
-              <p className="mt-3 text-sm text-red-500 bg-red-50 rounded-lg px-3 py-2">
-                {analysisError}
+            {(fileError || analysisStatus === "error") && (
+              <p role="alert" className="mt-3 text-sm text-red-600 bg-red-50 rounded-lg px-3 py-2">
+                {fileError || analysisError}
               </p>
             )}
 
             <button
               type="button"
               onClick={closeUploadModal}
-              className="mt-5 w-full px-6 py-3 rounded-xl bg-emerald-600 text-white font-semibold shadow-lg shadow-emerald-600/25 hover:bg-emerald-700 transition cursor-pointer"
+              className="mt-5 w-full min-h-11 px-6 py-3 rounded-xl bg-emerald-600 text-white font-semibold shadow-lg shadow-emerald-600/25 hover:bg-emerald-700 transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
             >
               Done
             </button>
