@@ -110,8 +110,9 @@ describe('openRouter Service (askAi) resilience', () => {
     expect(mockPost).toHaveBeenCalledTimes(1);
   });
 
-  it('uses AI_REQUEST_TIMEOUT_MS when set', async () => {
-    process.env.AI_REQUEST_TIMEOUT_MS = '15000';
+  it('uses AI_TIMEOUT_MS when set', async () => {
+    delete process.env.AI_REQUEST_TIMEOUT_MS;
+    process.env.AI_TIMEOUT_MS = '25000';
     mockPost.mockResolvedValue(okResponse);
 
     await askAi([{ role: 'user', content: 'hi' }]);
@@ -119,8 +120,20 @@ describe('openRouter Service (askAi) resilience', () => {
     expect(mockPost).toHaveBeenCalledWith(
       expect.any(String),
       expect.any(Object),
-      expect.objectContaining({ timeout: 15000 })
+      expect.objectContaining({ timeout: 25000 })
     );
+  });
+
+  it('still honours the older AI_REQUEST_TIMEOUT_MS name, and AI_TIMEOUT_MS wins when both are set', async () => {
+    delete process.env.AI_TIMEOUT_MS;
+    process.env.AI_REQUEST_TIMEOUT_MS = '15000';
+    mockPost.mockResolvedValue(okResponse);
+    await askAi([{ role: 'user', content: 'hi' }]);
+    expect(mockPost).toHaveBeenLastCalledWith(expect.any(String), expect.any(Object), expect.objectContaining({ timeout: 15000 }));
+
+    process.env.AI_TIMEOUT_MS = '25000';
+    await askAi([{ role: 'user', content: 'hi' }]);
+    expect(mockPost).toHaveBeenLastCalledWith(expect.any(String), expect.any(Object), expect.objectContaining({ timeout: 25000 }));
   });
 
   it('never leaks the API key through the error callers receive', async () => {

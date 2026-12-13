@@ -15,7 +15,7 @@ import {
   selectIsLoading,
 } from "../redux/userSlice";
 import { useNavigate, useLocation } from "react-router-dom";
-import { appConfig, serverUrl as ServerUrl } from "../config";
+import { appConfig, isFirebaseConfigured, serverUrl as ServerUrl } from "../config";
 import axios from "axios";
 
 function Auth({ isModal = false }) {
@@ -36,6 +36,11 @@ function Auth({ isModal = false }) {
   }, [isAuthenticated, userData, navigate, location.state]);
 
   const handleGoogleAuth = async () => {
+    if (!isFirebaseConfigured || !auth || !provider) {
+      dispatch(setError("Google sign-in is not configured for this deployment."));
+      return;
+    }
+
     try {
       dispatch(setLoading(true));
       const response = await signInWithPopup(auth, provider);
