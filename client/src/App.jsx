@@ -8,6 +8,7 @@ import NavBar from "./components/NavBar";
 import Footer from "./components/Footer";
 import { setUserData } from "./redux/userSlice";
 import InterviewPage from "./pages/InterviewPage.jsx";
+import InterviewReport from "./pages/InterviewReport.jsx";
 import { serverUrl as ServerUrl } from "./config";
 
 function App() {
@@ -34,6 +35,7 @@ function App() {
         <Route path="/" element={<Home />} />
         <Route path="/auth" element={<Auth />} />
         <Route path="/interview" element={< InterviewPage/>} />
+        <Route path="/history" element={<InterviewReport />} />
         <Route path="*" element={<div>404 - Page Not Found</div>} />
         </Routes>
       </main>

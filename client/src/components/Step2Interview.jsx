@@ -3,7 +3,7 @@ import femaleVideo from "../assets/Videos/female-ai.mp4?url";
 import maleVideo from "../assets/Videos/male-ai.mp4?url";
 import Timer from "./Timer.jsx";
 import { motion } from "motion/react";
-import { FaMicrophone, FaMicrophoneSlash } from "react-icons/fa";
+import { FaMicrophone, FaMicrophoneSlash, FaRedo } from "react-icons/fa";
 import axios from "axios";
 import { BsArrowRight } from "react-icons/bs";
 import { ImSpinner2 } from "react-icons/im";
@@ -37,11 +37,24 @@ const FATAL_RECOGNITION_ERRORS = [
 const MAX_NETWORK_ERRORS = 3;
 const RESTART_DELAY_MS = 150;
 const VOICE_TOAST_ID = "voice-input";
+const SUBMIT_TOAST_ID = "submit-answer";
+const SUBMIT_TIMEOUT_MS = 30000;
+// How long to wait for the browser to list voices before carrying on without one
+const VOICE_LOAD_TIMEOUT_MS = 2000;
 
 // Mirrors the server's limit on /api/interview/submit-answer
 const MAX_ANSWER_LENGTH = 5000;
 const FOCUS_RING =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2";
+
+const getSubmitErrorMessage = (error) => {
+  const status = error?.response?.status;
+  if (status === 429) return "Too many requests. Wait a moment, then submit again.";
+  if (status === 503) return "The server is busy. Your answer is still here, so try again.";
+  if (error?.code === "ECONNABORTED") return "The request timed out. Submit again to retry.";
+  if (!error?.response) return "Network problem. Check your connection, then submit again.";
+  return error.response.data?.message || "Could not submit your answer. Please try again.";
+};
 
 // Join two pieces of text with exactly one space between them
 const joinText = (base, addition) => {
@@ -71,6 +84,13 @@ function Step2Interview({ interviewData = null, onFinish = null }) {
   const [isFinished, setIsFinished] = useState(false);
   const [isAdvancing, setIsAdvancing] = useState(false);
   const advanceLockRef = useRef(false);
+  // Set when a submit fails: freezes the clock and keeps the answer for a retry
+  const [submitFailed, setSubmitFailed] = useState(false);
+  const [finishFailed, setFinishFailed] = useState(false);
+  const [voicesTimedOut, setVoicesTimedOut] = useState(false);
+  const textareaRef = useRef(null);
+  // Per-question answer and feedback, handed to the report on finish
+  const reviewRef = useRef([]);
   const [voiceSupported] = useState(() => Boolean(getSpeechRecognition()));
 
   const recognitionRef = useRef(null);
@@ -246,7 +266,16 @@ function Step2Interview({ interviewData = null, onFinish = null }) {
 
     window.speechSynthesis.onvoiceschanged = loadVoice;
 
+    // Some browsers never list a voice; don't leave the interview on the intro
+    const fallback = setTimeout(() => {
+      if (!voiceLockedRef.current) {
+        voiceLockedRef.current = true;
+        setVoicesTimedOut(true);
+      }
+    }, VOICE_LOAD_TIMEOUT_MS);
+
     return () => {
+      clearTimeout(fallback);
       window.speechSynthesis.onvoiceschanged = null;
     };
   }, []);
@@ -374,7 +403,7 @@ function Step2Interview({ interviewData = null, onFinish = null }) {
   useEffect(() => {
     // Without speech synthesis there is no voice to wait for; run the flow
     // silently instead of leaving the interview stuck on the intro phase.
-    if (window.speechSynthesis && !selectedVoice) {
+    if (window.speechSynthesis && !selectedVoice && !voicesTimedOut) {
       return;
     }
 
@@ -437,10 +466,30 @@ function Step2Interview({ interviewData = null, onFinish = null }) {
     };
   }, [
     selectedVoice,
+    voicesTimedOut,
     currentIndex,
     isIntroPhase,
     isFinished,
   ]);
+
+  // Warn before a refresh or tab close throws the session away. Finishing hands
+  // over to the report, which unmounts this component and removes the listener.
+  useEffect(() => {
+    const warnBeforeLeaving = (event) => {
+      event.preventDefault();
+      event.returnValue = ""; // still required by some browsers
+    };
+
+    window.addEventListener("beforeunload", warnBeforeLeaving);
+    return () => window.removeEventListener("beforeunload", warnBeforeLeaving);
+  }, []);
+
+  // Put the cursor in the answer box once the AI has finished asking
+  useEffect(() => {
+    if (isAnswerPhase && !isAIPlaying) {
+      textareaRef.current?.focus();
+    }
+  }, [isAnswerPhase, isAIPlaying, currentIndex]);
 
   // Reset timer whenever question changes
   useEffect(() => {
@@ -462,7 +511,9 @@ function Step2Interview({ interviewData = null, onFinish = null }) {
     if (isIntroPhase) return;
     if (!currentQuestion) return;
     if(isSubmitting) return;
-    if (isAIPlaying) return;
+    // A replay (during the candidate's turn) must not pause the clock
+    if (isAIPlaying && !isAnswerPhase) return;
+    if (submitFailed) return;
     if (feedback) return;
     if (isFinished) return;
     // Nothing ticks until the AI has finished asking
@@ -480,7 +531,7 @@ function Step2Interview({ interviewData = null, onFinish = null }) {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [isIntroPhase, currentIndex, currentQuestion, isSubmitting, isAIPlaying, feedback, isFinished, isAnswerPhase]);
+  }, [isIntroPhase, currentIndex, currentQuestion, isSubmitting, isAIPlaying, feedback, isFinished, isAnswerPhase, submitFailed]);
 
   // Speech recognition setup
   useEffect(() => {
@@ -684,6 +735,9 @@ function Step2Interview({ interviewData = null, onFinish = null }) {
     if (!currentQuestion) return;
 
     submitLockRef.current = true;
+    toast.dismiss(SUBMIT_TOAST_ID);
+    if (isAIPlayingRef.current) cancelSpeech(); // a replay may still be talking
+    setSubmitFailed(false);
 
     // Flush words that were still being recognised (a click mid-sentence, or
     // the timer running out) into the answer that gets sent. Refs, not state:
@@ -715,8 +769,13 @@ function Step2Interview({ interviewData = null, onFinish = null }) {
           answer: finalAnswer.slice(0, MAX_ANSWER_LENGTH),
           timeTaken:
             (currentQuestion.timeLimit || 60) - timeLeft,
-        },{withCredentials: true}
+        },{withCredentials: true, timeout: SUBMIT_TIMEOUT_MS}
       );
+
+      reviewRef.current[currentIndex] = {
+        answer: finalAnswer,
+        feedback: result?.data?.feedback || "",
+      };
 
       // Showing feedback hands control to the "Next Question" button, which
       // is what advances currentIndex.
@@ -729,10 +788,15 @@ function Step2Interview({ interviewData = null, onFinish = null }) {
         error
       );
 
-      // Never leave the interview stuck on an expired timer
-      setFeedback(
-        "We couldn't save that answer. You can continue to the next question."
-      );
+      // Keep the typed answer and reopen the turn so it can be sent again.
+      // The clock stays frozen, so a retry reports the same time taken.
+      setSubmitFailed(true);
+      setAnswerPhase(true);
+      toast.error(getSubmitErrorMessage(error), {
+        id: SUBMIT_TOAST_ID,
+        duration: 8000,
+      });
+      startMic();
     } finally {
       setIsSubmitting(false);
       submitLockRef.current = false;
@@ -743,12 +807,14 @@ function Step2Interview({ interviewData = null, onFinish = null }) {
     if (!isAnswerPhase) return;
     if (isFinished) return;
     if (feedback) return;
+    // Never auto-resubmit after a failure: that would loop while offline
+    if (submitFailed) return;
     if (timeLeft > 0) return;
 
-    // Time is up: submit through the normal path
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional: the expired clock submits
     submitAnswer();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [timeLeft, isAnswerPhase, isFinished, feedback]);
+  }, [timeLeft, isAnswerPhase, isFinished, feedback, submitFailed]);
 
   // Textarea edits. While live words are showing, the box displays
   // `answer + interim`, so work out which part the candidate actually changed.
@@ -780,6 +846,11 @@ function Step2Interview({ interviewData = null, onFinish = null }) {
     setIsAdvancing(true);
 
     try {
+      // Also covers "Skip question" after a failed submit
+      setAnswerPhase(false);
+      stopMic();
+      setSubmitFailed(false);
+      toast.dismiss(SUBMIT_TOAST_ID);
       updateAnswer("")
       updateInterim("")
       setFeedback("")
@@ -801,7 +872,24 @@ function Step2Interview({ interviewData = null, onFinish = null }) {
     !isSubmitting &&
     !isAIPlaying &&
     isAnswerPhase &&
-    Boolean((answer + " " + interimTranscript).trim());
+    // A timed-out empty answer that failed to send must still be retryable
+    (submitFailed || Boolean((answer + " " + interimTranscript).trim()));
+
+  const canReplay =
+    Boolean(window.speechSynthesis && selectedVoice && currentQuestion) &&
+    (isAnswerPhase || Boolean(feedback)) &&
+    !isSubmitting &&
+    !isAIPlaying &&
+    !isAdvancing &&
+    !isFinished;
+
+  const replayQuestion = async () => {
+    if (!canReplay) return;
+    stopMic(); // don't transcribe the AI's own voice
+    await speakText(currentQuestion.question);
+    // No-op unless it is still the candidate's turn with the mic on
+    startMic();
+  };
 
   const answerLength = displayAnswer.length;
   const counterTone =
@@ -837,6 +925,8 @@ function Step2Interview({ interviewData = null, onFinish = null }) {
 
     submitLockRef.current = true
 
+    toast.dismiss(SUBMIT_TOAST_ID)
+    setFinishFailed(false)
     setIsFinished(true)
     setAnswerPhase(false)
     setIsSubmitting(true)
@@ -851,10 +941,14 @@ function Step2Interview({ interviewData = null, onFinish = null }) {
         interviewId }, {withCredentials: true})
 
       if (onFinish) {
-        onFinish(result?.data)
+        onFinish({ ...result?.data, review: reviewRef.current })
       }
     } catch (error) {
       console.error("Error finishing interview:", error)
+      setFinishFailed(true)
+      toast.error("Could not finish the interview. Check your connection and retry.", {
+        id: SUBMIT_TOAST_ID,
+      })
     } finally {
       setIsSubmitting(false)
       submitLockRef.current = false
@@ -952,12 +1046,24 @@ function Step2Interview({ interviewData = null, onFinish = null }) {
 
           <div className="relative mb-6 bg-gray-50 p-4 sm:p-6 rounded-2xl border border-gray-200 shadow-sm">
 
-            <p className="text-xs sm:text-sm text-gray-400 mb-2">
-              Question {currentIndex + 1} of{" "}
-              {totalQuestions}
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+              <p className="text-xs sm:text-sm text-gray-400">
+                Question {currentIndex + 1} of{" "}
+                {totalQuestions}
+              </p>
+              {window.speechSynthesis && selectedVoice && (
+                <button
+                  type="button"
+                  onClick={replayQuestion}
+                  disabled={!canReplay}
+                  className={`min-h-11 px-3 rounded-full inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-emerald-700 hover:bg-emerald-50 transition disabled:opacity-40 disabled:cursor-not-allowed ${FOCUS_RING}`}
+                >
+                  <FaRedo size={12} aria-hidden="true" /> Replay Question
+                </button>
+              )}
+            </div>
 
-            <div className="text-base sm:text-lg font-semibold text-gray-800 leading-relaxed pr-16">
+            <div className="text-base sm:text-lg font-semibold text-gray-800 leading-relaxed">
               {currentQuestion?.question ||
                 "Waiting for question..."}
             </div>
@@ -965,6 +1071,7 @@ function Step2Interview({ interviewData = null, onFinish = null }) {
           </div>
 
           <textarea
+            ref={textareaRef}
             value={displayAnswer}
             onChange={handleAnswerChange}
             onKeyDown={handleAnswerKeyDown}
@@ -996,7 +1103,20 @@ function Step2Interview({ interviewData = null, onFinish = null }) {
             </span>
           </div>
 
-          {!feedback ? (<div className="flex flex-wrap items-center gap-3 sm:gap-4 mt-4">
+          {finishFailed ? (
+            <div role="alert" className="mt-4 bg-red-50 border border-red-200 p-5 rounded-2xl">
+              <p className="text-red-700 font-medium mb-4">
+                Your report could not be generated yet. Submitted answers are saved.
+              </p>
+              <button
+                type="button"
+                onClick={finishInterview}
+                className={`w-full min-h-11 py-3 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 transition ${FOCUS_RING}`}
+              >
+                Retry Finish
+              </button>
+            </div>
+          ) : !feedback ? (<div className="flex flex-wrap items-center gap-3 sm:gap-4 mt-4">
 
             <motion.button
               type="button"
@@ -1028,6 +1148,17 @@ function Step2Interview({ interviewData = null, onFinish = null }) {
               {isSubmitting && <ImSpinner2 className="animate-spin" size={14} aria-hidden="true" />}
               {isSubmitting ? "Submitting..." : "Submit Answer"}
             </motion.button>
+
+            {submitFailed && (
+              <button
+                type="button"
+                onClick={handleNext}
+                disabled={isAdvancing || isSubmitting}
+                className={`min-h-11 px-4 py-2 rounded-full text-sm font-medium text-gray-600 underline hover:text-gray-900 disabled:opacity-50 ${FOCUS_RING}`}
+              >
+                Skip question
+              </button>
+            )}
 
             {onFinish && (
               <motion.button
