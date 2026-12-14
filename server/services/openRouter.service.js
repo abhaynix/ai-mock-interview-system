@@ -1,3 +1,4 @@
+import { SpanStatusCode, trace } from "@opentelemetry/api";
 import axios from "axios";
 import logger from "../config/logger.js";
 
@@ -158,7 +159,26 @@ const buildMockAiResponse = (messages) => {
   });
 };
 
-export const askAi = async (messages) => {
+const tracer = trace.getTracer("ai-mock-interview-api");
+
+// Span attributes never carry prompts, answers, the key or upstream error text
+export const askAi = (messages) =>
+  tracer.startActiveSpan("gemini.askAi", async (span) => {
+    span.setAttribute("ai.retry_count", 0);
+    try {
+      const text = await callGemini(messages, span);
+      span.setStatus({ code: SpanStatusCode.OK });
+      return text;
+    } catch (error) {
+      if (error.status) span.setAttribute("ai.error.status", error.status);
+      span.setStatus({ code: SpanStatusCode.ERROR });
+      throw error;
+    } finally {
+      span.end();
+    }
+  });
+
+const callGemini = async (messages, span) => {
   if (!Array.isArray(messages) || messages.length === 0) {
     throw new Error("Message array is empty.");
   }
@@ -166,6 +186,7 @@ export const askAi = async (messages) => {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
     if (process.env.AI_STUDIO_MOCK_AI === "true") {
+      span.setAttribute("ai.model", "mock");
       return buildMockAiResponse(messages);
     }
     const error = new Error("AI service is not configured.");
@@ -174,6 +195,7 @@ export const askAi = async (messages) => {
   }
 
   const model = (process.env.GEMINI_MODEL || DEFAULT_MODEL).trim() || DEFAULT_MODEL;
+  span.setAttribute("ai.model", model);
   const systemText = messages
     .filter((message) => message?.role === "system")
     .map((message) => String(message.content || ""))
@@ -229,6 +251,7 @@ export const askAi = async (messages) => {
           { model, status, attempt, retryInMs: delay },
           "transient AI error, retrying",
         );
+        span.setAttribute("ai.retry_count", attempt);
         await sleep(delay);
       }
     }
