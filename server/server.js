@@ -15,6 +15,8 @@ const shutdown = createShutdownHandler({
   closeDb: async () => {
     await disconnectDB();
     await closeRedis();
+    // Last, so spans from the closing steps are flushed too
+    await globalThis.__otelShutdown?.();
   },
   logger,
   timeoutMs: Number(process.env.SHUTDOWN_TIMEOUT_MS) || 10000,

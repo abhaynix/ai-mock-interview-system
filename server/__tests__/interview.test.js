@@ -28,9 +28,11 @@ jest.unstable_mockModule('../services/openRouter.service.js', () => ({
   },
 }));
 
-const mockGetDocument = jest.fn();
-jest.unstable_mockModule('pdfjs-dist/legacy/build/pdf.mjs', () => ({
-  getDocument: mockGetDocument,
+// PDF text is extracted in a worker thread, so mock the service that starts it.
+// The worker itself is covered by pdfText.test.js.
+const mockExtractPdfText = jest.fn();
+jest.unstable_mockModule('../services/pdfText.js', () => ({
+  extractPdfText: mockExtractPdfText,
 }));
 
 const interviewRouter = (await import('../routers/interview.route.js')).default;
@@ -108,16 +110,7 @@ describe('Interview & Resume API End-to-End Tests (PostgreSQL/Prisma)', () => {
 
   describe('POST /api/resume/analyze and /api/interview/resume', () => {
     it('should parse PDF resume, persist resume metadata without temp path, and clean up uploaded file', async () => {
-      mockGetDocument.mockReturnValue({
-        promise: Promise.resolve({
-          numPages: 1,
-          getPage: async () => ({
-            getTextContent: async () => ({
-              items: [{ str: 'Jane Doe Senior React Engineer Built Analytics Dashboard' }],
-            }),
-          }),
-        }),
-      });
+      mockExtractPdfText.mockResolvedValue('Jane Doe Senior React Engineer Built Analytics Dashboard');
       mockAskAi.mockResolvedValue(
         JSON.stringify({
           role: 'Senior React Engineer',
@@ -159,14 +152,7 @@ describe('Interview & Resume API End-to-End Tests (PostgreSQL/Prisma)', () => {
     });
 
     it('should clean up uploaded file when AI analysis fails', async () => {
-      mockGetDocument.mockReturnValue({
-        promise: Promise.resolve({
-          numPages: 1,
-          getPage: async () => ({
-            getTextContent: async () => ({ items: [{ str: 'Some resume text' }] }),
-          }),
-        }),
-      });
+      mockExtractPdfText.mockResolvedValue('Some resume text');
       const aiErr = new Error('AI service request failed.');
       aiErr.status = 503;
       mockAskAi.mockRejectedValue(aiErr);

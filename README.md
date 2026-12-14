@@ -119,6 +119,26 @@ MONGODB_URL="mongodb+srv://..." DATABASE_URL="postgresql://..." node scripts/mig
 
 The script uses deterministic UUIDs so it is safe to re-run without duplicating records and never modifies source MongoDB data.
 
+## Observability (Dash0)
+
+The API sends traces, metrics and logs over OTLP to an OpenTelemetry Collector (`otelcol.yaml`), which adds host metrics and forwards everything to Dash0. Custom spans: `gemini.askAi` and `pdf.extractText`.
+
+Set in the root `.env`, then run `docker compose up -d --build`:
+
+```env
+DASH0_OTLP_ENDPOINT=   # OTLP/HTTP endpoint for your region, from Dash0 settings
+DASH0_AUTH_TOKEN=      # auth token with ingest rights
+```
+
+Without `OTEL_EXPORTER_OTLP_ENDPOINT` the API runs with telemetry off. Outside Compose, start it with `npm start` (not `node server.js`) to load `server/instrumentation.js`. The Vercel deployment is not instrumented.
+
+### Dash0 MCP
+
+Lets an AI assistant query your telemetry. The URL is per region: `https://api.<region>.<cloud>.dash0.com/mcp` ([Dash0 MCP docs](https://www.dash0.com/docs/dash0/ai/mcp)).
+
+- **OAuth (interactive):** add the server without an `Authorization` header. In Claude Code: `claude mcp add --transport http dash0 <url>`, then `/mcp` to sign in.
+- **Token (CI or headless):** send `Authorization: Bearer <token>`. The token needs read access; an ingest-only token cannot query. Keep it in an environment variable, never in a committed `mcp.json`.
+
 ## Production Deployment & Docker
 
 1. Run Prisma migrations against the Neon direct URL:
