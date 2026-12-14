@@ -128,3 +128,28 @@ The script uses deterministic UUIDs so it is safe to re-run without duplicating 
 2. Set `NODE_ENV=production` on the backend (`Secure` + `SameSite=None` cookies by default, or `COOKIE_SAME_SITE=lax` for same-site deployments; `trust proxy` enabled), `CLIENT_URL` to your HTTPS frontend origin(s), and `DATABASE_URL` to your Neon pooled connection string (`?sslmode=require`).
 3. Build the frontend with `VITE_SERVER_URL` pointing to your HTTPS backend origin (`cd client && npm run build`).
 4. Docker support is provided via `docker-compose.yml`, `server/Dockerfile`, and `client/Dockerfile` (Nginx with SPA fallback).
+
+
+## CI/CD (GitHub Actions)
+
+`.github/workflows/deploy.yml` runs on every pull request to `main` and every push to `main`:
+
+- `test-server`: `npm ci && npm test` in `server/`
+- `test-client`: `npm ci && npm run lint && npm run build` in `client/`
+- `validate-compose`: copies `.env.example` to `.env` and runs `docker compose config -q`
+- `deploy`: only on a push to `main` (or a manual run on `main`) after all three pass. It SSHes into the VPS, runs `git fetch origin main && git reset --hard origin/main`, then `docker compose up -d --build --remove-orphans` (built natively on the ARM64 host), waits up to 60 s for `/api/health` to return 200, and prunes dangling images. Deploys are serialized with `concurrency: deploy-production`.
+
+### One-time setup
+
+1. On the VPS, clone the repo, create `.env` from `.env.example` (the deploy fails fast if it is missing), and make sure the deploy user is in the `docker` group (`sudo usermod -aG docker <user>`). Git on the VPS must be able to fetch `origin` without a prompt (public repo or a read-only deploy key).
+2. In **GitHub → Settings → Secrets and variables → Actions**, add:
+
+| Secret | Value |
+| --- | --- |
+| `VPS_HOST` | VPS hostname or IP |
+| `VPS_USER` | SSH user (in the `docker` group) |
+| `VPS_SSH_KEY` | Private key for that user (the public key goes in `~/.ssh/authorized_keys` on the VPS) |
+| `VPS_PORT` | SSH port (defaults to `22` if unset) |
+| `VPS_APP_DIR` | Absolute path of the clone on the VPS, where `.env` lives |
+
+Note: `.env` is never touched by a deploy, and the Docker volumes are kept. Database migrations are not run by the deploy; run `cd server && npx prisma migrate deploy` yourself when a release adds one.
