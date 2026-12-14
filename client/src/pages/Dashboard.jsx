@@ -43,13 +43,13 @@ export default function Dashboard() {
 
   return (
     <main className="mx-auto max-w-5xl px-5 py-10 sm:px-8 space-y-8">
-      <header className="flex flex-wrap items-end justify-between gap-4 rounded-3xl border border-gray-200 bg-white p-6 sm:p-8 shadow-xs">
+      <header className="flex flex-wrap items-end justify-between gap-4 rounded-3xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-6 sm:p-8 shadow-xs">
         <div>
-          <p className="text-sm font-medium text-emerald-700">Candidate dashboard</p>
-          <h1 className="mt-2 text-2xl sm:text-3xl font-semibold text-gray-900">
+          <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">Candidate dashboard</p>
+          <h1 className="mt-2 text-2xl sm:text-3xl font-semibold text-gray-900 dark:text-gray-100">
             Welcome, {user?.name || "Candidate"}
           </h1>
-          <p className="mt-2 text-sm text-gray-600">
+          <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
             Track your available credits, completed sessions, and recent interview reports.
           </p>
         </div>
@@ -63,72 +63,72 @@ export default function Dashboard() {
       </header>
 
       {error ? (
-        <div className="rounded-2xl border border-red-200 bg-white p-6 text-red-700" role="alert">
+        <div className="rounded-2xl border border-red-200 dark:border-red-900 bg-white dark:bg-gray-900 p-6 text-red-700 dark:text-red-400" role="alert">
           {error}
         </div>
       ) : !data ? (
-        <div className="rounded-2xl border border-gray-200 bg-white p-8 text-gray-600">
+        <div className="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-8 text-gray-600 dark:text-gray-400">
           Loading your dashboard…
         </div>
       ) : (
         <>
           <section className="grid gap-4 sm:grid-cols-3">
-            <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-xs">
-              <p className="text-sm text-gray-500">Available credits</p>
-              <p className="mt-2 text-3xl font-semibold text-gray-900">
+            <div className="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-6 shadow-xs">
+              <p className="text-sm text-gray-500 dark:text-gray-400">Available credits</p>
+              <p className="mt-2 text-3xl font-semibold text-gray-900 dark:text-gray-100">
                 {data.credits ?? user?.credits ?? 0}
               </p>
-              <p className="mt-1 text-xs text-gray-500">50 credits per interview</p>
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">50 credits per interview</p>
             </div>
-            <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-xs">
-              <p className="text-sm text-gray-500">Completed interviews</p>
-              <p className="mt-2 text-3xl font-semibold text-gray-900">
+            <div className="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-6 shadow-xs">
+              <p className="text-sm text-gray-500 dark:text-gray-400">Completed interviews</p>
+              <p className="mt-2 text-3xl font-semibold text-gray-900 dark:text-gray-100">
                 {data.completedInterviews}
               </p>
-              <p className="mt-1 text-xs text-gray-500">{data.totalInterviews} total started</p>
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{data.totalInterviews} total started</p>
             </div>
-            <div className="rounded-2xl border border-gray-200 bg-white p-6 shadow-xs">
-              <p className="text-sm text-gray-500">Average performance</p>
-              <p className="mt-2 text-3xl font-semibold text-gray-900">
+            <div className="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-6 shadow-xs">
+              <p className="text-sm text-gray-500 dark:text-gray-400">Average performance</p>
+              <p className="mt-2 text-3xl font-semibold text-gray-900 dark:text-gray-100">
                 {data.completedInterviews ? `${data.averageScore}/10` : "No scores yet"}
               </p>
-              <p className="mt-1 text-xs text-gray-500">Across completed sessions</p>
+              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Across completed sessions</p>
             </div>
           </section>
 
-          <section className="rounded-3xl border border-gray-200 bg-white p-6 sm:p-8 shadow-xs">
+          <section className="rounded-3xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-6 sm:p-8 shadow-xs">
             <div className="flex items-baseline justify-between mb-4">
-              <h2 className="text-xl font-semibold text-gray-900">Recent interviews</h2>
-              <Link to="/history" className="text-sm font-medium text-emerald-700 hover:underline">
+              <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100">Recent interviews</h2>
+              <Link to="/history" className="text-sm font-medium text-emerald-700 dark:text-emerald-400 hover:underline">
                 View all history
               </Link>
             </div>
 
             {data.recent.length ? (
-              <ul className="divide-y divide-gray-200 border-t border-gray-200">
+              <ul className="divide-y divide-gray-200 dark:divide-gray-700 border-t border-gray-200 dark:border-gray-700">
                 {data.recent.map((item) => (
                   <li
                     key={item._id}
                     className="flex flex-wrap items-center justify-between gap-3 py-4"
                   >
                     <div>
-                      <p className="font-medium text-gray-900">
+                      <p className="font-medium text-gray-900 dark:text-gray-100">
                         {item.role} · {formatMode(item.mode)}
                       </p>
-                      <p className="mt-1 text-sm text-gray-500">
+                      <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
                         {new Date(item.createdAt).toLocaleDateString()} ·{" "}
                         <span className="capitalize">{item.status}</span>
                       </p>
                     </div>
                     <div className="flex items-center gap-4">
-                      <span className="text-sm font-medium text-gray-700">
+                      <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
                         {item.status === "complete"
                           ? `${Number(item.finalScore).toFixed(1)}/10`
                           : "In progress"}
                       </span>
                       {item.status === "complete" ? (
                         <Link
-                          className="text-sm font-medium text-emerald-700 hover:underline"
+                          className="text-sm font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
                           to={`/report/${item._id}`}
                         >
                           View report
@@ -137,7 +137,7 @@ export default function Dashboard() {
                         <button
                           type="button"
                           onClick={() => handleResume(item._id)}
-                          className="text-sm font-medium text-emerald-700 hover:underline cursor-pointer"
+                          className="text-sm font-medium text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
                         >
                           Resume
                         </button>
@@ -147,7 +147,7 @@ export default function Dashboard() {
                 ))}
               </ul>
             ) : (
-              <p className="mt-4 text-sm text-gray-600">
+              <p className="mt-4 text-sm text-gray-600 dark:text-gray-400">
                 No interviews yet. Start one to see your results here.
               </p>
             )}

@@ -104,7 +104,7 @@ function Home() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#f3f3f3] flex flex-col">
+    <div className="min-h-screen bg-[#f3f3f3] dark:bg-gray-950 flex flex-col">
       <div className="flex-1 px-6 py-20">
         <div className="max-w-6xl mx-auto">
           <div className="flex justify-center mb-6">
@@ -125,7 +125,7 @@ function Home() {
             >
               Practice Interviews with
               <span className='relative inline-block'>
-                <span className="bg-green-100 text-green-600 px-5 py-1 rounded-full">
+                <span className="bg-green-100 dark:bg-emerald-900/40 text-green-600 px-5 py-1 rounded-full">
                   AI Intelligence
                 </span>
               </span>
@@ -135,7 +135,7 @@ function Home() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ duration: 0.8 }}
-              className="text-gray-500 mt-6 max-w-2xl mx-auto text-lg"
+              className="text-gray-500 dark:text-gray-400 mt-6 max-w-2xl mx-auto text-lg"
             >
               Role-based mock interviews with AI-generated questions, real-time feedback,
               and performance tracking to help you ace your next interview.
@@ -152,7 +152,7 @@ function Home() {
                 }}
                 whileHover={{ opacity: 0.9, scale: 1.03 }}
                 whileTap={{ opacity: 1, scale: 0.98 }}
-                className="bg-black text-white px-10 py-3 rounded-full hover:opacity-90 transition shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+                className="bg-black dark:bg-gray-700 text-white px-10 py-3 rounded-full hover:opacity-90 transition shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
               >
                 Start Interview
               </motion.button>
@@ -166,7 +166,7 @@ function Home() {
                 }}
                 whileHover={{ opacity: 0.9, scale: 1.03 }}
                 whileTap={{ opacity: 1, scale: 0.98 }}
-                className="border border-gray-300 px-10 py-3 rounded-full hover:bg-gray-100 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+                className="border border-gray-300 dark:border-gray-600 px-10 py-3 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
               >
                 View History
               </motion.button>
@@ -181,7 +181,7 @@ function Home() {
                 transition={{ duration: 0.6 + index * 0.2 }}
                 whileHover={{ rotate: 0, scale: 1.06 }}
                 key={index}
-                className={`relative bg-white rounded-3xl border-2 border-green-100
+                className={`relative bg-white dark:bg-gray-900 rounded-3xl border-2 border-green-100
                   hover:border-green-500 p-10 w-80 max-w-[90%] shadow-md
                   hover:shadow-2xl transition-all duration-300
                   ${index === 0 ? "rotate-[-4deg]" : ""}
@@ -196,7 +196,7 @@ function Home() {
                 <div className="pt-10 text-center">
                   <div className="text-xs text-green-600 font-semibold mb-2 tracking-wider">{item.step}</div>
                   <h3 className="text-lg font-semibold mb-3">{item.title}</h3>
-                  <p className="text-gray-500 text-sm leading-relaxed">{item.description}</p>
+                  <p className="text-gray-500 dark:text-gray-400 text-sm leading-relaxed">{item.description}</p>
                 </div>
               </motion.div>
             ))}
@@ -215,7 +215,7 @@ function Home() {
             <div className="grid md:grid-cols-2 gap-10">
               {capabilities.map((item, index) => (
                 <motion.div
-                  className="bg-white border border-gray-200 rounded-3xl p-8 shadow-sm hover:shadow-xl transition-all"
+                  className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-3xl p-8 shadow-sm hover:shadow-xl transition-all"
                   key={index}
                   initial={{ opacity: 0, y: 40 }}
                   whileInView={{ opacity: 1, y: 0 }}
@@ -238,7 +238,7 @@ function Home() {
                       <h3 className="font-semibold mb-3 text-xl">
                         {item.title}
                       </h3>
-                      <p className="text-gray-600 text-sm">{item.description}</p>
+                      <p className="text-gray-600 dark:text-gray-400 text-sm">{item.description}</p>
                     </div>
                   </div>
                 </motion.div>
@@ -259,7 +259,7 @@ function Home() {
             <div className="grid md:grid-cols-2 gap-10">
               {modes.map((item, index) => (
                 <motion.div
-                  className="bg-white border border-gray-200 rounded-3xl p-8 shadow-sm hover:shadow-xl transition-all"
+                  className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-3xl p-8 shadow-sm hover:shadow-xl transition-all"
                   key={index}
                   initial={{ opacity: 0, y: 40 }}
                   whileInView={{ opacity: 1, y: 0 }}
@@ -278,7 +278,7 @@ function Home() {
                     </div>
                     <div className="w-full md:w-1/2">
                       <h3 className="font-semibold mb-3 text-xl">{item.title}</h3>
-                      <p className="text-gray-600 text-sm">{item.description}</p>
+                      <p className="text-gray-600 dark:text-gray-400 text-sm">{item.description}</p>
                     </div>
                   </div>
                 </motion.div>
