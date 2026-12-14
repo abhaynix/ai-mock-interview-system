@@ -1,4 +1,4 @@
-import rateLimit, { ipKeyGenerator } from "express-rate-limit";
+import { rateLimit, ipKeyGenerator } from "express-rate-limit";
 import { createStoreOptions } from "../config/redis.js";
 
 export const authLimiter = rateLimit({

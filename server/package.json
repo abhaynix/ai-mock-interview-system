@@ -26,7 +26,7 @@
     "dotenv": "^16.6.1",
     "express": "^4.22.1",
     "express-rate-limit": "^8.5.2",
-    "firebase-admin": "^13.10.0",
+    "firebase-admin": "^14.6.0",
     "helmet": "^8.2.0",
     "jsonwebtoken": "^9.0.3",
     "multer": "^2.2.0",
@@ -37,11 +37,11 @@
     "prisma": "^6.19.3",
     "rate-limit-redis": "^6.0.2",
     "redis": "^6.4.0",
-    "uuid": "^10.0.0"
+    "uuid": "^14.0.3"
   },
   "devDependencies": {
-    "jest": "^29.7.0",
-    "nodemon": "^3.1.14",
+    "jest": "^25.0.0",
+    "nodemon": "^3.1.11",
     "pg-mem": "^3.0.14",
     "supertest": "^7.2.2"
   }

@@ -1,6 +1,6 @@
 # Multi-stage build for the API
 # Stage 1: production dependencies + Prisma Client generation
-FROM node:20-alpine AS deps
+FROM node:24-alpine AS deps
 WORKDIR /app
 
 COPY package.json package-lock.json ./
@@ -8,7 +8,7 @@ COPY prisma ./prisma
 RUN npm ci --omit=dev && npm cache clean --force && ./node_modules/.bin/prisma generate
 
 # Stage 2: runtime
-FROM node:20-alpine AS runtime
+FROM node:24-alpine AS runtime
 WORKDIR /app
 
 ENV NODE_ENV=production \
