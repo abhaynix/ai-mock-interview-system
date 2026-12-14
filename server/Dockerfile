@@ -5,7 +5,7 @@ WORKDIR /app
 
 COPY package.json package-lock.json ./
 COPY prisma ./prisma
-RUN npm ci --omit=dev && npm cache clean --force && ./node_modules/.bin/prisma generate
+RUN npm ci --omit=dev && ./node_modules/.bin/prisma generate
 
 # Stage 2: runtime
 FROM node:24-alpine AS runtime
