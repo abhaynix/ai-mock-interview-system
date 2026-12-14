@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
+import { Toaster } from "sonner";
 import api from "./api";
 import Home from "./pages/Home";
 import Auth from "./pages/Auth";
@@ -11,11 +12,18 @@ import InterviewPage from "./pages/InterviewPage.jsx";
 import Dashboard from "./pages/Dashboard.jsx";
 import InterviewHistory from "./pages/InterviewHistory.jsx";
 import Profile from "./pages/Profile.jsx";
+import AccountSettings from "./pages/AccountSettings.jsx";
 import ReportPage from "./pages/ReportPage.jsx";
+import { captureReferralFromSearch } from "./utils/referral";
 
 function App() {
   const dispatch = useDispatch();
+  const location = useLocation();
   const [sessionReady, setSessionReady] = useState(false);
+
+  useEffect(() => {
+    captureReferralFromSearch(location.search);
+  }, [location.search]);
 
   useEffect(() => {
     const getUser = async () => {
@@ -34,6 +42,7 @@ function App() {
 
   return (
     <div className="min-h-screen bg-[#f3f3f3] dark:bg-gray-950 flex flex-col">
+      <Toaster position="top-center" richColors />
       <NavBar />
       <main className="flex-1">
         <Routes>
@@ -68,6 +77,14 @@ function App() {
             element={
               <Protected sessionReady={sessionReady}>
                 <Profile />
+              </Protected>
+            }
+          />
+          <Route
+            path="/settings"
+            element={
+              <Protected sessionReady={sessionReady}>
+                <AccountSettings />
               </Protected>
             }
           />

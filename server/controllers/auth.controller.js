@@ -13,6 +13,12 @@ import {
   getAccessCookieOptions,
   getRefreshCookieOptions,
 } from "../config/cookies.js";
+import {
+  DEFAULT_INITIAL_CREDITS,
+  REFERRAL_BONUS_CREDITS,
+  isSelfReferral,
+  normalizeReferralCode,
+} from "../utils/referral.js";
 
 const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -45,6 +51,8 @@ export function serializeUser(user) {
     profileImage: user.profileImage || "",
     credits: user.credits,
     role: user.role,
+    referralCode: user.referralCode ?? null,
+    referralCount: user.referralCount ?? 0,
     lastLoginAt: user.lastLoginAt,
     createdAt: user.createdAt,
   };
@@ -59,7 +67,7 @@ function clearAuthCookies(res) {
 
 export const googleAuth = async (req, res) => {
   try {
-    const { idToken } = req.body || {};
+    const { idToken, referralCode: rawReferralCode } = req.body || {};
 
     if (typeof idToken !== "string" || !idToken.trim()) {
       return res.status(401).json({ message: "Authentication failed." });
@@ -103,27 +111,85 @@ export const googleAuth = async (req, res) => {
       },
     });
 
+    let referralBonusGranted = false;
+
     if (!user) {
+      const normalizedReferralCode = normalizeReferralCode(rawReferralCode);
+
       user = await prisma.$transaction(async (tx) => {
+        let validReferrer = null;
+        if (normalizedReferralCode) {
+          const referrer = await tx.user.findFirst({
+            where: {
+              referralCode: normalizedReferralCode,
+              isActive: { not: false },
+            },
+            select: { id: true, email: true },
+          });
+
+          if (referrer && !isSelfReferral(referrer.email, email)) {
+            validReferrer = referrer;
+          }
+        }
+
+        const initialCredits = validReferrer
+          ? DEFAULT_INITIAL_CREDITS + REFERRAL_BONUS_CREDITS
+          : DEFAULT_INITIAL_CREDITS;
+
         const created = await tx.user.create({
           data: {
             name: firebaseName || email.split("@")[0],
             email,
             profileImage: firebasePicture || "",
             firebaseUid: firebaseUid || null,
-            credits: 100,
+            credits: initialCredits,
+            referredById: validReferrer ? validReferrer.id : null,
             lastLoginAt: new Date(),
           },
         });
+
         await tx.creditTransaction.create({
           data: {
             userId: created.id,
-            amount: 100,
+            amount: DEFAULT_INITIAL_CREDITS,
             transactionType: "initial_grant",
             description: "Welcome credit grant",
             idempotencyKey: `initial-grant:${created.id}`,
           },
         });
+
+        if (validReferrer) {
+          await tx.creditTransaction.create({
+            data: {
+              userId: created.id,
+              amount: REFERRAL_BONUS_CREDITS,
+              transactionType: "referral_bonus",
+              description: "Referral signup bonus",
+              idempotencyKey: `referral-bonus:${created.id}`,
+            },
+          });
+
+          await tx.user.update({
+            where: { id: validReferrer.id },
+            data: {
+              referralCount: { increment: 1 },
+              credits: { increment: REFERRAL_BONUS_CREDITS },
+            },
+          });
+
+          await tx.creditTransaction.create({
+            data: {
+              userId: validReferrer.id,
+              amount: REFERRAL_BONUS_CREDITS,
+              transactionType: "referral_bonus",
+              description: "Referral reward for inviting a new user",
+              idempotencyKey: `referrer-bonus:${validReferrer.id}:${created.id}`,
+            },
+          });
+
+          referralBonusGranted = true;
+        }
+
         return created;
       });
     } else {
@@ -160,7 +226,10 @@ export const googleAuth = async (req, res) => {
     res.cookie("token", accessToken, getAccessCookieOptions());
     res.cookie("refreshToken", refreshToken, getRefreshCookieOptions());
 
-    return res.status(200).json(serializeUser(user));
+    return res.status(200).json({
+      ...serializeUser(user),
+      referralBonusGranted,
+    });
   } catch (error) {
     console.error("Google auth error:", error.message);
     return res.status(500).json({ message: "Authentication failed." });

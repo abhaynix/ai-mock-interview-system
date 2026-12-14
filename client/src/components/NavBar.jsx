@@ -229,6 +229,15 @@ function NavBar() {
                 <button
                   onClick={() => {
                     setShowUserPopup(false);
+                    navigate("/settings");
+                  }}
+                  className="w-full min-h-11 text-left text-sm py-2 px-2.5 rounded-lg text-gray-600 dark:text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
+                >
+                  Account Settings
+                </button>
+                <button
+                  onClick={() => {
+                    setShowUserPopup(false);
                     navigate("/history");
                   }}
                   className="w-full min-h-11 text-left text-sm py-2 px-2.5 rounded-lg text-gray-600 dark:text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"

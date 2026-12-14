@@ -15,8 +15,13 @@ import {
   selectIsLoading,
 } from "../redux/userSlice";
 import { useNavigate, useLocation } from "react-router-dom";
+import { toast } from "sonner";
 import { appConfig, isFirebaseConfigured } from "../config";
 import api from "../api";
+import {
+  clearStoredReferralCode,
+  getStoredReferralCode,
+} from "../utils/referral";
 
 function Auth({ isModal = false }) {
   const dispatch = useDispatch();
@@ -43,13 +48,24 @@ function Auth({ isModal = false }) {
     }
   }, [isAuthenticated, userData, isModal, navigate, location.state]);
 
+  const pendingReferralCode = getStoredReferralCode();
+
   const handleGoogleAuth = async () => {
+    const referralCode = getStoredReferralCode();
+
     if (!isFirebaseConfigured || !auth || !provider) {
       try {
         dispatch(setError(null));
         dispatch(setLoading(true));
-        const result = await api.post("/api/auth/demo");
+        const result = await api.post(
+          "/api/auth/demo",
+          referralCode ? { referralCode } : {},
+        );
+        clearStoredReferralCode();
         dispatch(setUserData(result.data));
+        if (result.data?.referralBonusGranted) {
+          toast.success("Welcome! You received +200 referral bonus credits.");
+        }
       } catch (error) {
         const message =
           error.response?.data?.message ||
@@ -68,8 +84,13 @@ function Auth({ isModal = false }) {
       const response = await signInWithPopup(auth, provider);
       const firebaseUser = response.user;
       const idToken = await firebaseUser.getIdToken();
-      const result = await api.post("/api/auth/google", { idToken });
+      const payload = referralCode ? { idToken, referralCode } : { idToken };
+      const result = await api.post("/api/auth/google", payload);
+      clearStoredReferralCode();
       dispatch(setUserData(result.data));
+      if (result.data?.referralBonusGranted) {
+        toast.success("Welcome! You received +200 referral bonus credits.");
+      }
     } catch (error) {
       const message =
         error.response?.data?.message ||
@@ -136,6 +157,16 @@ function Auth({ isModal = false }) {
           Sign in to start AI-powered mock interviews, track your progress, and
           unlock detailed performance insights.
         </p>
+
+        {pendingReferralCode && (
+          <div
+            role="status"
+            className="mb-5 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 px-4 py-3 text-sm text-emerald-800 dark:text-emerald-300 text-center"
+          >
+            Referral link applied — new accounts automatically receive{" "}
+            <span className="font-semibold tabular-nums">+200 bonus credits</span>.
+          </div>
+        )}
 
         {authError && (
           <div

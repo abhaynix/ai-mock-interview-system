@@ -7,7 +7,7 @@ import { FaMicrophone, FaMicrophoneSlash, FaVolumeMute, FaVolumeUp } from "react
 import { ImSpinner2 } from "react-icons/im";
 import api from "../api";
 import { BsArrowRight } from "react-icons/bs";
-import { Toaster, toast } from "sonner";
+import { toast } from "sonner";
 
 const DIFFICULTY_STYLES = {
   easy: "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800",
@@ -870,7 +870,6 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-teal-100 dark:from-gray-950 dark:via-gray-900 dark:to-emerald-950/50 flex items-center justify-center p-4 sm:p-6">
-      <Toaster position="top-center" />
       <div className="w-full max-w-[1400px] min-h-[80vh] bg-white dark:bg-gray-900 rounded-3xl shadow-2xl border border-gray-200 dark:border-gray-700 flex flex-col lg:flex-row overflow-hidden">
         {/* Left Section */}
         <div className="w-full lg:w-[35%] bg-white dark:bg-gray-900 flex flex-col items-center p-6 space-y-6 border-b lg:border-b-0 lg:border-r border-gray-200 dark:border-gray-700">

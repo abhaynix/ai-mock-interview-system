@@ -44,6 +44,7 @@ enum AnswerStatus {
 
 enum CreditTransactionType {
   initial_grant
+  referral_bonus
   interview_deduction
   refund
   manual_adjustment
@@ -55,13 +56,18 @@ model User {
   name         String
   email        String    @unique
   profileImage String?   @map("profile_image")
-  credits      Int       @default(100)
-  role         UserRole  @default(user)
-  isActive     Boolean   @default(true) @map("is_active")
-  lastLoginAt  DateTime? @map("last_login_at") @db.Timestamptz(6)
-  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  credits       Int       @default(100)
+  role          UserRole  @default(user)
+  isActive      Boolean   @default(true) @map("is_active")
+  referralCode  String?   @unique @map("referral_code")
+  referredById  String?   @map("referred_by_id") @db.Uuid
+  referralCount Int       @default(0) @map("referral_count")
+  lastLoginAt   DateTime? @map("last_login_at") @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  referredBy         User?               @relation("UserReferrals", fields: [referredById], references: [id], onDelete: SetNull)
+  referredUsers      User[]              @relation("UserReferrals")
   interviews         Interview[]
   answers            Answer[]
   resumes            Resume[]
@@ -70,6 +76,8 @@ model User {
 
   @@index([email])
   @@index([firebaseUid])
+  @@index([referralCode])
+  @@index([referredById])
   @@index([createdAt(sort: Desc)])
   @@index([isActive])
   @@map("users")

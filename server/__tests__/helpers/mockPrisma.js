@@ -100,8 +100,13 @@ export function createMockPrisma() {
         if (data.firebaseUid && s.users.some((u) => u.firebaseUid === data.firebaseUid)) {
           throw makeP2002("firebase_uid");
         }
+        if (data.referralCode && s.users.some((u) => u.referralCode === data.referralCode)) {
+          throw makeP2002("referral_code");
+        }
         const credits = data.credits ?? 100;
         if (credits < 0) throw new Error("CHECK constraint failed: credits >= 0");
+        const referralCount = data.referralCount ?? 0;
+        if (referralCount < 0) throw new Error("CHECK constraint failed: referral_count >= 0");
         const now = new Date();
         const row = {
           id: data.id || crypto.randomUUID(),
@@ -112,6 +117,9 @@ export function createMockPrisma() {
           credits,
           role: data.role || "user",
           isActive: data.isActive ?? true,
+          referralCode: data.referralCode ?? null,
+          referredById: data.referredById ?? null,
+          referralCount,
           lastLoginAt: data.lastLoginAt ?? null,
           createdAt: data.createdAt ?? now,
           updatedAt: now,
@@ -123,8 +131,25 @@ export function createMockPrisma() {
         const s = getState();
         const idx = s.users.findIndex((u) => matchWhere(u, where));
         if (idx === -1) throw new Error("Record not found");
-        const next = { ...s.users[idx], ...data, updatedAt: new Date() };
+        const next = { ...s.users[idx] };
+        for (const [k, v] of Object.entries(data)) {
+          if (v && typeof v === "object" && "decrement" in v) {
+            next[k] = (next[k] || 0) - v.decrement;
+          } else if (v && typeof v === "object" && "increment" in v) {
+            next[k] = (next[k] || 0) + v.increment;
+          } else {
+            next[k] = v;
+          }
+        }
+        if (
+          next.referralCode &&
+          s.users.some((u, i) => i !== idx && u.referralCode === next.referralCode)
+        ) {
+          throw makeP2002("referral_code");
+        }
         if (next.credits < 0) throw new Error("CHECK constraint failed: credits >= 0");
+        if (next.referralCount < 0) throw new Error("CHECK constraint failed: referral_count >= 0");
+        next.updatedAt = new Date();
         s.users[idx] = next;
         return { ...next };
       },
@@ -136,14 +161,21 @@ export function createMockPrisma() {
             const next = { ...s.users[i] };
             for (const [k, v] of Object.entries(data)) {
               if (v && typeof v === "object" && "decrement" in v) {
-                next[k] = next[k] - v.decrement;
+                next[k] = (next[k] || 0) - v.decrement;
               } else if (v && typeof v === "object" && "increment" in v) {
-                next[k] = next[k] + v.increment;
+                next[k] = (next[k] || 0) + v.increment;
               } else {
                 next[k] = v;
               }
             }
+            if (
+              next.referralCode &&
+              s.users.some((u, idx) => idx !== i && u.referralCode === next.referralCode)
+            ) {
+              throw makeP2002("referral_code");
+            }
             if (next.credits < 0) throw new Error("CHECK constraint failed: credits >= 0");
+            if (next.referralCount < 0) throw new Error("CHECK constraint failed: referral_count >= 0");
             next.updatedAt = new Date();
             s.users[i] = next;
             count += 1;
