@@ -33,7 +33,7 @@ function App() {
   }, [dispatch]);
 
   return (
-    <div className="min-h-screen bg-[#f3f3f3] flex flex-col">
+    <div className="min-h-screen bg-[#f3f3f3] dark:bg-gray-950 flex flex-col">
       <NavBar />
       <main className="flex-1">
         <Routes>
@@ -83,13 +83,13 @@ function App() {
             path="*"
             element={
               <div className="mx-auto max-w-xl px-6 py-20 text-center">
-                <h1 className="text-3xl font-semibold text-gray-900">404 - Page Not Found</h1>
-                <p className="mt-3 text-gray-600">
+                <h1 className="text-3xl font-semibold text-gray-900 dark:text-gray-100">404 - Page Not Found</h1>
+                <p className="mt-3 text-gray-600 dark:text-gray-400">
                   The page you are looking for does not exist or has been moved.
                 </p>
                 <Link
                   to="/"
-                  className="mt-6 inline-block rounded-full bg-black px-6 py-2.5 text-sm font-medium text-white hover:opacity-90 transition"
+                  className="mt-6 inline-block rounded-full bg-black dark:bg-gray-700 px-6 py-2.5 text-sm font-medium text-white hover:opacity-90 transition"
                 >
                   Return Home
                 </Link>
@@ -108,7 +108,7 @@ function Protected({ sessionReady, children }) {
   const authenticated = useSelector((state) => state.user.isAuthenticated);
   if (!sessionReady) {
     return (
-      <div className="mx-auto max-w-5xl px-5 py-20 text-center text-gray-600">
+      <div className="mx-auto max-w-5xl px-5 py-20 text-center text-gray-600 dark:text-gray-400">
         Restoring your session…
       </div>
     );

@@ -81,14 +81,14 @@ function InterviewPage() {
 
   if (restoring) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center text-gray-600">
+      <div className="min-h-screen bg-gray-50 dark:bg-gray-800/60 flex items-center justify-center text-gray-600 dark:text-gray-400">
         Restoring your active interview session…
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-gray-50 dark:bg-gray-800/60">
       {step === 1 && <Step1SetUp onStart={handleStart} />}
 
       {step === 2 && (

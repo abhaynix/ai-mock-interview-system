@@ -78,7 +78,7 @@ function AuthModel({ onClose }) {
           type="button"
           onClick={onClose}
           aria-label="Close authentication modal"
-          className="absolute top-2 right-2 z-10 flex h-11 w-11 items-center justify-center rounded-full text-gray-500 transition-colors hover:bg-gray-100 hover:text-black cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          className="absolute top-2 right-2 z-10 flex h-11 w-11 items-center justify-center rounded-full text-gray-500 dark:text-gray-400 transition-colors hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-black dark:hover:text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
         >
           <FaTimes size={18} aria-hidden="true" />
         </button>
