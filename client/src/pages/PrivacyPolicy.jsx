@@ -47,20 +47,20 @@ export default function PrivacyPolicy() {
         </p>
         <ul className="list-disc pl-5 space-y-1.5">
           <li>
-            <strong className="font-semibold text-gray-900 dark:text-gray-100">
+            <strong className="font-semibold text-foreground">
               Google Firebase Authentication:
             </strong>{" "}
             Verifies Google sign-in identity tokens.
           </li>
           <li>
-            <strong className="font-semibold text-gray-900 dark:text-gray-100">
+            <strong className="font-semibold text-foreground">
               Google Gemini API:
             </strong>{" "}
             Processes resume summaries and interview responses to generate tailored questions and
             structured feedback.
           </li>
           <li>
-            <strong className="font-semibold text-gray-900 dark:text-gray-100">
+            <strong className="font-semibold text-foreground">
               Razorpay (when payments are enabled):
             </strong>{" "}
             Processes credit pack purchases in INR. {brand} never receives or stores your card
@@ -89,14 +89,14 @@ export default function PrivacyPolicy() {
           To exercise your privacy rights or contact our Grievance / Data Protection Contact, email{" "}
           <a
             href={`mailto:${supportEmail}?subject=${encodeURIComponent(`${brand} — Privacy / Data Deletion Request`)}`}
-            className="font-medium text-emerald-700 dark:text-emerald-400 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-sm"
+            className="font-medium text-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {supportEmail}
           </a>{" "}
           or visit our{" "}
           <Link
             to="/connect"
-            className="font-medium text-emerald-700 dark:text-emerald-400 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-sm"
+            className="font-medium text-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             Connect
           </Link>{" "}

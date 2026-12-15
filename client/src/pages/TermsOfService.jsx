@@ -18,7 +18,7 @@ export default function TermsOfService() {
           By signing into or using {brand}, you agree to these Terms of Service and our{" "}
           <Link
             to="/privacy-policy"
-            className="font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
+            className="font-medium text-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             Privacy Policy
           </Link>
@@ -81,16 +81,16 @@ export default function TermsOfService() {
       <LegalSection number="07" heading="Governing Law & Jurisdiction">
         <p>
           These Terms of Service are governed by and construed in accordance with the laws of{" "}
-          <strong className="font-semibold text-gray-900 dark:text-gray-100">India</strong>. Any
+          <strong className="font-semibold text-foreground">India</strong>. Any
           disputes arising under these terms shall be subject to the exclusive jurisdiction of the
           competent courts in{" "}
-          <strong className="font-semibold text-gray-900 dark:text-gray-100">
+          <strong className="font-semibold text-foreground">
             Maharashtra, India
           </strong>
           . Questions regarding these terms can be sent to{" "}
           <a
             href={`mailto:${supportEmail}`}
-            className="font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
+            className="font-medium text-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {supportEmail}
           </a>

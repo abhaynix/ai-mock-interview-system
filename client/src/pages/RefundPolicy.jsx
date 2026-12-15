@@ -18,7 +18,7 @@ export default function RefundPolicy() {
           {brand} interview credit packs are digital consumables provisioned instantly to your
           account upon server-side payment verification. Because credits are delivered immediately
           and pay for real-time AI interview generation and evaluation,{" "}
-          <strong className="font-semibold text-gray-900 dark:text-gray-100">
+          <strong className="font-semibold text-foreground">
             credit packs are non-refundable once any credits from the pack have been used
           </strong>
           .
@@ -37,7 +37,7 @@ export default function RefundPolicy() {
           We will investigate every reported discrepancy against Razorpay settlement records and
           either credit the missing pack to your account or initiate a full refund to your original
           payment method within{" "}
-          <strong className="font-semibold text-gray-900 dark:text-gray-100">
+          <strong className="font-semibold text-foreground">
             5–7 business days
           </strong>
           .
@@ -57,14 +57,14 @@ export default function RefundPolicy() {
           To report a failed, duplicate, or uncredited charge, email{" "}
           <a
             href={`mailto:${supportEmail}?subject=${encodeURIComponent(`${brand} — Billing / Refund Inquiry`)}`}
-            className="font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
+            className="font-medium text-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             {supportEmail}
           </a>{" "}
           or visit our{" "}
           <Link
             to="/connect"
-            className="font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
+            className="font-medium text-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             Connect
           </Link>{" "}
