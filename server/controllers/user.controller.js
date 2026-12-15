@@ -10,6 +10,8 @@ import {
 } from "../utils/referral.js";
 import { extractPdfText } from "../services/pdfText.js";
 import { askAi, parseAiJson } from "../services/openRouter.service.js";
+import { applyRetryAfter } from "../utils/retryAfter.js";
+import { cacheResumeExtraction, getCachedResumeExtraction } from "../services/resumeCache.js";
 import {
   MAX_PROFILE_EDUCATION_LENGTH,
   MAX_PROFILE_LIST_ITEMS,
@@ -179,13 +181,17 @@ export const uploadProfileResume = async (req, res) => {
       },
     ];
 
-    const aiResponse = await askAi(messages);
-    const parsed = parseAiJson(aiResponse);
+    let parsed = await getCachedResumeExtraction(resumeText, "profile");
+    if (!parsed) {
+      const aiResponse = await askAi(messages);
+      parsed = parseAiJson(aiResponse);
 
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return res.status(502).json({
-        message: "Resume analysis service returned an invalid response. Please try again.",
-      });
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return res.status(502).json({
+          message: "Resume analysis service returned an invalid response. Please try again.",
+        });
+      }
+      await cacheResumeExtraction(resumeText, parsed, "profile");
     }
 
     const targetRole = cleanProfileText(parsed.targetRole || parsed.role, MAX_PROFILE_TEXT_LENGTH);
@@ -241,6 +247,7 @@ export const uploadProfileResume = async (req, res) => {
       return res.status(429).json({ message: "AI quota exceeded. Please try again later." });
     }
     if (error?.status === 502 || error?.status === 503 || error?.status === 504 || error instanceof SyntaxError) {
+      applyRetryAfter(res, error);
       return res.status(error?.status || 502).json({
         message: "Resume analysis service is unavailable. Please try again.",
       });

@@ -22,8 +22,10 @@ const isBlank = (value) => typeof value !== "string" || value.trim() === "";
 export function validateEnv(env = process.env) {
   const problems = [];
   const isProduction = env.NODE_ENV === "production";
+  const hasFallbackAiKey = !isBlank(env.GROQ_API_KEY) || !isBlank(env.OPENROUTER_API_KEY);
 
   for (const name of REQUIRED_ENV) {
+    if (name === "GEMINI_API_KEY" && hasFallbackAiKey) continue;
     if (isBlank(env[name])) {
       problems.push(`${name} is required but not set.`);
     }
@@ -92,7 +94,11 @@ export function validateEnv(env = process.env) {
       }
     }
 
-    if (!isBlank(env.GEMINI_API_KEY) && PLACEHOLDER_PATTERN.test(env.GEMINI_API_KEY)) {
+    if (
+      !hasFallbackAiKey &&
+      !isBlank(env.GEMINI_API_KEY) &&
+      PLACEHOLDER_PATTERN.test(env.GEMINI_API_KEY)
+    ) {
       problems.push("GEMINI_API_KEY is still a placeholder value.");
     }
   }

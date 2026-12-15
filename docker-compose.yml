@@ -32,13 +32,25 @@ services:
       # Set to "none" only if the SPA and API are on different sites.
       COOKIE_SAME_SITE: ${COOKIE_SAME_SITE:-lax}
       GEMINI_FALLBACK_MODELS: ${GEMINI_FALLBACK_MODELS:-gemini-3.1-flash-lite,gemini-flash-lite-latest,gemini-3-flash-preview}
+      # Shared Valkey (Redis-compatible) state for limits, presence and resume cache.
+      REDIS_URL: redis://valkey:6379
+      # Two replicas on a two-core host: one PDF worker per replica.
+      PDF_WORKERS: "1"
+      NODE_OPTIONS: --max-old-space-size=2048
       # OpenTelemetry is enabled only when DASH0_OTLP_ENDPOINT is configured.
       OTEL_EXPORTER_OTLP_ENDPOINT: ${DASH0_OTLP_ENDPOINT:+http://otelcol:4318}
       OTEL_SERVICE_NAME: ai-mock-interview-api
       # Only the collector needs the Dash0 token
       DASH0_AUTH_TOKEN: ""
+    # No host port: Caddy routes to the API over the Docker network.
     expose:
       - "8000"
+    deploy:
+      replicas: 2
+    mem_limit: 3g
+    depends_on:
+      valkey:
+        condition: service_healthy
     networks:
       - interview-network
     healthcheck:
@@ -59,12 +71,26 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  valkey:
+    image: valkey/valkey:8-alpine
+    restart: unless-stopped
+    mem_limit: 256m
+    networks:
+      - interview-network
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+
   # Optional Dash0 collector: enable via `docker compose --profile observability up -d`
   otelcol:
     image: otel/opentelemetry-collector-contrib:0.154.0
     profiles:
       - observability
     restart: unless-stopped
+    mem_limit: 256m
     environment:
       # The fallback keeps the collector running (exports just fail) when unset
       DASH0_OTLP_ENDPOINT: ${DASH0_OTLP_ENDPOINT:-http://localhost:9}
@@ -93,6 +119,7 @@ services:
         VITE_BRAND_NAME: ${VITE_BRAND_NAME:-}
         VITE_SUPPORT_EMAIL: ${VITE_SUPPORT_EMAIL:-}
     restart: unless-stopped
+    mem_limit: 512m
     environment:
       # Use the bare domain (interview.example.com) for automatic HTTPS, or
       # ":80" for plain HTTP (local/testing only).

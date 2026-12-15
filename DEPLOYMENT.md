@@ -44,9 +44,9 @@ External services:
 
 | Service | What you need |
 |---|---|
-| [Neon](https://neon.com/) | PostgreSQL project. Copy the **pooled** URL into `DATABASE_URL` and the **direct** URL into `DIRECT_URL`. Both must include `?sslmode=require`. |
+| [Neon](https://neon.com/) | PostgreSQL project. Copy the **pooled** URL into `DATABASE_URL` and the **direct** URL into `DIRECT_URL`. Both must include `sslmode=require`; set `connection_limit=10` on the pooled URL for the two API replicas. |
 | [Firebase](https://console.firebase.google.com/) | Google sign-in enabled, a **service account** (Admin SDK) for the backend, and a **web app** config for the frontend. |
-| [Google AI Studio](https://aistudio.google.com/) | A `GEMINI_API_KEY`. |
+| AI providers | Configure at least one of Gemini (`GEMINI_API_KEY`), Groq (`GROQ_API_KEY`), or OpenRouter (`OPENROUTER_API_KEY`). Gemini is required for audio transcription. |
 
 ---
 
@@ -69,20 +69,22 @@ HTTP_PORT=80
 HTTPS_PORT=443
 
 # --- Neon PostgreSQL ---
-DATABASE_URL=postgresql://USER:PASSWORD@HOST-pooler/DBNAME?sslmode=require
+DATABASE_URL=postgresql://USER:PASSWORD@HOST-pooler/DBNAME?sslmode=require&connection_limit=10
 DIRECT_URL=postgresql://USER:PASSWORD@HOST/DBNAME?sslmode=require
 
 # --- Secrets (32+ chars in production) ---
 JWT_ACCESS_SECRET=<openssl rand -hex 32>
 JWT_REFRESH_SECRET=<openssl rand -hex 32>
 
-# --- Gemini ---
+# --- AI providers: configure at least one ---
 GEMINI_API_KEY=...
+GROQ_API_KEY=...
+OPENROUTER_API_KEY=...
 
 # --- Firebase Admin SDK ---
 FIREBASE_PROJECT_ID=...
 FIREBASE_CLIENT_EMAIL=...
-FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n"
+FIREBASE_PRIVATE_KEY="<paste-private-key-with-literal-\n-escapes>"
 
 # --- Firebase web app (baked into the frontend at build time) ---
 VITE_FIREBASE_API_KEY=...
@@ -256,9 +258,28 @@ docker compose down -v         # DANGER: deletes certificates and Caddy config
 
 ### Scaling
 
-The API keeps rate-limit counters in memory unless `REDIS_URL` is set. The
-provided Compose stack runs a single backend instance. If you run multiple
-replicas, add a Redis service and set `REDIS_URL=redis://redis:6379`.
+The production Compose stack is configured for a two-core ARM64 / 12 GB host:
+
+- `valkey` (`valkey/valkey:8-alpine`) holds shared rate-limit, presence, and
+  24-hour resume-extraction cache state. Compose sets `REDIS_URL` for the API
+  and waits for Valkey's health check before starting the backend replicas.
+  Valkey is not published to the host and is intentionally used as ephemeral
+  cache/state; PostgreSQL remains the source of truth.
+- `backend` runs two replicas with no host port. Caddy uses `least_conn` and
+  active `/api/health` checks every 10 seconds (5-second timeout). Each API
+  process uses one PDF worker and a 2 GiB Node heap, with a 3 GiB container
+  memory limit. The `web`, `valkey`, and optional `otelcol` services are capped
+  at 512 MiB, 256 MiB, and 256 MiB respectively.
+- Each backend replica opens its own Prisma pool. Keep `connection_limit=10` on
+  the pooled `DATABASE_URL` so the two replicas use at most 20 connections.
+- AI text calls are bounded per replica by `MAX_AI_CONCURRENT` (25) and audio
+  transcription by `MAX_TRANSCRIBE_CONCURRENT` (5). Saturated calls return 503
+  with `Retry-After: 5` instead of queueing.
+- Configured Gemini, Groq, and OpenRouter text providers are used in a rotating
+  pool. Providers returning 429 or 5xx are cooled down for 60 seconds. Audio
+  transcription is Gemini-only. Free-tier models and quotas may change.
+
+Check `docker compose ps` after deployment for two healthy backend replicas.
 
 ---
 

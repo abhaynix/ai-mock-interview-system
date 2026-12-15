@@ -8,7 +8,12 @@ jest.unstable_mockModule('axios', () => ({
   },
 }));
 
-const { askAi, parseAiJson } = await import('../services/openRouter.service.js');
+const {
+  askAi,
+  parseAiJson,
+  transcribeAudio,
+  resetAiProviderState,
+} = await import('../services/openRouter.service.js');
 
 describe('Gemini AI Service (openRouter.service.js)', () => {
   const originalKey = process.env.GEMINI_API_KEY;
@@ -244,5 +249,138 @@ describe('openRouter Service (askAi) resilience', () => {
     await expect(askAi([{ role: 'user', content: 'hi' }])).resolves.toBe('ok');
     expect(mockPost).toHaveBeenCalledTimes(2);
     expect(mockPost.mock.calls[1][0]).toContain('gemini-3.1-flash-lite:generateContent');
+  });
+});
+
+describe('AI provider failover and concurrency limits', () => {
+  const originalEnv = { ...process.env };
+  const messages = [{ role: 'user', content: 'hello' }];
+  const geminiOk = (text = 'gemini-ok') => ({
+    data: { candidates: [{ content: { parts: [{ text }] } }] },
+  });
+  const chatOk = (text = 'chat-ok') => ({
+    data: { choices: [{ message: { content: text } }] },
+  });
+  const httpError = (status) =>
+    Object.assign(new Error(`Request failed with status code ${status}`), {
+      response: { status, headers: {}, data: { error: { message: 'provider error' } } },
+    });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockPost.mockReset();
+    resetAiProviderState();
+    process.env.AI_RETRY_DELAY_MS = '0';
+    process.env.GEMINI_API_KEY = 'test-gemini-key';
+    process.env.GROQ_API_KEY = 'test-groq-key';
+    delete process.env.OPENROUTER_API_KEY;
+    delete process.env.GEMINI_FALLBACK_MODELS;
+    delete process.env.MAX_AI_CONCURRENT;
+    delete process.env.MAX_TRANSCRIBE_CONCURRENT;
+  });
+
+  afterEach(() => {
+    process.env = { ...originalEnv };
+    resetAiProviderState();
+  });
+
+  it('fails over from Gemini quota errors to Groq without retrying Gemini', async () => {
+    mockPost
+      .mockRejectedValueOnce(httpError(429))
+      .mockResolvedValueOnce(chatOk('groq answer'));
+
+    await expect(askAi(messages)).resolves.toBe('groq answer');
+    expect(mockPost).toHaveBeenCalledTimes(2);
+    expect(mockPost.mock.calls[0][0]).toContain('generativelanguage.googleapis.com');
+    expect(mockPost.mock.calls[1][0]).toBe(
+      'https://api.groq.com/openai/v1/chat/completions',
+    );
+    expect(mockPost.mock.calls[1][1]).toMatchObject({
+      model: 'llama-3.3-70b-versatile',
+      response_format: { type: 'json_object' },
+    });
+  });
+
+  it('uses Groq when Gemini is not configured', async () => {
+    delete process.env.GEMINI_API_KEY;
+    mockPost.mockResolvedValueOnce(chatOk('groq-only answer'));
+
+    await expect(askAi(messages)).resolves.toBe('groq-only answer');
+    expect(mockPost).toHaveBeenCalledTimes(1);
+    expect(mockPost.mock.calls[0][0]).toBe(
+      'https://api.groq.com/openai/v1/chat/completions',
+    );
+  });
+
+  it('skips a provider during its cooldown', async () => {
+    mockPost
+      .mockRejectedValueOnce(httpError(429))
+      .mockResolvedValueOnce(chatOk('first fallback'))
+      .mockResolvedValueOnce(chatOk('second fallback'));
+
+    await expect(askAi(messages)).resolves.toBe('first fallback');
+    mockPost.mockClear();
+    await expect(askAi(messages)).resolves.toBe('second fallback');
+
+    expect(mockPost).toHaveBeenCalledTimes(1);
+    expect(mockPost.mock.calls[0][0]).toBe(
+      'https://api.groq.com/openai/v1/chat/completions',
+    );
+  });
+
+  it('uses OpenRouter when configured and Groq is unavailable', async () => {
+    process.env.OPENROUTER_API_KEY = 'test-openrouter-key';
+    mockPost
+      .mockRejectedValueOnce(httpError(503))
+      .mockRejectedValueOnce(httpError(503))
+      .mockResolvedValueOnce(chatOk('openrouter answer'));
+
+    await expect(askAi(messages)).resolves.toBe('openrouter answer');
+    expect(mockPost.mock.calls[2][0]).toBe(
+      'https://openrouter.ai/api/v1/chat/completions',
+    );
+    expect(mockPost.mock.calls[2][1].model).toBe(
+      'meta-llama/llama-3.3-70b-instruct:free',
+    );
+    expect(mockPost.mock.calls[2][1]).not.toHaveProperty('response_format');
+  });
+
+  it('rejects saturated AI requests and releases capacity after completion', async () => {
+    process.env.MAX_AI_CONCURRENT = '1';
+    delete process.env.GROQ_API_KEY;
+    let finishRequest;
+    mockPost.mockImplementationOnce(
+      () => new Promise((resolve) => { finishRequest = resolve; }),
+    );
+
+    const first = askAi(messages);
+    await expect(askAi(messages)).rejects.toMatchObject({
+      status: 503,
+      retryAfterSeconds: 5,
+    });
+    expect(mockPost).toHaveBeenCalledTimes(1);
+
+    finishRequest(geminiOk('first response'));
+    await expect(first).resolves.toBe('first response');
+    mockPost.mockResolvedValueOnce(geminiOk('next response'));
+    await expect(askAi(messages)).resolves.toBe('next response');
+  });
+
+  it('limits audio transcription independently from text requests', async () => {
+    process.env.MAX_TRANSCRIBE_CONCURRENT = '1';
+    let finishRequest;
+    mockPost.mockImplementationOnce(
+      () => new Promise((resolve) => { finishRequest = resolve; }),
+    );
+    const audio = { buffer: Buffer.from('audio'), mimeType: 'audio/webm' };
+
+    const first = transcribeAudio(audio);
+    await expect(transcribeAudio(audio)).rejects.toMatchObject({ status: 503 });
+
+    mockPost.mockResolvedValueOnce(geminiOk('text response'));
+    await expect(askAi(messages)).resolves.toBe('text response');
+
+    finishRequest(geminiOk('{"transcript":"hello"}'));
+    await expect(first).resolves.toBe('hello');
   });
 });
