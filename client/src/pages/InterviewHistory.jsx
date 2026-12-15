@@ -28,7 +28,7 @@ export default function InterviewHistory() {
         setResult(data);
       })
       .catch(() => {
-        if (active) setError("Could not load interview history.");
+        if (active) setError("Could not load interview history. Refresh the page or try again.");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -175,9 +175,9 @@ export default function InterviewHistory() {
                         onClick={() => handleExportOne(item._id)}
                         disabled={Boolean(exportingId)}
                         aria-label={`Download PDF for ${item.role} interview`}
-                        className="text-sm font-medium text-gray-600 dark:text-gray-400 dark:text-gray-300 hover:underline cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="text-sm font-medium text-gray-600 dark:text-gray-300 hover:underline cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        {exportingId === item._id ? "Preparing..." : "PDF"}
+                        {exportingId === item._id ? "Preparing…" : "Export PDF"}
                       </button>
                     )}
                     {item.status === "complete" ? (

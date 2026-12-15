@@ -29,7 +29,7 @@ export default function Dashboard() {
         }
       })
       .catch(() => {
-        if (active) setError("Could not load your interview summary.");
+        if (active) setError("Could not load your interview summary. Refresh the page or try again.");
       });
     return () => {
       active = false;

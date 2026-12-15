@@ -156,12 +156,12 @@ function Step1SetUp({ onStart }) {
       file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
     if (!isPdf) {
       setAnalysisStatus("error");
-      setAnalysisError("Only PDF files are allowed.");
+      setAnalysisError("Please choose a PDF file (.pdf).");
       return;
     }
     if (file.size > MAX_FILE_SIZE) {
       setAnalysisStatus("error");
-      setAnalysisError("File exceeds the 5MB size limit.");
+      setAnalysisError("This PDF is over 5 MB. Choose a smaller file (up to 5 MB).");
       return;
     }
     setAnalysisStatus(null);
@@ -225,7 +225,8 @@ function Step1SetUp({ onStart }) {
       console.error("Resume analysis failed:", error);
       setAnalysisStatus("error");
       setAnalysisError(
-        error.response?.data?.message || "Failed to analyze resume. Please try again."
+        error.response?.data?.message ||
+          "Could not read this resume. Check that it is a text-based PDF (not a scanned image) and try again."
       );
     } finally {
       setAnalyzing(false);
@@ -274,7 +275,7 @@ function Step1SetUp({ onStart }) {
       transition={{ duration: 0.6 }}
       className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-100 dark:from-gray-950 via-gray-50 dark:via-gray-900 to-emerald-50/80 dark:to-emerald-950/60 px-4 py-6 sm:px-6"
     >
-      <div className="w-full max-w-5xl bg-white dark:bg-gray-900 rounded-3xl shadow-2xl shadow-emerald-900/5 ring-1 ring-black/5 dark:ring-white/10 grid md:grid-cols-[0.85fr_1.15fr] overflow-hidden">
+      <div className="w-full max-w-5xl bg-white dark:bg-gray-900 rounded-2xl shadow-lg shadow-emerald-900/5 ring-1 ring-black/5 dark:ring-white/10 grid md:grid-cols-[0.85fr_1.15fr] overflow-hidden">
         <motion.div
           initial={{ x: -80, opacity: 0 }}
           animate={{ x: 0, opacity: 1 }}
@@ -291,12 +292,7 @@ function Step1SetUp({ onStart }) {
           />
 
           <div className="relative">
-            <span className="inline-flex w-fit items-center gap-2 rounded-full bg-white/15 backdrop-blur-sm px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.15em]">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" />
-              AI-Powered
-            </span>
-
-            <h2 className="mt-7 text-2xl sm:text-3xl font-bold leading-[1.15] tracking-tight">
+            <h2 className="text-2xl sm:text-3xl font-bold leading-[1.15] tracking-tight">
               Start Your AI Interview
             </h2>
             <p className="mt-4 text-[15px] leading-relaxed text-emerald-50/90 max-w-md">
@@ -576,7 +572,7 @@ function Step1SetUp({ onStart }) {
             </div>
             {!hasEnoughCredits && (
               <p className="mb-3 text-sm text-red-600 dark:text-red-400 text-center" role="alert">
-                You need at least 50 credits to start a new interview.
+                You need at least 50 credits to start an interview. Use Buy Credits in the top bar to top up.
               </p>
             )}
             {!showDetails && (
@@ -602,7 +598,7 @@ function Step1SetUp({ onStart }) {
                     <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
                     <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
                   </svg>
-                  Processing...
+                  Generating questions…
                 </>
               ) : (
                 "Start Interview"
@@ -728,7 +724,7 @@ function Step1SetUp({ onStart }) {
                   <p className="mt-3 max-w-full break-all text-gray-700 dark:text-gray-300 font-medium">
                     {resumeFile
                       ? resumeFile.name
-                      : "Click or drag & drop your resume (Optional)"}
+                      : "Drop your PDF resume here, or click to browse"}
                   </p>
                   <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400 tabular-nums">
                     {resumeFile ? `PDF · ${formatSize(resumeFile.size)}` : "PDF up to 5MB"}
@@ -743,7 +739,7 @@ function Step1SetUp({ onStart }) {
                           handleUploadResume();
                         }}
                         disabled={analyzing}
-                        className="min-h-[44px] min-w-[10.5rem] inline-flex items-center justify-center gap-2 bg-gray-900 text-white px-5 py-2.5 rounded-lg hover:bg-gray-800 disabled:opacity-50 disabled:cursor-not-allowed transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
+                        className="min-h-[44px] min-w-[10.5rem] inline-flex items-center justify-center gap-2 bg-gray-900 dark:bg-gray-700 text-white px-5 py-2.5 rounded-lg hover:bg-gray-800 dark:hover:bg-gray-600 disabled:opacity-50 disabled:cursor-not-allowed transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
                       >
                         {analyzing && (
                           <span aria-hidden="true" className="h-4 w-4 rounded-full border-2 border-white/40 border-t-white animate-spin" />
@@ -783,7 +779,7 @@ function Step1SetUp({ onStart }) {
               onClick={closeUploadModal}
               className="mt-5 w-full min-h-11 px-6 py-3 rounded-xl bg-emerald-600 text-white font-semibold shadow-lg shadow-emerald-600/25 hover:bg-emerald-700 transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
             >
-              Done
+              {analysisStatus === "success" ? "Done" : "Close"}
             </button>
           </motion.div>
         </div>

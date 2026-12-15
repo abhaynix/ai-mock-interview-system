@@ -11,8 +11,8 @@ import { toast } from "sonner";
 
 const DIFFICULTY_STYLES = {
   easy: "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800",
-  medium: "bg-amber-50 dark:bg-amber-950/30 text-amber-700 border-amber-200 dark:border-amber-800",
-  hard: "bg-rose-50 text-rose-700 border-rose-200",
+  medium: "bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800",
+  hard: "bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800",
 };
 
 // Standard constructor first, WebKit-prefixed one as the fallback (Chrome,
@@ -1138,7 +1138,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
   } else if (isListening) {
     voiceStatus = { label: "Listening", dot: "bg-emerald-500", text: "text-emerald-700 dark:text-emerald-400", pulse: true };
   } else {
-    voiceStatus = { label: "Mic Ready", dot: "bg-emerald-300", text: "text-gray-600 dark:text-gray-400", pulse: false };
+    voiceStatus = { label: "Mic Ready", dot: "bg-emerald-500", text: "text-gray-600 dark:text-gray-400", pulse: false };
   }
 
   const handleAnswerKeyDown = (e) => {
@@ -1155,7 +1155,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-teal-100 dark:from-gray-950 dark:via-gray-900 dark:to-emerald-950/50 flex items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-[1400px] min-h-[80vh] bg-white dark:bg-gray-900 rounded-3xl shadow-2xl border border-gray-200 dark:border-gray-700 flex flex-col lg:flex-row overflow-hidden">
+      <div className="w-full max-w-[1400px] min-h-[80vh] bg-white dark:bg-gray-900 rounded-2xl shadow-md border border-gray-200 dark:border-gray-700 flex flex-col lg:flex-row overflow-hidden">
         {/* Left Section */}
         <div className="w-full lg:w-[35%] bg-white dark:bg-gray-900 flex flex-col items-center p-6 space-y-6 border-b lg:border-b-0 lg:border-r border-gray-200 dark:border-gray-700">
           <div className="w-full max-w-md aspect-video bg-black dark:bg-gray-700 rounded-2xl overflow-hidden shadow-xl">
@@ -1360,7 +1360,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
                 onClick={() => submitAnswer(false)}
                 disabled={!canSubmit}
                 whileTap={{ scale: 0.95 }}
-                className="px-5 py-2.5 rounded-full bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 transition disabled:bg-gray-300 dark:disabled:bg-gray-700 dark:disabled:text-gray-400 disabled:cursor-not-allowed cursor-pointer"
+                className="px-5 py-2.5 rounded-full bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 transition disabled:bg-gray-200 disabled:text-gray-500 dark:disabled:bg-gray-800 dark:disabled:text-gray-400 disabled:cursor-not-allowed cursor-pointer"
               >
                 {isTranscribing
                   ? "Transcribing..."
@@ -1392,7 +1392,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
 
               {submissionError && (
                 <div
-                  className="w-full rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 p-3 text-sm text-red-800"
+                  className="w-full rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 p-3 text-sm text-red-800 dark:text-red-300"
                   role="alert"
                 >
                   {submissionError}{" "}
@@ -1409,7 +1409,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
 
               {finishError && (
                 <div
-                  className="w-full rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 p-3 text-sm text-red-800"
+                  className="w-full rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 p-3 text-sm text-red-800 dark:text-red-300"
                   role="alert"
                 >
                   {finishError}{" "}

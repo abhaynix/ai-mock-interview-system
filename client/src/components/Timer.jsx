@@ -38,7 +38,7 @@ function Timer({ timeLeft = 0, totalTime = 0 }) {
           textSize: "28px",
           pathColor: color,
           textColor: color,
-          trailColor: "#e5e7eb",
+          trailColor: "rgba(156, 163, 175, 0.25)",
           pathTransitionDuration: 0.5,
         })}
       />

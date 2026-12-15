@@ -1,6 +1,5 @@
 import React, { useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { motion } from "motion/react";
 import { selectUser, setUserData } from "../redux/userSlice";
 import { FaUserAstronaut, FaSun, FaMoon } from "react-icons/fa";
 import { BsRobot, BsCoin } from "react-icons/bs";
@@ -86,12 +85,7 @@ function NavBar() {
 
   return (
     <div className="bg-[#f3f3f3] dark:bg-gray-950 flex justify-center px-4 pt-6">
-      <motion.div
-        initial={{ opacity: 0, y: -40 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.3 }}
-        className="w-full max-w-6xl bg-white dark:bg-gray-900 rounded-[24px] shadow-sm border border-gray-200 dark:border-gray-700 px-4 sm:px-8 py-4 flex items-center relative justify-between"
-      >
+      <div className="w-full max-w-6xl bg-white dark:bg-gray-900 rounded-[24px] shadow-sm border border-gray-200 dark:border-gray-700 px-4 sm:px-8 py-4 flex items-center relative justify-between">
         <button
           onClick={() => navigate("/")}
           aria-label="InterviewIQ.AI - Go to home page"
@@ -234,7 +228,7 @@ function NavBar() {
                     setShowUserPopup(false);
                     navigate("/dashboard");
                   }}
-                  className="w-full min-h-11 text-left text-sm py-2 px-2.5 rounded-lg text-gray-600 dark:text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition cursor-pointer"
+                  className="md:hidden w-full min-h-11 text-left text-sm py-2 px-2.5 rounded-lg text-gray-600 dark:text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition cursor-pointer"
                 >
                   Dashboard
                 </button>
@@ -243,7 +237,7 @@ function NavBar() {
                     setShowUserPopup(false);
                     navigate("/interview");
                   }}
-                  className="w-full min-h-11 text-left text-sm py-2 px-2.5 rounded-lg text-gray-600 dark:text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition cursor-pointer"
+                  className="md:hidden w-full min-h-11 text-left text-sm py-2 px-2.5 rounded-lg text-gray-600 dark:text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition cursor-pointer"
                 >
                   Start Interview
                 </button>
@@ -270,7 +264,7 @@ function NavBar() {
                     setShowUserPopup(false);
                     navigate("/history");
                   }}
-                  className="w-full min-h-11 text-left text-sm py-2 px-2.5 rounded-lg text-gray-600 dark:text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
+                  className="md:hidden w-full min-h-11 text-left text-sm py-2 px-2.5 rounded-lg text-gray-600 dark:text-gray-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 cursor-pointer"
                 >
                   Interview History
                 </button>
@@ -285,7 +279,7 @@ function NavBar() {
             )}
           </div>
         </div>
-      </motion.div>
+      </div>
 
       {showAuth && <AuthModel onClose={() => setShowAuth(false)} />}
       {showBuyCredits && <BuyCreditsModal onClose={() => setShowBuyCredits(false)} />}

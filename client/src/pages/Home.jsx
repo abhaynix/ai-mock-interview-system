@@ -5,10 +5,7 @@ import {
   BsRobot,
   BsMic,
   BsClock,
-  BsBarChart,
-  BsFileEarmarkText,
 } from "react-icons/bs";
-import { HiSparkles } from "react-icons/hi";
 import AuthModel from "../components/AuthModel";
 import { useNavigate } from "react-router-dom";
 import evalImg from "../assets/ai-ans.png";
@@ -26,106 +23,93 @@ function Home() {
 
   const steps = [
     {
-      icon: <BsRobot size={24} />,
+      icon: <BsRobot size={20} />,
       step: "1. Choose Role",
-      title: "Select the role you want to practice for",
-      description: "Select the role you want to practice for, and our AI will generate relevant interview questions."
+      title: "Configure your session",
+      description: "Pick a target role, experience level, and interview mode, or upload your PDF resume."
     },
     {
-      icon: <BsMic size={24} />,
+      icon: <BsMic size={20} />,
       step: "2. Answer Questions",
-      title: "Answer AI-generated questions",
-      description: "Answer the AI-generated questions in a simulated interview environment, and receive real-time feedback."
+      title: "Practice with voice or text",
+      description: "Respond to tailored AI questions under a realistic timer with instant evaluation."
     },
     {
-      icon: <BsClock size={24} />,
+      icon: <BsClock size={20} />,
       step: "3. Track Progress",
-      title: "Track your progress over time",
-      description: "Track your progress over time, and receive detailed performance insights to help you improve."
+      title: "Review your report",
+      description: "Inspect per-question scores, strengths, and areas to improve, or export a PDF."
     }
   ];
 
   const capabilities = [
     {
       img: evalImg,
-      icon: <BsBarChart size={20} />,
       title: "AI Evaluation",
       description:
-        "Smart AI analyzes every response and provides expert-level feedback, scoring, and personalized coaching."
+        "Smart AI analyzes every response and provides structured feedback, scoring, and coaching."
     },
     {
       img: resumeImg,
-      icon: <BsFileEarmarkText size={20} />,
       title: "Resume Analysis",
       description:
-        "Optimize your resume for ATS systems and recruiters with AI-powered recommendations tailored to your target role."
+        "Extract your target role, skills, and projects from a PDF resume to tailor interview questions."
     },
     {
       img: pdfImg,
-      icon: <BsFileEarmarkText size={20} />,
       title: "PDF Export",
       description:
-        "Generate polished PDF reports containing interview results, feedback, and improvement recommendations."
+        "Download formatted PDF reports with interview scores, answers, and recommendations."
     },
     {
       img: analyticsImg,
-      icon: <BsBarChart size={20} />,
       title: "Performance Analytics",
       description:
-        "Visualize your growth with comprehensive analytics, progress tracking, and skill-based performance insights."
+        "Track completed sessions, average scores, and progress over time from your dashboard."
     }
   ];
 
   const modes = [
     {
       img: hrImg,
-      title: "HR Interview Mode",
+      title: "Behavioral (HR) Mode",
       description:
-        "Master behavioral and HR interviews with realistic questions, smart AI feedback, and actionable improvement suggestions."
+        "Practice behavioral and situational questions with structured AI feedback and clear improvement tips."
     },
     {
       img: techImg,
       title: "Technical Interview Mode",
       description:
-        "Experience realistic technical interviews covering coding, problem-solving, and technology-specific concepts for your target role."
+        "Tackle role-specific technical questions covering coding concepts, problem-solving, and architecture."
     },
     {
       img: confidenceImg,
-      title: "Confidence Interview Mode",
+      title: "Voice & Delivery Coaching",
       description:
-        "Build confidence with AI speech analysis, communication coaching, and detailed feedback on delivery, pace, and clarity."
+        "Answer aloud with speech recognition or type your response, and get feedback on clarity and completeness."
     },
     {
       img: creditImg,
-      title: "Credit Interview Mode",
+      title: "Flexible Credit Packs",
       description:
-        "Purchase and manage interview credits to access unlimited practice sessions and premium AI interview features."
+        "Start with free credits and top up anytime with one-time credit packs—50 credits per interview session."
     }
   ];
 
   return (
-    <div className="min-h-screen bg-[#f3f3f3] dark:bg-gray-950 flex flex-col">
-      <div className="flex-1 px-6 py-20">
+    <div className="min-h-screen bg-[#f3f3f3] dark:bg-gray-950 flex flex-col overflow-x-hidden">
+      <div className="flex-1 px-6 py-16 md:py-20">
         <div className="max-w-6xl mx-auto">
-          <div className="flex justify-center mb-6">
-            <div className="bg-gray-100 text-gray-600 text-sm px-4 py-2
-              rounded-full flex items-center gap-2">
-              <HiSparkles size={16} className="text-green-600" />
-              AI Powered Mock Interview System
-            </div>
-          </div>
-
-          <div className="text-center mb-28">
+          <div className="text-center mb-24 md:mb-28">
             <motion.h1
               initial={{ opacity: 0, y: 30 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: 0.6 }}
-              className="text-4xl md:text-6xl font-semibold leading-tight
-              max-w-4xl mx-auto"
+              className="text-4xl md:text-6xl font-semibold leading-tight text-gray-900 dark:text-gray-100 max-w-4xl mx-auto"
             >
-              Practice Interviews with
-              <span className='relative inline-block'>
-                <span className="bg-green-100 dark:bg-emerald-900/40 text-green-600 px-5 py-1 rounded-full">
+              Practice Interviews with{" "}
+              <span className="relative inline-block">
+                <span className="bg-green-100 dark:bg-emerald-900/40 text-green-700 dark:text-emerald-400 px-5 py-1 rounded-full">
                   AI Intelligence
                 </span>
               </span>
@@ -135,7 +119,7 @@ function Home() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               transition={{ duration: 0.8 }}
-              className="text-gray-500 dark:text-gray-400 mt-6 max-w-2xl mx-auto text-lg"
+              className="text-gray-600 dark:text-gray-400 mt-6 max-w-2xl mx-auto text-lg leading-relaxed"
             >
               Role-based mock interviews with AI-generated questions, real-time feedback,
               and performance tracking to help you ace your next interview.
@@ -143,6 +127,7 @@ function Home() {
 
             <div className="flex flex-wrap justify-center gap-4 mt-10">
               <motion.button
+                type="button"
                 onClick={() => {
                   if (!userData) {
                     setShowAuth(true);
@@ -152,11 +137,12 @@ function Home() {
                 }}
                 whileHover={{ opacity: 0.9, scale: 1.03 }}
                 whileTap={{ opacity: 1, scale: 0.98 }}
-                className="bg-black dark:bg-gray-700 text-white px-10 py-3 rounded-full hover:opacity-90 transition shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+                className="bg-black dark:bg-emerald-600 text-white px-10 py-3 rounded-full hover:opacity-90 transition shadow-md cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-950"
               >
                 Start Interview
               </motion.button>
               <motion.button
+                type="button"
                 onClick={() => {
                   if (!userData) {
                     setShowAuth(true);
@@ -166,105 +152,43 @@ function Home() {
                 }}
                 whileHover={{ opacity: 0.9, scale: 1.03 }}
                 whileTap={{ opacity: 1, scale: 0.98 }}
-                className="border border-gray-300 dark:border-gray-600 px-10 py-3 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+                className="border border-gray-300 dark:border-gray-600 text-gray-900 dark:text-gray-100 px-10 py-3 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-950"
               >
                 View History
               </motion.button>
             </div>
           </div>
 
-          <div className="flex flex-col md:flex-row justify-center items-center gap-10 mb-28">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-24">
             {steps.map((item, index) => (
-              <motion.div
-                initial={{ opacity: 0, y: 60 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.6 + index * 0.2 }}
-                whileHover={{ rotate: 0, scale: 1.06 }}
+              <div
                 key={index}
-                className={`relative bg-white dark:bg-gray-900 rounded-3xl border-2 border-green-100
-                  hover:border-green-500 p-10 w-80 max-w-[90%] shadow-md
-                  hover:shadow-2xl transition-all duration-300
-                  ${index === 0 ? "rotate-[-4deg]" : ""}
-                  ${index === 1 ? "rotate-[3deg] md:-mt-6 shadow-xl" : ""}
-                  ${index === 2 ? "rotate-[-3deg]" : ""}`}
+                className="bg-white dark:bg-gray-900 rounded-2xl border border-gray-200 dark:border-gray-800 p-7 shadow-xs"
               >
-                <div className="absolute -top-8 left-1/2 -translate-x-1/2 bg-white border-2
-                  border-green-500 text-green-600 w-16 h-16 rounded-2xl flex items-center
-                  justify-center shadow-lg">
-                  {item.icon}
+                <div className="flex items-center gap-3 mb-4">
+                  <div className="bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 w-10 h-10 rounded-xl flex items-center justify-center shrink-0">
+                    {item.icon}
+                  </div>
+                  <span className="text-xs text-emerald-700 dark:text-emerald-400 font-semibold tracking-wide uppercase">
+                    {item.step}
+                  </span>
                 </div>
-                <div className="pt-10 text-center">
-                  <div className="text-xs text-green-600 font-semibold mb-2 tracking-wider">{item.step}</div>
-                  <h3 className="text-lg font-semibold mb-3">{item.title}</h3>
-                  <p className="text-gray-500 dark:text-gray-400 text-sm leading-relaxed">{item.description}</p>
-                </div>
-              </motion.div>
+                <h3 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-2">{item.title}</h3>
+                <p className="text-gray-600 dark:text-gray-400 text-sm leading-relaxed">{item.description}</p>
+              </div>
             ))}
           </div>
 
-          <div className="mb-32">
-            <motion.h2
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6 }}
-              className="text-4xl font-semibold text-center mb-16"
-            >
-              Advance AI{" "}
-              <span className="text-green-600">Capabilities</span>
-            </motion.h2>
-            <div className="grid md:grid-cols-2 gap-10">
+          <div className="mb-24">
+            <h2 className="text-3xl md:text-4xl font-semibold text-center text-gray-900 dark:text-gray-100 mb-12">
+              Advanced AI{" "}
+              <span className="text-green-600 dark:text-emerald-400">Capabilities</span>
+            </h2>
+            <div className="grid md:grid-cols-2 gap-8">
               {capabilities.map((item, index) => (
-                <motion.div
-                  className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-3xl p-8 shadow-sm hover:shadow-xl transition-all"
+                <div
+                  className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl p-6 sm:p-8 shadow-xs"
                   key={index}
-                  initial={{ opacity: 0, y: 40 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.6 + index * 0.2 }}
-                >
-                  <div className="flex flex-col md:flex-row items-center">
-                    <div className="w-full md:w-1/2 flex justify-center">
-                      {/* PERFORMANCE OPTIMIZATION: Use native loading="lazy" for below-the-fold images to prevent fetching heavy assets (~1.3MB) on initial render, improving FCP and TTI. */}
-                      <img
-                        src={item.img}
-                        alt={item.title}
-                        loading="lazy"
-                        className="w-full h-auto object-contain max-h-64"
-                      />
-                    </div>
-                    <div className="w-full md:w-1/2">
-                      <div className="bg-green-50 text-green-600 w-12 h-12 rounded-xl flex items-center justify-center mb-6">
-                        {item.icon}
-                      </div>
-                      <h3 className="font-semibold mb-3 text-xl">
-                        {item.title}
-                      </h3>
-                      <p className="text-gray-600 dark:text-gray-400 text-sm">{item.description}</p>
-                    </div>
-                  </div>
-                </motion.div>
-              ))}
-            </div>
-          </div>
-
-          <div className="mb-32">
-            <motion.h2
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.6 }}
-              className="text-4xl font-semibold text-center mb-16"
-            >
-              Multiple Interview{" "}
-              <span className="text-green-600">Modes</span>
-            </motion.h2>
-            <div className="grid md:grid-cols-2 gap-10">
-              {modes.map((item, index) => (
-                <motion.div
-                  className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-3xl p-8 shadow-sm hover:shadow-xl transition-all"
-                  key={index}
-                  initial={{ opacity: 0, y: 40 }}
-                  whileInView={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.6 + index * 0.2 }}
-                  whileHover={{ y: -6 }}
                 >
                   <div className="flex flex-col md:flex-row items-center gap-6">
                     <div className="w-full md:w-1/2 flex justify-center">
@@ -273,15 +197,46 @@ function Home() {
                         src={item.img}
                         alt={item.title}
                         loading="lazy"
-                        className="w-full h-auto object-contain max-h-48"
+                        className="w-full h-auto object-contain max-h-56"
                       />
                     </div>
                     <div className="w-full md:w-1/2">
-                      <h3 className="font-semibold mb-3 text-xl">{item.title}</h3>
-                      <p className="text-gray-600 dark:text-gray-400 text-sm">{item.description}</p>
+                      <h3 className="font-semibold text-gray-900 dark:text-gray-100 mb-2.5 text-xl">
+                        {item.title}
+                      </h3>
+                      <p className="text-gray-600 dark:text-gray-400 text-sm leading-relaxed">{item.description}</p>
                     </div>
                   </div>
-                </motion.div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="mb-16">
+            <h2 className="text-3xl md:text-4xl font-semibold text-center text-gray-900 dark:text-gray-100 mb-12">
+              Multiple Interview{" "}
+              <span className="text-green-600 dark:text-emerald-400">Modes</span>
+            </h2>
+            <div className="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-2xl divide-y divide-gray-200 dark:divide-gray-800 shadow-xs">
+              {modes.map((item, index) => (
+                <div
+                  className="flex flex-col sm:flex-row items-center gap-6 p-6 sm:p-8"
+                  key={index}
+                >
+                  <div className="w-full sm:w-40 shrink-0 flex justify-center">
+                    {/* PERFORMANCE OPTIMIZATION: Use native loading="lazy" for below-the-fold images to prevent fetching heavy assets (~1.3MB) on initial render, improving FCP and TTI. */}
+                    <img
+                      src={item.img}
+                      alt={item.title}
+                      loading="lazy"
+                      className="w-full h-auto object-contain max-h-28"
+                    />
+                  </div>
+                  <div className="flex-1 text-center sm:text-left">
+                    <h3 className="font-semibold text-gray-900 dark:text-gray-100 mb-2 text-lg">{item.title}</h3>
+                    <p className="text-gray-600 dark:text-gray-400 text-sm leading-relaxed max-w-2xl">{item.description}</p>
+                  </div>
+                </div>
               ))}
             </div>
           </div>

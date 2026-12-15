@@ -114,7 +114,7 @@ function Auth({ isModal = false }) {
             : "min-h-screen bg-[#f3f3f3] dark:bg-gray-950 flex flex-col items-center justify-center gap-3"
         }
       >
-        <div className="w-8 h-8 border-2 border-gray-300 dark:border-gray-600 border-t-black rounded-full animate-spin" />
+        <div className="w-8 h-8 border-2 border-gray-300 dark:border-gray-600 border-t-black dark:border-t-white rounded-full animate-spin" />
         <p className="text-sm text-gray-500 dark:text-gray-400">Signing you in…</p>
       </div>
     );
@@ -132,30 +132,27 @@ function Auth({ isModal = false }) {
         initial={{ opacity: 0, y: -40 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5 }}
-        role={isModal ? "dialog" : undefined}
-        aria-modal={isModal ? true : undefined}
-        aria-labelledby="auth-title"
         className={`mx-auto w-full ${isModal ? "max-w-md px-6 py-8 sm:p-8 rounded-3xl shadow-lg bg-white dark:bg-gray-900" : "max-w-2xl px-6 py-10 sm:p-12 rounded-3xl shadow-lg bg-white dark:bg-gray-900"}`}
       >
         <div className="flex items-center justify-center gap-3 mb-8">
           <div className="bg-black dark:bg-gray-700 text-white p-2 rounded-lg">
             <BsRobot size={18} />
           </div>
-          <h2 id="auth-title" className="font-semibold text-lg tracking-tight">
-            {appConfig.name}
+          <h2 id="auth-title" className="font-semibold text-lg tracking-tight text-gray-900 dark:text-gray-100">
+            {appConfig.brandName}
           </h2>
         </div>
 
-        <h1 className="text-2xl md:text-3xl font-semibold text-center leading-snug tracking-tight mb-5">
-          Continue with
-          <span className="ml-1 bg-green-100 dark:bg-emerald-900/40 text-green-600 px-3 py-1 rounded-full inline-flex items-center gap-2 align-middle font-medium">
+        <h1 className="text-2xl md:text-3xl font-semibold text-center leading-snug tracking-tight text-gray-900 dark:text-gray-100 mb-5">
+          Continue with{" "}
+          <span className="bg-green-100 dark:bg-emerald-900/40 text-green-700 dark:text-emerald-400 px-3 py-1 rounded-full inline-flex items-center gap-2 align-middle font-medium">
             AI Smart Interview <IoSparkles size={16} />
           </span>
         </h1>
 
         <p className="text-gray-500 dark:text-gray-400 text-center text-sm md:text-base leading-relaxed mb-8 max-w-md mx-auto">
           Sign in to start AI-powered mock interviews, track your progress, and
-          unlock detailed performance insights.
+          review detailed performance reports.
         </p>
 
         {pendingReferralCode && (

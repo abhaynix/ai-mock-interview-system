@@ -54,7 +54,7 @@ function App() {
   }, [dispatch]);
 
   return (
-    <div className="min-h-screen bg-[#f3f3f3] dark:bg-gray-950 flex flex-col">
+    <div className="min-h-screen bg-[#f3f3f3] dark:bg-gray-950 text-gray-900 dark:text-gray-100 antialiased flex flex-col">
       <Toaster position="top-center" richColors />
       <NavBar />
       <main className="flex-1">
