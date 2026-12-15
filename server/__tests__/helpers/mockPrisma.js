@@ -33,6 +33,17 @@ function matchWhere(row, where) {
       if ("lt" in cond && !(val < cond.lt)) return false;
       if ("lte" in cond && !(val <= cond.lte)) return false;
       if ("not" in cond && val === cond.not) return false;
+      if ("in" in cond && Array.isArray(cond.in)) {
+        if (!cond.in.includes(val)) return false;
+      }
+      if ("contains" in cond) {
+        if (typeof val !== "string" || typeof cond.contains !== "string") return false;
+        if (cond.mode === "insensitive") {
+          if (!val.toLowerCase().includes(cond.contains.toLowerCase())) return false;
+        } else if (!val.includes(cond.contains)) {
+          return false;
+        }
+      }
       if ("equals" in cond) {
         if (cond.mode === "insensitive" && typeof val === "string" && typeof cond.equals === "string") {
           if (val.toLowerCase() !== cond.equals.toLowerCase()) return false;
@@ -68,6 +79,7 @@ export function createMockPrisma() {
     referrals: [],
     payments: [],
     refreshTokens: [],
+    adminAuditLogs: [],
   };
 
   let healthOk = true;
@@ -102,6 +114,29 @@ export function createMockPrisma() {
         const s = getState();
         const row = s.users.find((u) => matchWhere(u, where)) || null;
         return applySelect(row, select);
+      },
+      findMany: async ({ where, select, include, orderBy, skip = 0, take } = {}) => {
+        const s = getState();
+        let rows = s.users.filter((u) => matchWhere(u, where));
+        if (orderBy?.createdAt === "desc") {
+          rows = [...rows].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+        } else if (orderBy?.createdAt === "asc") {
+          rows = [...rows].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+        }
+        rows = rows.slice(skip, take !== undefined ? skip + take : undefined);
+        return rows.map((u) => {
+          const base = select ? applySelect(u, select) : { ...u };
+          if (include?._count?.select?.interviews) {
+            base._count = {
+              interviews: s.interviews.filter((i) => i.userId === u.id).length,
+            };
+          }
+          return base;
+        });
+      },
+      count: async ({ where } = {}) => {
+        const s = getState();
+        return s.users.filter((u) => matchWhere(u, where)).length;
       },
       create: async ({ data }) => {
         const s = getState();
@@ -139,6 +174,7 @@ export function createMockPrisma() {
           profileResumeSummary: data.profileResumeSummary ?? null,
           profileResumeUpdatedAt: data.profileResumeUpdatedAt ?? null,
           lastLoginAt: data.lastLoginAt ?? null,
+          lastActiveAt: data.lastActiveAt ?? null,
           createdAt: data.createdAt ?? now,
           updatedAt: now,
         };
@@ -252,11 +288,20 @@ export function createMockPrisma() {
         const row = s.interviews.find((i) => matchWhere(i, where)) || null;
         return hydrateInterview(row, include, s);
       },
-      findMany: async ({ where, select, include, orderBy, skip = 0, take } = {}) => {
+      findMany: async ({ where, select, include, orderBy, distinct, skip = 0, take } = {}) => {
         const s = getState();
         let rows = s.interviews.filter((i) => matchWhere(i, where));
         if (orderBy?.createdAt === "desc") {
           rows = [...rows].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+        }
+        if (Array.isArray(distinct) && distinct.length > 0) {
+          const seen = new Set();
+          rows = rows.filter((r) => {
+            const key = distinct.map((field) => String(r[field])).join("|");
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
+          });
         }
         rows = rows.slice(skip, take !== undefined ? skip + take : undefined);
         if (include) {
@@ -634,6 +679,55 @@ export function createMockPrisma() {
         return { count };
       },
     },
+    adminAuditLog: {
+      create: async ({ data }) => {
+        const s = getState();
+        const row = {
+          id: data.id || crypto.randomUUID(),
+          adminId: data.adminId,
+          targetUserId: data.targetUserId ?? null,
+          action: data.action,
+          delta: data.delta ?? null,
+          reason: data.reason ?? null,
+          metadata: data.metadata ?? {},
+          createdAt: data.createdAt ?? new Date(),
+        };
+        s.adminAuditLogs.push(row);
+        return { ...row };
+      },
+      findMany: async ({ where, orderBy, include, skip = 0, take } = {}) => {
+        const s = getState();
+        let rows = s.adminAuditLogs.filter((l) => matchWhere(l, where));
+        if (orderBy?.createdAt === "desc") {
+          rows = [...rows].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+        }
+        rows = rows.slice(skip, take !== undefined ? skip + take : undefined);
+        return rows.map((l) => {
+          const copy = { ...l };
+          if (include?.admin) {
+            const adminUser = s.users.find((u) => u.id === l.adminId) || null;
+            copy.admin = adminUser ? applySelect(adminUser, include.admin.select) : null;
+          }
+          if (include?.targetUser) {
+            const target = l.targetUserId
+              ? s.users.find((u) => u.id === l.targetUserId) || null
+              : null;
+            copy.targetUser = target ? applySelect(target, include.targetUser.select) : null;
+          }
+          return copy;
+        });
+      },
+      count: async ({ where } = {}) => {
+        const s = getState();
+        return s.adminAuditLogs.filter((l) => matchWhere(l, where)).length;
+      },
+      deleteMany: async () => {
+        const s = getState();
+        const count = s.adminAuditLogs.length;
+        s.adminAuditLogs = [];
+        return { count };
+      },
+    },
   });
 
   const root = buildClient(() => state);
@@ -667,6 +761,7 @@ export function createMockPrisma() {
       referrals: [],
       payments: [],
       refreshTokens: [],
+      adminAuditLogs: [],
     };
     healthOk = true;
   };

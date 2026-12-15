@@ -21,6 +21,11 @@ import {
   computeProfileCompleteness,
   serializeProfile,
 } from "../utils/profile.js";
+import {
+  VALID_ACTIVITY_STATES,
+  isValidActivityState,
+  recordActivity,
+} from "../services/presence.service.js";
 
 async function findActiveAuthenticatedUser(req, res) {
   const user = await prisma.user.findUnique({
@@ -365,6 +370,48 @@ export const updateUserProfile = async (req, res) => {
     });
   } catch (error) {
     logger.error({ err: error }, "update user profile failed");
+    return res.status(500).json({ message: "Internal server error." });
+  }
+};
+
+export const recordUserActivity = async (req, res) => {
+  try {
+    const { state, path } = req.body || {};
+
+    if (!isValidActivityState(state)) {
+      return res.status(400).json({
+        message: `Invalid activity state. Expected one of: ${VALID_ACTIVITY_STATES.join(", ")}.`,
+      });
+    }
+
+    if (path !== undefined && typeof path !== "string") {
+      return res.status(400).json({ message: "Activity path must be a string." });
+    }
+
+    const { entry, shouldPersistLastActive } = await recordActivity(req.userId, {
+      state,
+      path: path || "/",
+    });
+
+    if (shouldPersistLastActive) {
+      try {
+        await prisma.user.updateMany({
+          where: { id: req.userId, isActive: { not: false } },
+          data: { lastActiveAt: new Date(entry.updatedAt) },
+        });
+      } catch (dbErr) {
+        logger.warn({ err: dbErr, userId: req.userId }, "throttled lastActiveAt update failed");
+      }
+    }
+
+    return res.status(200).json({
+      ok: true,
+      state: entry.state,
+      path: entry.path,
+      updatedAt: entry.updatedAtIso,
+    });
+  } catch (error) {
+    logger.error({ err: error }, "record user activity failed");
     return res.status(500).json({ message: "Internal server error." });
   }
 };

@@ -20,6 +20,7 @@ import {
   clearStoredReferralCode,
   getStoredReferralCode,
 } from "../utils/referral";
+import { isAdminUser } from "../utils/adminFormat";
 import { GrainBackground } from "@/components/backdrop";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -42,10 +43,11 @@ function Auth({ isModal = false }) {
   useEffect(() => {
     if (isAuthenticated && userData && !isModal) {
       const fromLocation = location.state?.from;
+      const defaultTarget = isAdminUser(userData) ? "/admin" : "/";
       const target =
         fromLocation && typeof fromLocation === "object"
-          ? `${fromLocation.pathname || "/"}${fromLocation.search || ""}`
-          : fromLocation || "/";
+          ? `${fromLocation.pathname || defaultTarget}${fromLocation.search || ""}`
+          : fromLocation || defaultTarget;
       navigate(target, { replace: true });
     }
   }, [isAuthenticated, userData, isModal, navigate, location.state]);

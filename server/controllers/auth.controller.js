@@ -23,8 +23,27 @@ import {
   normalizeReferralCode,
 } from "../utils/referral.js";
 import { computeProfileCompleteness, serializeProfile } from "../utils/profile.js";
+import { clearPresence } from "../services/presence.service.js";
 
 const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const DEFAULT_ADMIN_EMAILS = "abhayyy.dev@gmail.com";
+
+export function getAdminEmailSet(raw = process.env.ADMIN_EMAILS) {
+  const source = typeof raw === "string" && raw.trim() ? raw : DEFAULT_ADMIN_EMAILS;
+  return new Set(
+    source
+      .split(",")
+      .map((entry) => entry.trim().toLowerCase())
+      .filter(Boolean),
+  );
+}
+
+export function isAdminEmail(email, raw = process.env.ADMIN_EMAILS) {
+  if (typeof email !== "string") return false;
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return false;
+  return getAdminEmailSet(raw).has(normalized);
+}
 
 function getAdminAuth() {
   if (!getApps().length) {
@@ -109,9 +128,11 @@ export const googleAuth = async (req, res) => {
 
     const email = typeof rawEmail === "string" ? rawEmail.toLowerCase().trim() : "";
 
-    if (!email || !email_verified) {
+    if (!email || email_verified === false || !email_verified) {
       return res.status(401).json({ message: "Authentication failed." });
     }
+
+    const shouldBeAdmin = isAdminEmail(email);
 
     let user = await prisma.user.findFirst({
       where: {
@@ -160,11 +181,13 @@ export const googleAuth = async (req, res) => {
                 email,
                 profileImage: firebasePicture || "",
                 firebaseUid: firebaseUid || null,
+                role: shouldBeAdmin ? "admin" : "user",
                 credits: DEFAULT_INITIAL_CREDITS,
                 referralCode: ownReferralCode,
                 referralCodeExpiresAt: ownReferralCodeExpiresAt,
                 referredById: null,
                 lastLoginAt: now,
+                lastActiveAt: now,
               },
             });
 
@@ -258,13 +281,17 @@ export const googleAuth = async (req, res) => {
         return res.status(403).json({ message: "This account has been deactivated." });
       }
 
-      const updateData = { lastLoginAt: new Date() };
+      const now = new Date();
+      const updateData = { lastLoginAt: now, lastActiveAt: now };
       if (firebaseName && firebaseName !== user.name) updateData.name = firebaseName;
       if (firebasePicture && firebasePicture !== user.profileImage) {
         updateData.profileImage = firebasePicture;
       }
       if (firebaseUid && firebaseUid !== user.firebaseUid) {
         updateData.firebaseUid = firebaseUid;
+      }
+      if (shouldBeAdmin && user.role !== "admin" && user.role !== "superadmin") {
+        updateData.role = "admin";
       }
 
       user = await prisma.user.update({
@@ -395,6 +422,7 @@ export const logOut = async (req, res) => {
         where: { userId, revokedAt: null },
         data: { revokedAt: new Date() },
       });
+      await clearPresence(userId);
     }
 
     clearAuthCookies(res);

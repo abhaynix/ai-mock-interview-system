@@ -16,6 +16,7 @@ import interviewRouter from "./routers/interview.route.js";
 import resumeRouter from "./routers/resume.route.js";
 import healthRouter from "./routers/health.route.js";
 import paymentRouter from "./routers/payment.route.js";
+import adminRouter from "./routers/admin.route.js";
 import { handleRazorpayWebhook } from "./controllers/payment.controller.js";
 import { getCsrfCookieOptions } from "./middleware/csrf.js";
 
@@ -109,6 +110,7 @@ export function createApp({ appLogger = logger, ensureDb } = {}) {
   app.use("/api/interview", interviewRouter);
   app.use("/api/resume", resumeRouter);
   app.use("/api/payment", paymentRouter);
+  app.use("/api/admin", adminRouter);
   app.use("/api", healthRouter);
 
   // Serve built React frontend on the same origin for standalone Node/Docker runs.

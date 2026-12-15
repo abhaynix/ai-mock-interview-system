@@ -5,6 +5,7 @@ import {
   getReferralDashboard,
   uploadProfileResume,
   updateUserProfile,
+  recordUserActivity,
 } from "../controllers/user.controller.js";
 import isAuth from "../middleware/isAuth.js";
 import { upload } from "../middleware/multer.js";
@@ -15,6 +16,7 @@ const userRouter = express.Router();
 userRouter.get("/current-user", sessionLimiter, isAuth, getCurrentUser);
 userRouter.get("/referrals", sessionLimiter, isAuth, getReferralDashboard);
 userRouter.post("/referral-code", sessionLimiter, isAuth, generateOrGetReferralCode);
+userRouter.post("/activity", sessionLimiter, isAuth, recordUserActivity);
 userRouter.post(
   "/profile/resume",
   sessionLimiter,

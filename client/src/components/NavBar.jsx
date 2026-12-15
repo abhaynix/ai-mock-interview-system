@@ -8,6 +8,7 @@ import {
   LogOut,
   Menu,
   Settings,
+  ShieldCheck,
   Terminal,
   User,
   X,
@@ -16,6 +17,7 @@ import {
 import api from "../api";
 import { appConfig } from "../config";
 import { selectUser, setUserData } from "../redux/userSlice";
+import { isAdminUser } from "../utils/adminFormat";
 import AuthModel from "./AuthModel";
 import BuyCreditsModal from "./BuyCreditsModal";
 
@@ -50,6 +52,7 @@ const NAV_ITEMS = [
 
 function NavBar() {
   const userData = useSelector(selectUser);
+  const isAdmin = isAdminUser(userData);
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const location = useLocation();
@@ -58,6 +61,10 @@ function NavBar() {
   const [showBuyCredits, setShowBuyCredits] = useState(false);
   const [creditsOpen, setCreditsOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const navItems = isAdmin
+    ? [...NAV_ITEMS, { to: "/admin", label: "Admin Panel" }]
+    : NAV_ITEMS;
 
   const handleLogout = async () => {
     try {
@@ -113,7 +120,7 @@ function NavBar() {
               aria-label="Primary"
               className="hidden items-center gap-5 md:flex"
             >
-              {NAV_ITEMS.map((item) => (
+              {navItems.map((item) => (
                 <Link
                   key={item.to}
                   to={item.to}
@@ -223,10 +230,12 @@ function NavBar() {
                   }
                 >
                   <Avatar className="size-9">
-                    <AvatarImage
-                      src={userData?.picture || ""}
-                      alt={userData?.name || ""}
-                    />
+                    {userData?.picture ? (
+                      <AvatarImage
+                        src={userData.picture}
+                        alt={userData?.name || ""}
+                      />
+                    ) : null}
 
                     <AvatarFallback className="bg-foreground text-xs font-semibold text-background">
                       {userData?.name
@@ -258,6 +267,13 @@ function NavBar() {
                       <Gift className="size-3.5" aria-hidden="true" />
                       Referrals
                     </DropdownMenuItem>
+
+                    {isAdmin && (
+                      <DropdownMenuItem onClick={() => navigate("/admin")}>
+                        <ShieldCheck className="size-3.5 text-primary" aria-hidden="true" />
+                        Admin Panel
+                      </DropdownMenuItem>
+                    )}
                   </DropdownMenuGroup>
 
                   <DropdownMenuSeparator />
@@ -312,7 +328,7 @@ function NavBar() {
             aria-label="Mobile navigation"
             className="flex flex-col gap-1"
           >
-            {NAV_ITEMS.map((item) => (
+            {navItems.map((item) => (
               <Link
                 key={item.to}
                 to={item.to}

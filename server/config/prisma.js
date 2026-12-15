@@ -1,5 +1,6 @@
 import { PrismaClient } from "@prisma/client";
 import { createMockPrisma } from "../__tests__/helpers/mockPrisma.js";
+import { recordActivity } from "../services/presence.service.js";
 
 const globalForPrisma = globalThis;
 
@@ -10,22 +11,33 @@ async function seedMockDatabase(mockClient) {
   const existing = await mockClient.user.findUnique({ where: { id: DEMO_USER_ID } });
   if (existing) return;
 
-  const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+  const now = Date.now();
+  const DAY = 24 * 60 * 60 * 1000;
+  const twoDaysAgo = new Date(now - 2 * DAY);
   const completedAt = new Date(twoDaysAgo.getTime() + 18 * 60 * 1000);
 
   await mockClient.user.create({
     data: {
       id: DEMO_USER_ID,
-      name: "Alex Rivera",
+      name: "Abhay Jadhav",
       email: "demo@prepwise.ai",
       profileImage: "",
-      credits: 150,
-      role: "user",
+      credits: 250,
+      role: "admin",
       isActive: true,
-      referralCode: "DEMO2026",
-      referralCodeExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-      lastLoginAt: new Date(),
-      createdAt: twoDaysAgo,
+      referralCode: "ADMIN2026",
+      referralCodeExpiresAt: new Date(now + 7 * DAY),
+      referralCount: 3,
+      profileTargetRole: "Staff Software Engineer",
+      profileExperienceLevel: "6 years",
+      profileSkills: ["TypeScript", "React", "Node.js", "PostgreSQL", "System Design"],
+      profileProjects: ["PrepVisor AI Platform", "Realtime Presence Engine"],
+      profileEducation: "B.Tech Computer Science",
+      profileResumeSummary: "Full-stack engineer focused on resilient web platforms and developer tooling.",
+      profileResumeUpdatedAt: twoDaysAgo,
+      lastLoginAt: new Date(now),
+      lastActiveAt: new Date(now),
+      createdAt: new Date(now - 24 * DAY),
     },
   });
 
@@ -156,6 +168,164 @@ async function seedMockDatabase(mockClient) {
       },
     });
   }
+
+  const seedCandidates = [
+    {
+      id: "00000000-0000-4000-8000-000000000002",
+      name: "Priya Nair",
+      email: "priya.nair@example.com",
+      credits: 200,
+      role: "user",
+      isActive: true,
+      referralCode: "PRIYA24",
+      referralCount: 2,
+      profileTargetRole: "Backend Engineer",
+      profileExperienceLevel: "4 years",
+      profileSkills: ["Node.js", "PostgreSQL", "Redis", "Docker"],
+      profileProjects: ["Payments Ledger", "Event Queue"],
+      profileEducation: "B.Tech Information Technology",
+      profileResumeSummary: "Backend specialist designing high-throughput APIs and PostgreSQL pipelines.",
+      lastActiveAt: new Date(now - 10_000),
+      createdAt: new Date(now - 18 * DAY),
+      activity: { state: "in_interview", path: "/interview" },
+    },
+    {
+      id: "00000000-0000-4000-8000-000000000003",
+      name: "Rohan Deshmukh",
+      email: "rohan.d@example.com",
+      credits: 100,
+      role: "user",
+      isActive: true,
+      referralCode: "ROHAN99",
+      referralCount: 1,
+      profileTargetRole: "Frontend Engineer",
+      profileExperienceLevel: "2 years",
+      profileSkills: ["React", "TypeScript", "Tailwind CSS"],
+      profileProjects: ["Design System Kit"],
+      profileEducation: "B.E. Computer Engineering",
+      profileResumeSummary: "Frontend engineer focused on accessible UI architecture.",
+      lastActiveAt: new Date(now - 20_000),
+      createdAt: new Date(now - 12 * DAY),
+      activity: { state: "editing_profile", path: "/profile" },
+    },
+    {
+      id: "00000000-0000-4000-8000-000000000004",
+      name: "Maya Lin",
+      email: "maya.lin@example.com",
+      credits: 350,
+      role: "user",
+      isActive: true,
+      referralCode: "MAYA77",
+      referralCount: 4,
+      profileTargetRole: "ML Infrastructure Engineer",
+      profileExperienceLevel: "5 years",
+      profileSkills: ["Python", "PyTorch", "Kubernetes", "Go"],
+      profileProjects: ["Model Serving Proxy", "Feature Store"],
+      profileEducation: "M.S. Computer Science",
+      profileResumeSummary: "Infrastructure engineer scaling low-latency ML inference services.",
+      lastActiveAt: new Date(now - 30_000),
+      createdAt: new Date(now - 6 * DAY),
+      activity: { state: "setting_up", path: "/interview" },
+    },
+    {
+      id: "00000000-0000-4000-8000-000000000005",
+      name: "Kabir Patel",
+      email: "kabir.patel@example.com",
+      credits: 50,
+      role: "user",
+      isActive: false,
+      referralCode: "KABIR10",
+      referralCount: 0,
+      profileTargetRole: "Product Engineer",
+      profileExperienceLevel: "1 year",
+      profileSkills: ["JavaScript", "Express"],
+      profileProjects: [],
+      profileEducation: "B.Sc Computer Science",
+      profileResumeSummary: "",
+      lastActiveAt: new Date(now - 9 * DAY),
+      createdAt: new Date(now - 15 * DAY),
+      activity: null,
+    },
+  ];
+
+  for (const cand of seedCandidates) {
+    await mockClient.user.create({
+      data: {
+        id: cand.id,
+        name: cand.name,
+        email: cand.email,
+        credits: cand.credits,
+        role: cand.role,
+        isActive: cand.isActive,
+        referralCode: cand.referralCode,
+        referralCount: cand.referralCount,
+        profileTargetRole: cand.profileTargetRole,
+        profileExperienceLevel: cand.profileExperienceLevel,
+        profileSkills: cand.profileSkills,
+        profileProjects: cand.profileProjects,
+        profileEducation: cand.profileEducation,
+        profileResumeSummary: cand.profileResumeSummary,
+        profileResumeUpdatedAt: cand.createdAt,
+        lastLoginAt: cand.lastActiveAt,
+        lastActiveAt: cand.lastActiveAt,
+        createdAt: cand.createdAt,
+      },
+    });
+    if (cand.activity) {
+      await recordActivity(cand.id, { ...cand.activity, now });
+    }
+  }
+
+  const seedInterviews = [
+    { userId: seedCandidates[0].id, role: "Backend Engineer", status: "complete", ageMs: 2 * 60 * 60 * 1000, score: 8.6 },
+    { userId: seedCandidates[1].id, role: "Frontend Engineer", status: "Incomplete", ageMs: 4 * 60 * 60 * 1000, score: 0 },
+    { userId: seedCandidates[2].id, role: "ML Infrastructure Engineer", status: "complete", ageMs: 18 * 60 * 60 * 1000, score: 9.1 },
+    { userId: seedCandidates[0].id, role: "Distributed Systems", status: "complete", ageMs: 3 * DAY, score: 8.0 },
+    { userId: seedCandidates[2].id, role: "System Design", status: "complete", ageMs: 5 * DAY, score: 8.8 },
+    { userId: seedCandidates[1].id, role: "React Architecture", status: "complete", ageMs: 9 * DAY, score: 7.5 },
+    { userId: seedCandidates[3].id, role: "Product Engineer", status: "Incomplete", ageMs: 14 * DAY, score: 0 },
+    { userId: seedCandidates[0].id, role: "API Security", status: "complete", ageMs: 21 * DAY, score: 8.4 },
+  ];
+
+  for (const item of seedInterviews) {
+    const createdAt = new Date(now - item.ageMs);
+    await mockClient.interview.create({
+      data: {
+        userId: item.userId,
+        role: item.role,
+        experienceLevel: "3 years",
+        interviewType: "Technical",
+        status: item.status,
+        averageScore: item.score,
+        startedAt: createdAt,
+        completedAt: item.status === "complete" ? new Date(createdAt.getTime() + 15 * 60 * 1000) : null,
+        createdAt,
+      },
+    });
+  }
+
+  await mockClient.adminAuditLog.create({
+    data: {
+      adminId: DEMO_USER_ID,
+      targetUserId: seedCandidates[2].id,
+      action: "referral_bonus_granted",
+      delta: 100,
+      reason: "Referral bonus for verified campus invites",
+      metadata: { previousCredits: 250, newCredits: 350, transactionType: "referral_bonus" },
+      createdAt: new Date(now - 3 * 60 * 60 * 1000),
+    },
+  });
+
+  await mockClient.adminAuditLog.create({
+    data: {
+      adminId: DEMO_USER_ID,
+      targetUserId: seedCandidates[3].id,
+      action: "user_deactivated",
+      reason: "Duplicate test account deactivated",
+      metadata: { changedFields: ["isActive"], before: { isActive: true }, after: { isActive: false } },
+      createdAt: new Date(now - 1 * DAY),
+    },
+  });
 }
 
 let activeClient = globalForPrisma.__prismaClient || null;

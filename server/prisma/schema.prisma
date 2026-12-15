@@ -82,25 +82,29 @@ model User {
   profileResumeSummary   String?   @map("profile_resume_summary") @db.Text
   profileResumeUpdatedAt DateTime? @map("profile_resume_updated_at") @db.Timestamptz(6)
   lastLoginAt            DateTime? @map("last_login_at") @db.Timestamptz(6)
+  lastActiveAt           DateTime? @map("last_active_at") @db.Timestamptz(6)
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  referredBy         User?               @relation("UserReferrals", fields: [referredById], references: [id], onDelete: SetNull)
-  referredUsers      User[]              @relation("UserReferrals")
-  interviews         Interview[]
-  answers            Answer[]
-  resumes            Resume[]
-  creditTransactions CreditTransaction[]
-  payments           Payment[]
-  refreshTokens      RefreshToken[]
-  referralsGiven     Referral[]          @relation("ReferralsGiven")
-  referralReceived   Referral?           @relation("ReferralReceived")
+  referredBy             User?               @relation("UserReferrals", fields: [referredById], references: [id], onDelete: SetNull)
+  referredUsers          User[]              @relation("UserReferrals")
+  interviews             Interview[]
+  answers                Answer[]
+  resumes                Resume[]
+  creditTransactions     CreditTransaction[]
+  payments               Payment[]
+  refreshTokens          RefreshToken[]
+  referralsGiven         Referral[]          @relation("ReferralsGiven")
+  referralReceived       Referral?           @relation("ReferralReceived")
+  adminAuditLogsActed    AdminAuditLog[]     @relation("AdminAuditActor")
+  adminAuditLogsTargeted AdminAuditLog[]     @relation("AdminAuditTarget")
 
   @@index([email])
   @@index([firebaseUid])
   @@index([referralCode])
   @@index([referredById])
   @@index([createdAt(sort: Desc)])
+  @@index([lastActiveAt(sort: Desc)])
   @@index([isActive])
   @@map("users")
 }
@@ -155,6 +159,7 @@ model Interview {
 
   @@unique([userId, generationKey])
   @@index([userId, createdAt(sort: Desc)])
+  @@index([status, createdAt(sort: Desc)])
   @@index([createdAt(sort: Desc)])
   @@map("interviews")
 }
@@ -277,4 +282,23 @@ model Payment {
   @@index([userId, createdAt(sort: Desc)])
   @@index([status])
   @@map("payments")
+}
+
+model AdminAuditLog {
+  id           String   @id @default(uuid()) @db.Uuid
+  adminId      String   @map("admin_id") @db.Uuid
+  targetUserId String?  @map("target_user_id") @db.Uuid
+  action       String
+  delta        Int?
+  reason       String?  @db.Text
+  metadata     Json     @default("{}") @db.JsonB
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  admin      User  @relation("AdminAuditActor", fields: [adminId], references: [id], onDelete: Cascade)
+  targetUser User? @relation("AdminAuditTarget", fields: [targetUserId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt(sort: Desc)])
+  @@index([adminId, createdAt(sort: Desc)])
+  @@index([targetUserId, createdAt(sort: Desc)])
+  @@map("admin_audit_logs")
 }

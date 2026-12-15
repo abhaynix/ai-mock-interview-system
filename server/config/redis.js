@@ -16,6 +16,11 @@ const getClient = () => {
   return client;
 };
 
+export const getRedisClient = () => {
+  if (!process.env.REDIS_URL) return null;
+  return getClient();
+};
+
 export const createStoreOptions = (prefix) => {
   if (!process.env.REDIS_URL) return {};
 

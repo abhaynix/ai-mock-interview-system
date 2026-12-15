@@ -19,6 +19,9 @@ import PrivacyPolicy from "./pages/PrivacyPolicy.jsx";
 import TermsOfService from "./pages/TermsOfService.jsx";
 import RefundPolicy from "./pages/RefundPolicy.jsx";
 import Connect from "./pages/Connect.jsx";
+import AdminDashboard from "./pages/AdminDashboard.jsx";
+import AdminRoute from "./components/AdminRoute.jsx";
+import useActivityHeartbeat from "./hooks/useActivityHeartbeat.js";
 import { captureReferralFromSearch } from "./utils/referral";
 import { UiSounds } from "@/components/sound-toggle";
 import { Button } from "@/components/ui/button";
@@ -28,6 +31,8 @@ function App() {
   const dispatch = useDispatch();
   const location = useLocation();
   const [sessionReady, setSessionReady] = useState(false);
+
+  useActivityHeartbeat();
 
   useEffect(() => {
     captureReferralFromSearch(location.search);
@@ -133,6 +138,14 @@ function App() {
               <Protected sessionReady={sessionReady}>
                 <ReportPage />
               </Protected>
+            }
+          />
+          <Route
+            path="/admin"
+            element={
+              <AdminRoute sessionReady={sessionReady}>
+                <AdminDashboard />
+              </AdminRoute>
             }
           />
           <Route
