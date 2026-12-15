@@ -19,7 +19,7 @@ function Textarea({
   ...props
 }) {
   const element = useRef(null)
-  const initial = useRef(defaultValue)
+  const initial = useRef(value ?? defaultValue)
 
   const setRef = useCallback(
     (el) => {
@@ -35,7 +35,7 @@ function Textarea({
   useLayoutEffect(() => {
     const el = element.current
     if (!el) return
-    const first = value ?? initial.current
+    const first = initial.current
     if (first != null) el.value = String(first)
   }, [])
 

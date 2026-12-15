@@ -8,6 +8,19 @@ import {
   formatPrivacyName,
   isReferralCodeExpired,
 } from "../utils/referral.js";
+import { extractPdfText } from "../services/pdfText.js";
+import { askAi, parseAiJson } from "../services/openRouter.service.js";
+import {
+  MAX_PROFILE_EDUCATION_LENGTH,
+  MAX_PROFILE_LIST_ITEMS,
+  MAX_PROFILE_SUMMARY_LENGTH,
+  MAX_PROFILE_TEXT_LENGTH,
+  MAX_RESUME_EXTRACT_TEXT_LENGTH,
+  cleanProfileList,
+  cleanProfileText,
+  computeProfileCompleteness,
+  serializeProfile,
+} from "../utils/profile.js";
 
 async function findActiveAuthenticatedUser(req, res) {
   const user = await prisma.user.findUnique({
@@ -120,6 +133,238 @@ export const getReferralDashboard = async (req, res) => {
     });
   } catch (error) {
     logger.error({ err: error }, "get referral dashboard failed");
+    return res.status(500).json({ message: "Internal server error." });
+  }
+};
+
+export const uploadProfileResume = async (req, res) => {
+  try {
+    const user = await findActiveAuthenticatedUser(req, res);
+    if (!user) return;
+
+    if (!req.file || !req.file.buffer) {
+      return res.status(400).json({ message: "Resume PDF is required." });
+    }
+
+    if (req.file.buffer.subarray(0, 5).toString("utf8") !== "%PDF-") {
+      return res.status(400).json({ message: "Only PDF files are allowed." });
+    }
+
+    const resumeText = (await extractPdfText(req.file.buffer)).slice(
+      0,
+      MAX_RESUME_EXTRACT_TEXT_LENGTH,
+    );
+    if (!resumeText) {
+      return res.status(422).json({ message: "Could not extract text from PDF." });
+    }
+
+    const messages = [
+      {
+        role: "system",
+        content:
+          "Extract structured candidate profile data from the resume. Return strictly valid JSON with no markdown or code fences: " +
+          '{"targetRole": "string", "experienceLevel": "string", "skills": ["skill1"], "projects": ["project1"], "education": "string", "resumeSummary": "string"}. ' +
+          'Rules: "targetRole" is a concise job title under 100 chars. "experienceLevel" is a short phrase like "3 years" or "Fresher" under 100 chars. ' +
+          '"skills" and "projects" are each up to 15 concise strings under 100 chars each. ' +
+          '"education" is degree/institution under 200 chars. "resumeSummary" is a concise 2-3 sentence summary under 1200 chars.',
+      },
+      {
+        role: "user",
+        content: resumeText,
+      },
+    ];
+
+    const aiResponse = await askAi(messages);
+    const parsed = parseAiJson(aiResponse);
+
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      return res.status(502).json({
+        message: "Resume analysis service returned an invalid response. Please try again.",
+      });
+    }
+
+    const targetRole = cleanProfileText(parsed.targetRole || parsed.role, MAX_PROFILE_TEXT_LENGTH);
+    const experienceLevel = cleanProfileText(
+      parsed.experienceLevel || parsed.experience,
+      MAX_PROFILE_TEXT_LENGTH,
+    );
+    const skills = cleanProfileList(parsed.skills, MAX_PROFILE_LIST_ITEMS, MAX_PROFILE_TEXT_LENGTH);
+    const projects = cleanProfileList(
+      parsed.projects,
+      MAX_PROFILE_LIST_ITEMS,
+      MAX_PROFILE_TEXT_LENGTH,
+    );
+    const education = cleanProfileText(parsed.education, MAX_PROFILE_EDUCATION_LENGTH);
+    const resumeSummary =
+      cleanProfileText(parsed.resumeSummary, MAX_PROFILE_SUMMARY_LENGTH) ||
+      cleanProfileText(resumeText.replace(/\s+/g, " "), 500);
+
+    const updatedUser = await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        profileTargetRole: targetRole,
+        profileExperienceLevel: experienceLevel,
+        profileSkills: skills,
+        profileProjects: projects,
+        profileEducation: education,
+        profileResumeSummary: resumeSummary,
+        profileResumeUpdatedAt: new Date(),
+      },
+    });
+
+    const profile = serializeProfile(updatedUser);
+    const completeness = computeProfileCompleteness(profile);
+
+    return res.status(200).json({
+      profile,
+      completeness,
+      user: serializeUser(updatedUser),
+    });
+  } catch (error) {
+    logger.error({ err: error }, "upload profile resume failed");
+
+    if (error?.name === "PdfBusyError") {
+      return res.status(503).json({ message: "Server is busy. Please try again in a moment." });
+    }
+    if (
+      ["InvalidPDFException", "PasswordException", "PdfTimeoutError"].includes(error?.name) ||
+      /Invalid PDF/i.test(error?.message || "")
+    ) {
+      return res.status(422).json({ message: "Could not read the PDF. Please upload a valid PDF resume." });
+    }
+    if (error?.status === 429) {
+      return res.status(429).json({ message: "AI quota exceeded. Please try again later." });
+    }
+    if (error?.status === 502 || error?.status === 503 || error?.status === 504 || error instanceof SyntaxError) {
+      return res.status(error?.status || 502).json({
+        message: "Resume analysis service is unavailable. Please try again.",
+      });
+    }
+
+    return res.status(500).json({ message: "Failed to analyze and save profile resume." });
+  }
+};
+
+export const updateUserProfile = async (req, res) => {
+  try {
+    const user = await findActiveAuthenticatedUser(req, res);
+    if (!user) return;
+
+    const {
+      targetRole,
+      experienceLevel,
+      skills,
+      projects,
+      education,
+      resumeSummary,
+    } = req.body || {};
+
+    if (
+      targetRole !== undefined &&
+      (typeof targetRole !== "string" || targetRole.trim().length > MAX_PROFILE_TEXT_LENGTH)
+    ) {
+      return res.status(400).json({
+        message: `Target role must be a string under ${MAX_PROFILE_TEXT_LENGTH} characters.`,
+      });
+    }
+    if (
+      experienceLevel !== undefined &&
+      (typeof experienceLevel !== "string" ||
+        experienceLevel.trim().length > MAX_PROFILE_TEXT_LENGTH)
+    ) {
+      return res.status(400).json({
+        message: `Experience level must be a string under ${MAX_PROFILE_TEXT_LENGTH} characters.`,
+      });
+    }
+    if (
+      skills !== undefined &&
+      (!Array.isArray(skills) ||
+        skills.length > MAX_PROFILE_LIST_ITEMS ||
+        skills.some((s) => typeof s !== "string" || s.trim().length > MAX_PROFILE_TEXT_LENGTH))
+    ) {
+      return res.status(400).json({
+        message: `Skills must be an array of up to ${MAX_PROFILE_LIST_ITEMS} strings (max ${MAX_PROFILE_TEXT_LENGTH} chars each).`,
+      });
+    }
+    if (
+      projects !== undefined &&
+      (!Array.isArray(projects) ||
+        projects.length > MAX_PROFILE_LIST_ITEMS ||
+        projects.some((p) => typeof p !== "string" || p.trim().length > MAX_PROFILE_TEXT_LENGTH))
+    ) {
+      return res.status(400).json({
+        message: `Projects must be an array of up to ${MAX_PROFILE_LIST_ITEMS} strings (max ${MAX_PROFILE_TEXT_LENGTH} chars each).`,
+      });
+    }
+    if (
+      education !== undefined &&
+      (typeof education !== "string" || education.trim().length > MAX_PROFILE_EDUCATION_LENGTH)
+    ) {
+      return res.status(400).json({
+        message: `Education must be a string under ${MAX_PROFILE_EDUCATION_LENGTH} characters.`,
+      });
+    }
+    if (
+      resumeSummary !== undefined &&
+      (typeof resumeSummary !== "string" ||
+        resumeSummary.trim().length > MAX_PROFILE_SUMMARY_LENGTH)
+    ) {
+      return res.status(400).json({
+        message: `Resume summary must be a string under ${MAX_PROFILE_SUMMARY_LENGTH} characters.`,
+      });
+    }
+
+    const updateData = {
+      profileResumeUpdatedAt: new Date(),
+    };
+    if (targetRole !== undefined) {
+      updateData.profileTargetRole = cleanProfileText(targetRole, MAX_PROFILE_TEXT_LENGTH);
+    }
+    if (experienceLevel !== undefined) {
+      updateData.profileExperienceLevel = cleanProfileText(
+        experienceLevel,
+        MAX_PROFILE_TEXT_LENGTH,
+      );
+    }
+    if (skills !== undefined) {
+      updateData.profileSkills = cleanProfileList(
+        skills,
+        MAX_PROFILE_LIST_ITEMS,
+        MAX_PROFILE_TEXT_LENGTH,
+      );
+    }
+    if (projects !== undefined) {
+      updateData.profileProjects = cleanProfileList(
+        projects,
+        MAX_PROFILE_LIST_ITEMS,
+        MAX_PROFILE_TEXT_LENGTH,
+      );
+    }
+    if (education !== undefined) {
+      updateData.profileEducation = cleanProfileText(education, MAX_PROFILE_EDUCATION_LENGTH);
+    }
+    if (resumeSummary !== undefined) {
+      updateData.profileResumeSummary = cleanProfileText(
+        resumeSummary,
+        MAX_PROFILE_SUMMARY_LENGTH,
+      );
+    }
+
+    const updatedUser = await prisma.user.update({
+      where: { id: user.id },
+      data: updateData,
+    });
+
+    const profile = serializeProfile(updatedUser);
+    const completeness = computeProfileCompleteness(profile);
+
+    return res.status(200).json({
+      profile,
+      completeness,
+      user: serializeUser(updatedUser),
+    });
+  } catch (error) {
+    logger.error({ err: error }, "update user profile failed");
     return res.status(500).json({ message: "Internal server error." });
   }
 };

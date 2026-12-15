@@ -131,6 +131,13 @@ export function createMockPrisma() {
           referralCodeExpiresAt: data.referralCodeExpiresAt ?? null,
           referredById: data.referredById ?? null,
           referralCount,
+          profileTargetRole: data.profileTargetRole ?? null,
+          profileExperienceLevel: data.profileExperienceLevel ?? null,
+          profileSkills: Array.isArray(data.profileSkills) ? data.profileSkills : [],
+          profileProjects: Array.isArray(data.profileProjects) ? data.profileProjects : [],
+          profileEducation: data.profileEducation ?? null,
+          profileResumeSummary: data.profileResumeSummary ?? null,
+          profileResumeUpdatedAt: data.profileResumeUpdatedAt ?? null,
           lastLoginAt: data.lastLoginAt ?? null,
           createdAt: data.createdAt ?? now,
           updatedAt: now,
@@ -245,13 +252,16 @@ export function createMockPrisma() {
         const row = s.interviews.find((i) => matchWhere(i, where)) || null;
         return hydrateInterview(row, include, s);
       },
-      findMany: async ({ where, select, orderBy, skip = 0, take } = {}) => {
+      findMany: async ({ where, select, include, orderBy, skip = 0, take } = {}) => {
         const s = getState();
         let rows = s.interviews.filter((i) => matchWhere(i, where));
         if (orderBy?.createdAt === "desc") {
           rows = [...rows].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
         }
         rows = rows.slice(skip, take !== undefined ? skip + take : undefined);
+        if (include) {
+          return rows.map((r) => hydrateInterview(r, include, s));
+        }
         return rows.map((r) => applySelect(r, select));
       },
       count: async ({ where } = {}) => {

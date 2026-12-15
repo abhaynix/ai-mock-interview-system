@@ -35,6 +35,7 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -236,26 +237,28 @@ function NavBar() {
                 </DropdownMenuTrigger>
 
                 <DropdownMenuContent align="end" className="w-52">
-                  <DropdownMenuLabel className="truncate font-sans text-xs font-semibold normal-case tracking-normal text-foreground">
-                    {userData?.name || "Candidate"}
-                  </DropdownMenuLabel>
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel className="truncate font-sans text-xs font-semibold normal-case tracking-normal text-foreground">
+                      {userData?.name || "Candidate"}
+                    </DropdownMenuLabel>
 
-                  <DropdownMenuSeparator />
+                    <DropdownMenuSeparator />
 
-                  <DropdownMenuItem onClick={() => navigate("/profile")}>
-                    <User className="size-3.5" aria-hidden="true" />
-                    Profile
-                  </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => navigate("/profile")}>
+                      <User className="size-3.5" aria-hidden="true" />
+                      Profile
+                    </DropdownMenuItem>
 
-                  <DropdownMenuItem onClick={() => navigate("/settings")}>
-                    <Settings className="size-3.5" aria-hidden="true" />
-                    Account settings
-                  </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => navigate("/settings")}>
+                      <Settings className="size-3.5" aria-hidden="true" />
+                      Account settings
+                    </DropdownMenuItem>
 
-                  <DropdownMenuItem onClick={() => navigate("/referrals")}>
-                    <Gift className="size-3.5" aria-hidden="true" />
-                    Referrals
-                  </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => navigate("/referrals")}>
+                      <Gift className="size-3.5" aria-hidden="true" />
+                      Referrals
+                    </DropdownMenuItem>
+                  </DropdownMenuGroup>
 
                   <DropdownMenuSeparator />
 

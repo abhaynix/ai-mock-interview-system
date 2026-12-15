@@ -98,10 +98,33 @@ const MODES = [
   },
 ];
 
+const DISMISS_PROFILE_PROMPT_KEY = "dismissProfilePrompt";
+
 function Home() {
   const { userData } = useSelector((state) => state.user);
   const [showAuth, setShowAuth] = useState(false);
+  const [profilePromptDismissed, setProfilePromptDismissed] = useState(() => {
+    try {
+      return sessionStorage.getItem(DISMISS_PROFILE_PROMPT_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
   const navigate = useNavigate();
+
+  const showProfilePrompt =
+    Boolean(userData) &&
+    (userData?.profileCompleteness ?? 0) < 100 &&
+    !profilePromptDismissed;
+
+  const handleDismissProfilePrompt = () => {
+    setProfilePromptDismissed(true);
+    try {
+      sessionStorage.setItem(DISMISS_PROFILE_PROMPT_KEY, "1");
+    } catch {
+      // sessionStorage unavailable
+    }
+  };
 
   const handlePrimaryAction = () => {
     if (!userData) {
@@ -125,6 +148,42 @@ function Home() {
       <GrainBackground fixed dim />
 
       <div className="relative z-10 mx-auto max-w-6xl px-4 py-14 sm:px-6 md:py-20 space-y-20">
+        {showProfilePrompt && (
+          <Card className="border-primary/40 bg-card/95">
+            <CardContent className="flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2">
+                  <Badge variant="secondary" className="font-mono tabular-nums">
+                    {userData?.profileCompleteness ?? 0}% complete
+                  </Badge>
+                  <span className="font-mono text-[0.6875rem] font-semibold tracking-[0.14em] text-primary uppercase">
+                    Saved profile
+                  </span>
+                </div>
+                <p className="text-base font-semibold text-foreground">
+                  Complete your profile in 10s by uploading your resume
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  Save your role, skills, and projects once so future mock interviews auto-fill in 1 click.
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+                <Button type="button" size="sm" onClick={() => navigate("/profile")}>
+                  Complete Profile
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleDismissProfilePrompt}
+                >
+                  Do this later
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         {/* Hero */}
         <section className="max-w-3xl space-y-6">
           <Badge variant="outline" className="font-mono">

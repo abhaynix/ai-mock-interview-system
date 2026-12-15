@@ -351,18 +351,20 @@ export const generateQuestion = async (req, res) => {
       resumeText,
       resumeId,
       requestId,
+      useSavedProfile,
     } = req.body || {};
 
-    const role = typeof rawRole === "string" ? rawRole.trim() : "";
-    const experience = typeof rawExperience === "string" ? rawExperience.trim() : "";
-    const mode = typeof rawMode === "string" ? rawMode.trim() : "";
-
-    if (!role || role.length > MAX_TEXT_LENGTH) {
+    if (rawRole !== undefined && (typeof rawRole !== "string" || rawRole.trim().length > MAX_TEXT_LENGTH)) {
       return res.status(400).json({ message: "Role is required and must be under 100 characters." });
     }
-    if (!experience || experience.length > MAX_TEXT_LENGTH) {
+    if (
+      rawExperience !== undefined &&
+      (typeof rawExperience !== "string" || rawExperience.trim().length > MAX_TEXT_LENGTH)
+    ) {
       return res.status(400).json({ message: "Experience is required and must be under 100 characters." });
     }
+    const mode = typeof rawMode === "string" ? rawMode.trim() : "";
+
     const allowedModes = ["Technical", "Behavioral", "System Design", "HR", "SystemDesign"];
     if (!mode || !allowedModes.includes(mode)) {
       return res.status(400).json({ message: "Invalid or missing interview mode." });
@@ -404,7 +406,17 @@ export const generateQuestion = async (req, res) => {
 
     const userPreCheck = await prisma.user.findUnique({
       where: { id: req.userId },
-      select: { id: true, name: true, credits: true, isActive: true },
+      select: {
+        id: true,
+        name: true,
+        credits: true,
+        isActive: true,
+        profileTargetRole: true,
+        profileExperienceLevel: true,
+        profileSkills: true,
+        profileProjects: true,
+        profileResumeSummary: true,
+      },
     });
 
     if (!userPreCheck) {
@@ -412,6 +424,22 @@ export const generateQuestion = async (req, res) => {
     }
     if (userPreCheck.isActive === false) {
       return res.status(403).json({ message: "This account has been deactivated." });
+    }
+
+    const role =
+      (typeof rawRole === "string" ? rawRole.trim() : "") ||
+      (typeof userPreCheck.profileTargetRole === "string" ? userPreCheck.profileTargetRole.trim() : "");
+    const experience =
+      (typeof rawExperience === "string" ? rawExperience.trim() : "") ||
+      (typeof userPreCheck.profileExperienceLevel === "string"
+        ? userPreCheck.profileExperienceLevel.trim()
+        : "");
+
+    if (!role || role.length > MAX_TEXT_LENGTH) {
+      return res.status(400).json({ message: "Role is required and must be under 100 characters." });
+    }
+    if (!experience || experience.length > MAX_TEXT_LENGTH) {
+      return res.status(400).json({ message: "Experience is required and must be under 100 characters." });
     }
 
     const cleanRequestId = typeof requestId === "string" ? requestId.trim() : null;
@@ -454,11 +482,52 @@ export const generateQuestion = async (req, res) => {
       validResumeId = resumeRecord.id;
     }
 
-    const cleanProjects = toCleanList(projects);
-    const cleanSkills = toCleanList(skills);
+    const shouldUseSaved = Boolean(useSavedProfile);
+    const cleanProjects = toCleanList(
+      projects !== undefined && !(shouldUseSaved && projects.length === 0)
+        ? projects
+        : userPreCheck.profileProjects,
+    );
+    const cleanSkills = toCleanList(
+      skills !== undefined && !(shouldUseSaved && skills.length === 0)
+        ? skills
+        : userPreCheck.profileSkills,
+    );
     const projectText = cleanProjects.length ? cleanProjects.join(", ") : "None";
     const skillText = cleanSkills.length ? cleanSkills.join(", ") : "None";
-    const safeResume = resumeText?.trim() || resumeRecord?.extractedText || "None";
+    const safeResume =
+      resumeText?.trim() ||
+      resumeRecord?.extractedText ||
+      (typeof userPreCheck.profileResumeSummary === "string"
+        ? userPreCheck.profileResumeSummary.trim()
+        : "") ||
+      "None";
+
+    const recentInterviews = await prisma.interview.findMany({
+      where: { userId: req.userId },
+      orderBy: { createdAt: "desc" },
+      take: 5,
+      include: {
+        questions: {
+          orderBy: { questionOrder: "asc" },
+          select: { questionText: true },
+        },
+      },
+    });
+    const recentQuestions = [];
+    for (const prev of recentInterviews) {
+      for (const q of prev.questions || []) {
+        if (q?.questionText) {
+          recentQuestions.push(q.questionText);
+          if (recentQuestions.length >= 15) break;
+        }
+      }
+      if (recentQuestions.length >= 15) break;
+    }
+
+    const avoidRepeatBlock = recentQuestions.length
+      ? `\n    Avoid repeating these recently asked questions:\n    - ${recentQuestions.join("\n    - ")}`
+      : "";
 
     const userPrompt = `
     Role:${role}
@@ -466,7 +535,7 @@ export const generateQuestion = async (req, res) => {
     InterviewMode:${mode}
     Projects:${projectText}
     Skills:${skillText}
-    Resume:${safeResume}`;
+    Resume:${safeResume}${avoidRepeatBlock}`;
 
     const messages = [
       {

@@ -49,14 +49,22 @@ function Step1SetUp({ onStart }) {
   const [loading, setLoading] = useState(false);
   const { userData } = useSelector((state) => state.user);
   const dispatch = useDispatch();
+  const savedProfile = userData?.profile;
+  const hasSavedProfile = Boolean(
+    savedProfile?.targetRole?.trim() || savedProfile?.experienceLevel?.trim(),
+  );
   const requestIdRef = React.useRef(null);
-  const [role, setRole] = useState("");
-  const [experience, setExperience] = useState("");
+  const [role, setRole] = useState(() => savedProfile?.targetRole || "");
+  const [experience, setExperience] = useState(() => savedProfile?.experienceLevel || "");
   const [mode, setMode] = useState("Technical");
   const [errors, setErrors] = useState({});
   // Resume first: manual entry is the opt-out path
   const [isManual, setIsManual] = useState(false);
-  const [skillsInput, setSkillsInput] = useState("");
+  const [customizingSession, setCustomizingSession] = useState(false);
+  const [saveToProfile, setSaveToProfile] = useState(true);
+  const [skillsInput, setSkillsInput] = useState(() =>
+    toCleanList(savedProfile?.skills).join(", "),
+  );
 
   const [resumeFile, setResumeFile] = useState(null);
   const [analyzing, setAnalyzing] = useState(false);
@@ -97,7 +105,8 @@ function Step1SetUp({ onStart }) {
   const parseSkills = (value) =>
     toCleanList(value.split(",")).filter((v, i, a) => a.indexOf(v) === i);
   const resumeActive = !isManual && Boolean(analysisResult);
-  const showDetails = isManual || resumeActive;
+  const usingSavedProfile = !isManual && !resumeActive && hasSavedProfile;
+  const showDetails = isManual || resumeActive || usingSavedProfile;
   const hasEnoughCredits = (userData?.credits ?? 0) >= 50;
 
   const formatSize = (bytes) =>
@@ -168,7 +177,24 @@ function Step1SetUp({ onStart }) {
       const e = response.data?.experience;
       if (r && String(r).trim()) setRole(r);
       if (e && String(e).trim()) setExperience(e);
-      setSkillsInput(toCleanList(response.data?.skills).join(", "));
+      const nextSkills = toCleanList(response.data?.skills);
+      setSkillsInput(nextSkills.join(", "));
+      if (saveToProfile) {
+        api
+          .put("/api/user/profile", {
+            targetRole: (r && String(r).trim()) || role.trim(),
+            experienceLevel: (e && String(e).trim()) || experience.trim(),
+            skills: nextSkills,
+            projects: toCleanList(response.data?.projects),
+            resumeSummary: (response.data?.resumeText || "").slice(0, 500),
+          })
+          .then(({ data: profileRes }) => {
+            if (profileRes?.user) {
+              dispatch(setUserData(profileRes.user));
+            }
+          })
+          .catch(() => {});
+      }
       requestIdRef.current = null;
       setAnalysisStatus("success");
       setTimeout(() => {
@@ -197,10 +223,18 @@ function Step1SetUp({ onStart }) {
     setLoading(true);
     setErrors({});
     try {
-      const resumeText = resumeActive ? analysisResult?.resumeText || "" : "";
+      const resumeText = resumeActive
+        ? analysisResult?.resumeText || ""
+        : usingSavedProfile
+          ? savedProfile?.resumeSummary || ""
+          : "";
       const resumeId = resumeActive ? analysisResult?.resumeId || undefined : undefined;
       const skills = parseSkills(skillsInput);
-      const projects = resumeActive ? toCleanList(analysisResult?.projects) : [];
+      const projects = resumeActive
+        ? toCleanList(analysisResult?.projects)
+        : usingSavedProfile
+          ? toCleanList(savedProfile?.projects)
+          : [];
       requestIdRef.current ||= crypto.randomUUID();
       const result = await api.post("/api/interview/generate-question", {
         role,
@@ -210,6 +244,7 @@ function Step1SetUp({ onStart }) {
         resumeId,
         skills,
         projects,
+        useSavedProfile: usingSavedProfile,
         requestId: requestIdRef.current,
       });
       if (userData) {
@@ -255,8 +290,47 @@ function Step1SetUp({ onStart }) {
           </CardHeader>
 
           <CardContent className="space-y-6 pt-6">
+            {usingSavedProfile && (
+              <div className="flex flex-col gap-3 border border-primary/30 bg-accent/25 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <CheckCircle2 className="size-4 text-primary" aria-hidden="true" />
+                    <span className="text-xs font-semibold tracking-wider text-foreground uppercase">
+                      Using Saved Profile
+                    </span>
+                    {savedProfile?.resumeUpdatedAt && (
+                      <span className="font-mono text-xs text-muted-foreground">
+                        • Last updated {new Date(savedProfile.resumeUpdatedAt).toLocaleDateString()}
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Your role, experience, skills, and projects are pre-filled for a 1-click start.
+                  </p>
+                </div>
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setCustomizingSession((v) => !v)}
+                  >
+                    {customizingSession ? "Done customizing" : "Customize for this interview"}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setIsUploadOpen(true)}
+                  >
+                    Upload New Resume
+                  </Button>
+                </div>
+              </div>
+            )}
+
             {/* Resume upload or manual switch */}
-            {!isManual && (
+            {!isManual && !usingSavedProfile && (
               <div className="space-y-2">
                 <Label htmlFor="resume-upload-trigger">Resume (PDF)</Label>
                 <div className="flex gap-2">
@@ -693,6 +767,16 @@ function Step1SetUp({ onStart }) {
               <AlertDescription>{analysisError}</AlertDescription>
             </Alert>
           )}
+
+          <label className="flex items-center gap-2.5 text-xs text-muted-foreground cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={saveToProfile}
+              onChange={(e) => setSaveToProfile(e.target.checked)}
+              className="size-4 accent-primary cursor-pointer"
+            />
+            <span>Save to my profile for future interviews</span>
+          </label>
 
           <Button type="button" variant="outline" onClick={closeUploadModal} className="w-full">
             {analysisStatus === "success" ? "Done" : "Close"}

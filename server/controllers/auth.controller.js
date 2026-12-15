@@ -22,6 +22,7 @@ import {
   isSelfReferral,
   normalizeReferralCode,
 } from "../utils/referral.js";
+import { computeProfileCompleteness, serializeProfile } from "../utils/profile.js";
 
 const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -48,6 +49,7 @@ export function serializeUser(user) {
   const codeExpired = user.referralCode
     ? isReferralCodeExpired(user.referralCodeExpiresAt)
     : false;
+  const profile = serializeProfile(user);
   return {
     id: user.id,
     _id: user.id,
@@ -60,6 +62,8 @@ export function serializeUser(user) {
     referralCode: codeExpired ? null : (user.referralCode ?? null),
     referralCodeExpiresAt: codeExpired ? null : (user.referralCodeExpiresAt ?? null),
     referralCount: user.referralCount ?? 0,
+    profile,
+    profileCompleteness: computeProfileCompleteness(profile),
     lastLoginAt: user.lastLoginAt,
     createdAt: user.createdAt,
   };
