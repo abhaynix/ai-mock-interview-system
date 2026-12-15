@@ -80,7 +80,6 @@ jobs:
           port: ${{ secrets.VPS_PORT || 22 }}
           envs: VPS_APP_DIR
           command_timeout: 25m
-          script_stop: true
           script: |
             set -euo pipefail
 
