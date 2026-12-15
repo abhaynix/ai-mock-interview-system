@@ -19,6 +19,7 @@ jest.unstable_mockModule('../config/prisma.js', () => ({
 const mockAskAi = jest.fn();
 jest.unstable_mockModule('../services/openRouter.service.js', () => ({
   askAi: mockAskAi,
+  transcribeAudio: jest.fn(async () => ''),
   parseAiJson: (rawText) => {
     const cleaned = String(rawText || '')
       .replace(/^\s*```(?:json)?\s*/i, '')

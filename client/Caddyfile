@@ -1,20 +1,34 @@
-# Serves the Vite build and proxies the API, so both share one origin.
-# SITE_ADDRESS=:80 (default) is plain HTTP. A domain name turns on automatic
-# HTTPS with Let's Encrypt.
+# InterviewIQ.AI edge proxy.
+#
+# SITE_ADDRESS is read when the container starts:
+#   interview.example.com  -> automatic HTTPS with Let's Encrypt
+#   :80                    -> plain HTTP (local/testing only)
+#
+# Caddy serves the Vite build from /srv and proxies /api/* to the private
+# backend service, so the SPA and API share one origin (no CORS, Lax cookies).
 {$SITE_ADDRESS::80} {
 	header -Server
+	encode zstd gzip
 
-	handle /api/* {
+	@api path /api /api/*
+	handle @api {
+		# Resume uploads are capped at 5 MB by the API. Reject larger bodies at
+		# the edge and leave headroom for multipart boundaries.
+		request_body {
+			max_size 6MB
+		}
 		reverse_proxy backend:8000
 	}
 
 	handle {
 		root * /srv
-		encode zstd gzip
 		header {
 			X-Content-Type-Options "nosniff"
 			X-Frame-Options "SAMEORIGIN"
 			Referrer-Policy "strict-origin-when-cross-origin"
+			Permissions-Policy "camera=(), geolocation=(), microphone=(self)"
+			# Matches the Vite dev server; Firebase popup sign-in needs this.
+			Cross-Origin-Opener-Policy "same-origin-allow-popups"
 		}
 
 		# Hashed build output. A missing file is a 404, never index.html.

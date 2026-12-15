@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import prisma from "../config/prisma.js";
 import { isValidUuid } from "../config/token.js";
-import { askAi, parseAiJson } from "../services/openRouter.service.js";
+import { askAi, parseAiJson, transcribeAudio } from "../services/openRouter.service.js";
 import { extractPdfText } from "../services/pdfText.js";
 
 const UPLOAD_ROOT = path.resolve(process.cwd(), "public");
@@ -1167,5 +1167,51 @@ export const getInterviewDashboard = async (req, res) => {
   } catch (error) {
     console.error("Get interview dashboard error:", error.message);
     return res.status(500).json({ message: "Failed to load interview dashboard." });
+  }
+};
+
+/** Transcribes uploaded interview answer audio for browsers without live Web Speech API. */
+export const transcribeAudioAnswer = async (req, res) => {
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: req.userId },
+      select: { id: true, isActive: true },
+    });
+    if (!user) {
+      return res.status(404).json({ message: "User not found." });
+    }
+    if (user.isActive === false) {
+      return res.status(403).json({ message: "This account has been deactivated." });
+    }
+
+    if (!req.file?.buffer || req.file.buffer.length === 0) {
+      return res.status(400).json({ message: "Audio recording is required." });
+    }
+
+    const transcript = await transcribeAudio({
+      buffer: req.file.buffer,
+      mimeType: req.file.mimetype,
+    });
+
+    return res.status(200).json({ transcript });
+  } catch (error) {
+    console.error("Audio transcription error:", error.message);
+    const status =
+      error?.status === 400 ||
+      error?.status === 429 ||
+      error?.status === 502 ||
+      error?.status === 503 ||
+      error?.status === 504
+        ? error.status
+        : error instanceof SyntaxError
+          ? 502
+          : 500;
+    const message =
+      status === 429
+        ? "AI quota exceeded. Please try again later."
+        : status >= 500
+          ? "Voice transcription service is unavailable. Please try again or type your answer."
+          : error.message || "Failed to transcribe audio.";
+    return res.status(status).json({ message });
   }
 };

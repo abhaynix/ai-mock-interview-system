@@ -22,7 +22,7 @@ COPY --from=deps --chown=nodejs:nodejs /app/node_modules ./node_modules
 COPY --chown=nodejs:nodejs . .
 
 # Startup script: validate required env, apply Prisma migrations, then exec Node server
-RUN printf '#!/bin/sh\nset -e\nif [ -z "$DATABASE_URL" ]; then echo "ERROR: DATABASE_URL is not set" >&2; exit 1; fi\nif [ -z "$JWT_ACCESS_SECRET" ] && [ -z "$JWT_SECRET" ]; then echo "ERROR: JWT_ACCESS_SECRET (or JWT_SECRET) is not set" >&2; exit 1; fi\n./node_modules/.bin/prisma migrate deploy\nexec node --import ./instrumentation.js server.js\n' > /startup.sh && \
+RUN printf '#!/bin/sh\nset -e\nif [ -z "$DATABASE_URL" ]; then echo "ERROR: DATABASE_URL is not set" >&2; exit 1; fi\nif [ -z "$DIRECT_URL" ]; then echo "ERROR: DIRECT_URL is not set (required by Prisma Migrate)" >&2; exit 1; fi\nif [ -z "$JWT_ACCESS_SECRET" ] && [ -z "$JWT_SECRET" ]; then echo "ERROR: JWT_ACCESS_SECRET (or JWT_SECRET) is not set" >&2; exit 1; fi\n./node_modules/.bin/prisma migrate deploy\nexec node --import ./instrumentation.js server.js\n' > /startup.sh && \
     chmod +x /startup.sh
 
 USER nodejs

@@ -2,8 +2,99 @@ import { SpanStatusCode, trace } from "@opentelemetry/api";
 import axios from "axios";
 import logger from "../config/logger.js";
 
-const DEFAULT_MODEL = "gemini-2.5-flash-lite";
+const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 const REQUEST_TIMEOUT_MS = 45000;
+
+const getCandidateModels = () => {
+  const primary = (process.env.GEMINI_MODEL || DEFAULT_MODEL).trim() || DEFAULT_MODEL;
+  const fallbacks = (process.env.GEMINI_FALLBACK_MODELS || "")
+    .split(",")
+    .map((m) => m.trim())
+    .filter(Boolean);
+  return [...new Set([primary, ...fallbacks])];
+};
+
+const isTimeoutError = (cause) =>
+  cause?.code === "ECONNABORTED" ||
+  cause?.code === "ETIMEDOUT" ||
+  /timeout/i.test(cause?.message || "");
+
+const shouldTryNextModel = (cause) => {
+  if (
+    cause?.message === "AI returned an empty response." ||
+    cause?.message === "AI response was blocked by safety filters."
+  ) {
+    return true;
+  }
+  if (isTimeoutError(cause)) return true;
+  const status = cause?.response?.status;
+  return isTransient(status) || status === 404;
+};
+
+const callGeminiModel = async ({ model, apiKey, systemText, contents, span }) => {
+  const request = () =>
+    axios.post(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+      {
+        ...(systemText ? { systemInstruction: { parts: [{ text: systemText }] } } : {}),
+        contents,
+        generationConfig: {
+          responseMimeType: "application/json",
+          thinkingConfig: { thinkingLevel: "low" },
+        },
+      },
+      {
+        headers: {
+          "x-goog-api-key": apiKey,
+          "Content-Type": "application/json",
+        },
+        timeout: configuredTimeoutMs(),
+      },
+    );
+
+  let response;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      response = await request();
+      break;
+    } catch (requestError) {
+      const status = requestError.response?.status;
+
+      if (attempt >= MAX_ATTEMPTS || !isTransient(status)) {
+        throw requestError;
+      }
+
+      const delay = retryDelayMs(requestError, attempt);
+      logger.warn(
+        { model, status, attempt, retryInMs: delay },
+        "transient AI error, retrying",
+      );
+      span?.setAttribute("ai.retry_count", attempt);
+      await sleep(delay);
+    }
+  }
+
+  const candidate = response?.data?.candidates?.[0];
+  if (candidate?.finishReason === "SAFETY" || candidate?.finishReason === "RECITATION") {
+    const blockedError = new Error("AI response was blocked by safety filters.");
+    blockedError.status = 502;
+    throw blockedError;
+  }
+
+  const text = (candidate?.content?.parts || [])
+    .filter((part) => !part.thought && typeof part.text === "string")
+    .map((part) => part.text)
+    .join("")
+    .trim();
+
+  if (!text) {
+    const emptyError = new Error("AI returned an empty response.");
+    emptyError.status = 502;
+    throw emptyError;
+  }
+
+  return text;
+};
 
 export const parseAiJson = (rawText) => {
   if (typeof rawText !== "string" || !rawText.trim()) {
@@ -161,6 +252,69 @@ const buildMockAiResponse = (messages) => {
 
 const tracer = trace.getTracer("ai-mock-interview-api");
 
+const runWithGeminiModels = async ({ apiKey, systemText, contents, span }) => {
+  const models = getCandidateModels();
+  let lastCause = null;
+  let lastModel = models[0];
+
+  for (let i = 0; i < models.length; i++) {
+    const model = models[i];
+    lastModel = model;
+    span?.setAttribute("ai.model", model);
+    try {
+      return await callGeminiModel({ model, apiKey, systemText, contents, span });
+    } catch (cause) {
+      lastCause = cause;
+      const hasNext = i < models.length - 1;
+      if (hasNext && shouldTryNextModel(cause)) {
+        logger.warn(
+          {
+            failedModel: model,
+            nextModel: models[i + 1],
+            status: cause.response?.status ?? cause.status ?? null,
+          },
+          "Gemini model unavailable, falling back to next model",
+        );
+        continue;
+      }
+      break;
+    }
+  }
+
+  const cause = lastCause;
+  if (
+    cause.message === "AI returned an empty response." ||
+    cause.message === "AI response was blocked by safety filters."
+  ) {
+    throw cause;
+  }
+
+  const isTimeout = isTimeoutError(cause);
+  const upstreamStatus = cause.response?.status;
+  const upstream = redactSecrets(cause.response?.data?.error?.message || cause.message);
+
+  logger.error(
+    { model: lastModel, status: upstreamStatus ?? null, code: cause.code, upstream },
+    "Gemini request failed",
+  );
+
+  const error = new Error(
+    isTimeout ? "AI service request timed out." : "AI service request failed.",
+  );
+  error.status =
+    upstreamStatus === 429
+      ? 429
+      : upstreamStatus === 503
+        ? 503
+        : isTimeout
+          ? 504
+          : upstreamStatus
+            ? 502
+            : 503;
+  error.upstreamMessage = upstream;
+  throw error;
+};
+
 // Span attributes never carry prompts, answers, the key or upstream error text
 export const askAi = (messages) =>
   tracer.startActiveSpan("gemini.askAi", async (span) => {
@@ -194,8 +348,6 @@ const callGemini = async (messages, span) => {
     throw error;
   }
 
-  const model = (process.env.GEMINI_MODEL || DEFAULT_MODEL).trim() || DEFAULT_MODEL;
-  span.setAttribute("ai.model", model);
   const systemText = messages
     .filter((message) => message?.role === "system")
     .map((message) => String(message.content || ""))
@@ -213,104 +365,48 @@ const callGemini = async (messages, span) => {
     throw new Error("User message is required.");
   }
 
-  try {
-    const request = () =>
-      axios.post(
-        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-        {
-          ...(systemText ? { systemInstruction: { parts: [{ text: systemText }] } } : {}),
-          contents,
-          generationConfig: {
-            responseMimeType: "application/json",
-            thinkingConfig: { thinkingLevel: "low" },
-          },
-        },
-        {
-          headers: {
-            "x-goog-api-key": apiKey,
-            "Content-Type": "application/json",
-          },
-          timeout: configuredTimeoutMs(),
-        },
-      );
+  return runWithGeminiModels({ apiKey, systemText, contents, span });
+};
 
-    let response;
-    for (let attempt = 1; ; attempt++) {
-      try {
-        response = await request();
-        break;
-      } catch (requestError) {
-        const status = requestError.response?.status;
-
-        if (attempt >= MAX_ATTEMPTS || !isTransient(status)) {
-          throw requestError;
-        }
-
-        const delay = retryDelayMs(requestError, attempt);
-        logger.warn(
-          { model, status, attempt, retryInMs: delay },
-          "transient AI error, retrying",
-        );
-        span.setAttribute("ai.retry_count", attempt);
-        await sleep(delay);
-      }
-    }
-
-    const data = response?.data;
-
-    const candidate = data?.candidates?.[0];
-    if (candidate?.finishReason === "SAFETY" || candidate?.finishReason === "RECITATION") {
-      const blockedError = new Error("AI response was blocked by safety filters.");
-      blockedError.status = 502;
-      throw blockedError;
-    }
-
-    const text = (candidate?.content?.parts || [])
-      .filter((part) => !part.thought && typeof part.text === "string")
-      .map((part) => part.text)
-      .join("")
-      .trim();
-
-    if (!text) {
-      const emptyError = new Error("AI returned an empty response.");
-      emptyError.status = 502;
-      throw emptyError;
-    }
-
-    return text;
-  } catch (cause) {
-    if (
-      cause.message === "AI returned an empty response." ||
-      cause.message === "AI response was blocked by safety filters."
-    ) {
-      throw cause;
-    }
-
-    const isTimeout =
-      cause.code === "ECONNABORTED" ||
-      cause.code === "ETIMEDOUT" ||
-      /timeout/i.test(cause.message || "");
-
-    const upstreamStatus = cause.response?.status;
-    const upstream = redactSecrets(cause.response?.data?.error?.message || cause.message);
-
-    logger.error(
-      { model, status: upstreamStatus ?? null, code: cause.code, upstream },
-      "Gemini request failed",
-    );
-
-    const error = new Error(
-      isTimeout ? "AI service request timed out." : "AI service request failed.",
-    );
-    error.status =
-      upstreamStatus === 429
-        ? 429
-        : isTimeout
-          ? 504
-          : upstreamStatus
-            ? 502
-            : 503;
-    error.upstreamMessage = upstream;
+/** Transcribes a recorded interview answer audio buffer via Gemini. */
+export const transcribeAudio = async ({ buffer, mimeType }) => {
+  if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
+    const error = new Error("Audio recording is empty.");
+    error.status = 400;
     throw error;
   }
+
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    if (process.env.AI_STUDIO_MOCK_AI === "true") {
+      return "";
+    }
+    const error = new Error("AI service is not configured.");
+    error.status = 503;
+    throw error;
+  }
+
+  const cleanMimeType = (mimeType || "audio/webm").split(";")[0].trim().toLowerCase() || "audio/webm";
+  const raw = await runWithGeminiModels({
+    apiKey,
+    systemText:
+      'Transcribe the candidate\'s spoken interview answer accurately. Return strictly JSON: {"transcript": "string"}. If there is no intelligible speech, return {"transcript": ""}.',
+    contents: [
+      {
+        role: "user",
+        parts: [
+          { text: "Transcribe this spoken interview answer." },
+          {
+            inlineData: {
+              mimeType: cleanMimeType,
+              data: buffer.toString("base64"),
+            },
+          },
+        ],
+      },
+    ],
+  });
+
+  const parsed = parseAiJson(raw);
+  return typeof parsed?.transcript === "string" ? parsed.transcript.trim() : "";
 };

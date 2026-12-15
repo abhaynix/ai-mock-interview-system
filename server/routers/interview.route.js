@@ -1,6 +1,6 @@
 import express from "express";
 import isAuth from "../middleware/isAuth.js";
-import { upload } from "../middleware/multer.js";
+import { upload, audioUpload } from "../middleware/multer.js";
 import { sessionLimiter } from "../middleware/rateLimiter.js";
 import {
   analyzeResume,
@@ -10,6 +10,7 @@ import {
   getInterviewReport,
   getInterviewHistory,
   getInterviewDashboard,
+  transcribeAudioAnswer,
 } from "../controllers/interview.controller.js";
 
 const interviewRouter = express.Router();
@@ -28,6 +29,13 @@ interviewRouter.post(
   generateQuestion,
 );
 interviewRouter.post("/submit-answer", isAuth, sessionLimiter, submitAnswer);
+interviewRouter.post(
+  "/transcribe",
+  isAuth,
+  sessionLimiter,
+  audioUpload.single("audio"),
+  transcribeAudioAnswer,
+);
 interviewRouter.post("/finish", isAuth, sessionLimiter, finishInterview);
 interviewRouter.get("/history", isAuth, sessionLimiter, getInterviewHistory);
 interviewRouter.get("/dashboard", isAuth, sessionLimiter, getInterviewDashboard);

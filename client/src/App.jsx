@@ -32,8 +32,16 @@ function App() {
   useEffect(() => {
     const getUser = async () => {
       try {
-        const result = await api.get("/api/user/current-user");
-        dispatch(setUserData(result.data));
+        const { data } = await api.get("/api/auth/session");
+        if (data?.authenticated && data?.user) {
+          dispatch(setUserData(data.user));
+        } else if (data?.canRefresh) {
+          await api.post("/api/auth/refresh");
+          const result = await api.get("/api/user/current-user");
+          dispatch(setUserData(result.data));
+        } else {
+          dispatch(setUserData(null));
+        }
       } catch {
         dispatch(setUserData(null));
       } finally {
