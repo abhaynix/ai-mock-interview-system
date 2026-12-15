@@ -13,6 +13,7 @@ import Dashboard from "./pages/Dashboard.jsx";
 import InterviewHistory from "./pages/InterviewHistory.jsx";
 import Profile from "./pages/Profile.jsx";
 import AccountSettings from "./pages/AccountSettings.jsx";
+import Referrals from "./pages/Referrals.jsx";
 import ReportPage from "./pages/ReportPage.jsx";
 import PrivacyPolicy from "./pages/PrivacyPolicy.jsx";
 import TermsOfService from "./pages/TermsOfService.jsx";
@@ -115,6 +116,14 @@ function App() {
             element={
               <Protected sessionReady={sessionReady}>
                 <AccountSettings />
+              </Protected>
+            }
+          />
+          <Route
+            path="/referrals"
+            element={
+              <Protected sessionReady={sessionReady}>
+                <Referrals />
               </Protected>
             }
           />

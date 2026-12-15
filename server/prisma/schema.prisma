@@ -57,6 +57,10 @@ enum PaymentStatus {
   failed
 }
 
+enum ReferralStatus {
+  completed
+}
+
 model User {
   id           String    @id @default(uuid()) @db.Uuid
   firebaseUid  String?   @unique @map("firebase_uid")
@@ -66,8 +70,9 @@ model User {
   credits       Int       @default(100)
   role          UserRole  @default(user)
   isActive      Boolean   @default(true) @map("is_active")
-  referralCode  String?   @unique @map("referral_code")
-  referredById  String?   @map("referred_by_id") @db.Uuid
+  referralCode          String?   @unique @map("referral_code")
+  referralCodeExpiresAt DateTime? @map("referral_code_expires_at") @db.Timestamptz(6)
+  referredById          String?   @map("referred_by_id") @db.Uuid
   referralCount Int       @default(0) @map("referral_count")
   lastLoginAt   DateTime? @map("last_login_at") @db.Timestamptz(6)
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -81,6 +86,8 @@ model User {
   creditTransactions CreditTransaction[]
   payments           Payment[]
   refreshTokens      RefreshToken[]
+  referralsGiven     Referral[]          @relation("ReferralsGiven")
+  referralReceived   Referral?           @relation("ReferralReceived")
 
   @@index([email])
   @@index([firebaseUid])
@@ -196,6 +203,7 @@ model CreditTransaction {
   id              String                @id @default(uuid()) @db.Uuid
   userId          String                @map("user_id") @db.Uuid
   interviewId     String?               @map("interview_id") @db.Uuid
+  referralId      String?               @map("referral_id") @db.Uuid
   amount          Int
   transactionType CreditTransactionType @map("transaction_type")
   description     String
@@ -204,10 +212,30 @@ model CreditTransaction {
 
   user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
   interview Interview? @relation(fields: [interviewId], references: [id], onDelete: SetNull)
+  referral  Referral?  @relation(fields: [referralId], references: [id], onDelete: SetNull)
 
   @@index([userId, createdAt(sort: Desc)])
   @@index([interviewId])
+  @@index([referralId])
   @@map("credit_transactions")
+}
+
+model Referral {
+  id                String         @id @default(uuid()) @db.Uuid
+  referrerUserId    String         @map("referrer_user_id") @db.Uuid
+  referredUserId    String         @unique @map("referred_user_id") @db.Uuid
+  referralCodeUsed  String         @map("referral_code_used")
+  status            ReferralStatus @default(completed)
+  rewardCredits     Int            @default(200) @map("reward_credits")
+  registeredAt      DateTime       @default(now()) @map("registered_at") @db.Timestamptz(6)
+  rewardProcessedAt DateTime       @default(now()) @map("reward_processed_at") @db.Timestamptz(6)
+
+  referrer           User                @relation("ReferralsGiven", fields: [referrerUserId], references: [id], onDelete: Cascade)
+  referredUser       User                @relation("ReferralReceived", fields: [referredUserId], references: [id], onDelete: Cascade)
+  creditTransactions CreditTransaction[]
+
+  @@index([referrerUserId, registeredAt(sort: Desc)])
+  @@map("referrals")
 }
 
 model RefreshToken {

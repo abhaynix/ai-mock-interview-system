@@ -43,5 +43,5 @@ export function buildReferralUrl(origin, referralCode) {
   const safeCode = sanitizeReferralCode(referralCode);
   if (!origin || !safeCode) return "";
   const normalizedOrigin = String(origin).replace(/\/+$/, "");
-  return `${normalizedOrigin}/?ref=${encodeURIComponent(safeCode)}`;
+  return `${normalizedOrigin}/auth?ref=${encodeURIComponent(safeCode)}`;
 }

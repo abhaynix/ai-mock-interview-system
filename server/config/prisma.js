@@ -22,6 +22,8 @@ async function seedMockDatabase(mockClient) {
       credits: 150,
       role: "user",
       isActive: true,
+      referralCode: "DEMO2026",
+      referralCodeExpiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       lastLoginAt: new Date(),
       createdAt: twoDaysAgo,
     },

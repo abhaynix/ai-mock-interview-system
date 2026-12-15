@@ -43,7 +43,7 @@ test("captureReferralFromSearch persists valid ?ref query param and ignores inva
 test("buildReferralUrl builds a clean shareable referral URL", () => {
   assert.equal(
     buildReferralUrl("https://prepwise.ai/", "AB12CD34"),
-    "https://prepwise.ai/?ref=AB12CD34",
+    "https://prepwise.ai/auth?ref=AB12CD34",
   );
   assert.equal(buildReferralUrl("https://prepwise.ai", "bad!"), "");
 });

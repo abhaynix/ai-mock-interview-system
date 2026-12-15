@@ -28,10 +28,18 @@ function matchWhere(row, where) {
     }
     const val = row[key];
     if (cond && typeof cond === "object" && !Array.isArray(cond) && !(cond instanceof Date)) {
+      if ("gt" in cond && !(val > cond.gt)) return false;
       if ("gte" in cond && !(val >= cond.gte)) return false;
+      if ("lt" in cond && !(val < cond.lt)) return false;
       if ("lte" in cond && !(val <= cond.lte)) return false;
       if ("not" in cond && val === cond.not) return false;
-      if ("equals" in cond && val !== cond.equals) return false;
+      if ("equals" in cond) {
+        if (cond.mode === "insensitive" && typeof val === "string" && typeof cond.equals === "string") {
+          if (val.toLowerCase() !== cond.equals.toLowerCase()) return false;
+        } else if (val !== cond.equals) {
+          return false;
+        }
+      }
     } else if (val !== cond) {
       return false;
     }
@@ -57,6 +65,7 @@ export function createMockPrisma() {
     questions: [],
     answers: [],
     creditTransactions: [],
+    referrals: [],
     payments: [],
     refreshTokens: [],
   };
@@ -119,6 +128,7 @@ export function createMockPrisma() {
           role: data.role || "user",
           isActive: data.isActive ?? true,
           referralCode: data.referralCode ?? null,
+          referralCodeExpiresAt: data.referralCodeExpiresAt ?? null,
           referredById: data.referredById ?? null,
           referralCount,
           lastLoginAt: data.lastLoginAt ?? null,
@@ -407,6 +417,7 @@ export function createMockPrisma() {
           id: data.id || crypto.randomUUID(),
           userId: data.userId,
           interviewId: data.interviewId ?? null,
+          referralId: data.referralId ?? null,
           amount: data.amount,
           transactionType: data.transactionType,
           description: data.description,
@@ -424,6 +435,62 @@ export function createMockPrisma() {
         const s = getState();
         const count = s.creditTransactions.length;
         s.creditTransactions = [];
+        return { count };
+      },
+    },
+    referral: {
+      create: async ({ data }) => {
+        const s = getState();
+        if (s.referrals.some((r) => r.referredUserId === data.referredUserId)) {
+          throw makeP2002("referred_user_id");
+        }
+        const now = new Date();
+        const row = {
+          id: data.id || crypto.randomUUID(),
+          referrerUserId: data.referrerUserId,
+          referredUserId: data.referredUserId,
+          referralCodeUsed: data.referralCodeUsed,
+          status: data.status || "completed",
+          rewardCredits: data.rewardCredits ?? 200,
+          registeredAt: data.registeredAt ?? now,
+          rewardProcessedAt: data.rewardProcessedAt ?? now,
+        };
+        s.referrals.push(row);
+        return { ...row };
+      },
+      findUnique: async ({ where, select } = {}) => {
+        const s = getState();
+        const row = s.referrals.find((r) => matchWhere(r, where)) || null;
+        return applySelect(row, select);
+      },
+      findFirst: async ({ where, select } = {}) => {
+        const s = getState();
+        const row = s.referrals.find((r) => matchWhere(r, where)) || null;
+        return applySelect(row, select);
+      },
+      findMany: async ({ where, orderBy, include } = {}) => {
+        const s = getState();
+        let rows = s.referrals.filter((r) => matchWhere(r, where)).map((r) => ({ ...r }));
+        if (orderBy?.registeredAt === "desc") {
+          rows.sort((a, b) => new Date(b.registeredAt) - new Date(a.registeredAt));
+        }
+        if (include?.referredUser) {
+          rows = rows.map((r) => {
+            const u = s.users.find((user) => user.id === r.referredUserId) || null;
+            return {
+              ...r,
+              referredUser: u
+                ? applySelect(u, include.referredUser.select)
+                : null,
+            };
+          });
+        }
+        return rows;
+      },
+      deleteMany: async () => {
+        const s = getState();
+        const count = s.referrals.length;
+        s.referrals = [];
         return { count };
       },
     },
@@ -587,6 +654,7 @@ export function createMockPrisma() {
       questions: [],
       answers: [],
       creditTransactions: [],
+      referrals: [],
       payments: [],
       refreshTokens: [],
     };

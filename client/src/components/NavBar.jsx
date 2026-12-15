@@ -4,6 +4,7 @@ import { useDispatch, useSelector } from "react-redux";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   Coins,
+  Gift,
   LogOut,
   Menu,
   Settings,
@@ -159,47 +160,55 @@ function NavBar() {
 
                 <PopoverContent
                   align="end"
-                  className="w-68 space-y-3"
+                  className="w-72 space-y-4 p-4"
                 >
-                  <div className="space-y-1">
-                    <p className="text-xs font-semibold tracking-wider text-foreground uppercase">
-                      Available credits:{" "}
-                      <span className="font-mono tabular-nums text-primary">
-                        {userData?.credits ?? 0}
-                      </span>
+                  <div className="space-y-3">
+                    <p className="font-mono text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                      Available credits
                     </p>
+
+                    <div>
+                      <p className="font-mono text-2xl font-semibold leading-none tabular-nums text-foreground">
+                        {userData?.credits ?? 0}
+                      </p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Credits available
+                      </p>
+                    </div>
 
                     <p className="text-xs leading-relaxed text-muted-foreground">
                       Each AI mock interview session uses 50 credits.
-                      Top up anytime with a one-time pack.
                     </p>
                   </div>
 
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="w-full"
-                    onClick={() => {
-                      setCreditsOpen(false);
-                      navigate("/dashboard");
-                    }}
-                  >
-                    Open dashboard
-                  </Button>
+                  <div className="flex flex-col gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="w-full"
+                      onClick={() => {
+                        setCreditsOpen(false);
+                        navigate("/dashboard");
+                      }}
+                    >
+                      Open Dashboard
+                    </Button>
+
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="w-full"
+                      onClick={() => {
+                        setCreditsOpen(false);
+                        setShowBuyCredits(true);
+                      }}
+                    >
+                      Buy Credits
+                    </Button>
+                  </div>
                 </PopoverContent>
               </Popover>
-
-              {/* Buy Credits */}
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setShowBuyCredits(true)}
-                className="hidden sm:inline-flex"
-              >
-                Buy credits
-              </Button>
 
               {/* User Account Menu */}
               <DropdownMenu>
@@ -241,6 +250,11 @@ function NavBar() {
                   <DropdownMenuItem onClick={() => navigate("/settings")}>
                     <Settings className="size-3.5" aria-hidden="true" />
                     Account settings
+                  </DropdownMenuItem>
+
+                  <DropdownMenuItem onClick={() => navigate("/referrals")}>
+                    <Gift className="size-3.5" aria-hidden="true" />
+                    Referrals
                   </DropdownMenuItem>
 
                   <DropdownMenuSeparator />

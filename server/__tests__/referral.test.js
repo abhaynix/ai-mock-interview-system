@@ -76,6 +76,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   mockPrisma.__reset();
+  jest.restoreAllMocks();
   jest.clearAllMocks();
 });
 
@@ -336,5 +337,242 @@ describe("POST /api/auth/google referral credit bonus", () => {
 
     const created = await mockPrisma.user.findUnique({ where: { id: res.body.id } });
     expect(created.referredById).toBeNull();
+  });
+});
+
+describe("GET /api/user/referrals & universal referral chain", () => {
+  it("automatically assigns a unique referralCode on signup and supports multi-hop referrals with privacy-safe history", async () => {
+    // 1. Abhay signs up without any referral code -> gets his own referralCode automatically
+    mockVerifyIdToken.mockResolvedValueOnce({
+      email: "abhay@example.com",
+      email_verified: true,
+      uid: "fb-abhay",
+      name: "Abhay Verma",
+    });
+
+    const abhaySignup = await request(app)
+      .post("/api/auth/google")
+      .set(await csrfHeaders())
+      .send({ idToken: "token-abhay" });
+
+    expect(abhaySignup.status).toBe(200);
+    expect(abhaySignup.body.referralCode).toMatch(/^[A-Z0-9]{8}$/);
+    expect(abhaySignup.body.credits).toBe(DEFAULT_INITIAL_CREDITS);
+
+    // 2. Rahul signs up using Abhay's referral code (even lowercase) -> both get +200 credits
+    mockVerifyIdToken.mockResolvedValueOnce({
+      email: "rahul@example.com",
+      email_verified: true,
+      uid: "fb-rahul",
+      name: "Rahul Sharma",
+    });
+
+    const rahulSignup = await request(app)
+      .post("/api/auth/google")
+      .set(await csrfHeaders())
+      .send({
+        idToken: "token-rahul",
+        referralCode: abhaySignup.body.referralCode.toLowerCase(),
+      });
+
+    expect(rahulSignup.status).toBe(200);
+    expect(rahulSignup.body.referralBonusGranted).toBe(true);
+    expect(rahulSignup.body.credits).toBe(DEFAULT_INITIAL_CREDITS + REFERRAL_BONUS_CREDITS);
+    expect(rahulSignup.body.referralCode).toMatch(/^[A-Z0-9]{8}$/);
+    expect(rahulSignup.body.referralCode).not.toBe(abhaySignup.body.referralCode);
+
+    // 3. Replaying Rahul's signup/login with the same referral code does NOT duplicate rewards
+    mockVerifyIdToken.mockResolvedValueOnce({
+      email: "rahul@example.com",
+      email_verified: true,
+      uid: "fb-rahul",
+      name: "Rahul Sharma",
+    });
+
+    const rahulReplay = await request(app)
+      .post("/api/auth/google")
+      .set(await csrfHeaders())
+      .send({
+        idToken: "token-rahul",
+        referralCode: abhaySignup.body.referralCode,
+      });
+
+    expect(rahulReplay.status).toBe(200);
+    expect(rahulReplay.body.referralBonusGranted).toBe(false);
+    expect(rahulReplay.body.credits).toBe(DEFAULT_INITIAL_CREDITS + REFERRAL_BONUS_CREDITS);
+
+    // 4. Rahul refers Karan -> Rahul gets +200 (now 500), Karan gets +200 (300)
+    mockVerifyIdToken.mockResolvedValueOnce({
+      email: "karan@example.com",
+      email_verified: true,
+      uid: "fb-karan",
+      name: "Karan Patel",
+    });
+
+    const karanSignup = await request(app)
+      .post("/api/auth/google")
+      .set(await csrfHeaders())
+      .send({
+        idToken: "token-karan",
+        referralCode: rahulSignup.body.referralCode,
+      });
+
+    expect(karanSignup.status).toBe(200);
+    expect(karanSignup.body.referralBonusGranted).toBe(true);
+    expect(karanSignup.body.credits).toBe(DEFAULT_INITIAL_CREDITS + REFERRAL_BONUS_CREDITS);
+
+    // 5. Verify Abhay's referral dashboard via GET /api/user/referrals
+    const abhayDashboard = await request(app)
+      .get("/api/user/referrals")
+      .set("Cookie", [`token=${signAccessToken(abhaySignup.body.id)}`]);
+
+    expect(abhayDashboard.status).toBe(200);
+    // Single-use code was consumed when Rahul signed up
+    expect(abhayDashboard.body.referralCode).toBeNull();
+    expect(abhayDashboard.body.totalReferrals).toBe(1);
+    expect(abhayDashboard.body.totalCreditsEarned).toBe(REFERRAL_BONUS_CREDITS);
+    expect(abhayDashboard.body.credits).toBe(DEFAULT_INITIAL_CREDITS + REFERRAL_BONUS_CREDITS);
+    expect(abhayDashboard.body.referrals).toHaveLength(1);
+    expect(abhayDashboard.body.referrals[0]).toMatchObject({
+      referredUserName: "Rahul S.",
+      status: "completed",
+      rewardEarned: REFERRAL_BONUS_CREDITS,
+    });
+    expect(JSON.stringify(abhayDashboard.body.referrals[0])).not.toContain("rahul@example.com");
+
+    // 6. Verify Referral record and CreditTransaction.referralId linkage in DB
+    const referralRows = await mockPrisma.referral.findMany({
+      where: { referrerUserId: abhaySignup.body.id },
+    });
+    expect(referralRows).toHaveLength(1);
+    const abhayBonusTxns = await mockPrisma.creditTransaction.findMany({
+      where: { userId: abhaySignup.body.id, transactionType: "referral_bonus" },
+    });
+    expect(abhayBonusTxns).toHaveLength(1);
+    expect(abhayBonusTxns[0].referralId).toBe(referralRows[0].id);
+  });
+
+  it("returns null referralCode on GET /api/user/referrals when missing and generates a 24h code on POST /api/user/referral-code", async () => {
+    const legacy = await mockPrisma.user.create({
+      data: { name: "Legacy User", email: "legacy@example.com", referralCode: null },
+    });
+
+    const dashRes = await request(app)
+      .get("/api/user/referrals")
+      .set("Cookie", [`token=${signAccessToken(legacy.id)}`]);
+
+    expect(dashRes.status).toBe(200);
+    expect(dashRes.body.referralCode).toBeNull();
+
+    const genRes = await request(app)
+      .post("/api/user/referral-code")
+      .set(await csrfHeaders([`token=${signAccessToken(legacy.id)}`]));
+
+    expect(genRes.status).toBe(200);
+    expect(genRes.body.referralCode).toMatch(/^[A-Z0-9]{8}$/);
+    expect(genRes.body.referralCodeExpiresAt).toBeTruthy();
+  });
+
+  it("expires a referral code immediately after single use and rejects reuse by another new user", async () => {
+    mockVerifyIdToken.mockResolvedValueOnce({
+      email: "owner@example.com",
+      email_verified: true,
+      uid: "fb-owner",
+      name: "Owner User",
+    });
+
+    const ownerRes = await request(app)
+      .post("/api/auth/google")
+      .set(await csrfHeaders())
+      .send({ idToken: "token-owner" });
+
+    const singleUseCode = ownerRes.body.referralCode;
+    expect(singleUseCode).toMatch(/^[A-Z0-9]{8}$/);
+    expect(ownerRes.body.referralCodeExpiresAt).toBeTruthy();
+
+    // First new user uses the code -> succeeds and consumes it
+    mockVerifyIdToken.mockResolvedValueOnce({
+      email: "first@example.com",
+      email_verified: true,
+      uid: "fb-first",
+      name: "First User",
+    });
+
+    const firstRes = await request(app)
+      .post("/api/auth/google")
+      .set(await csrfHeaders())
+      .send({ idToken: "token-first", referralCode: singleUseCode });
+
+    expect(firstRes.status).toBe(200);
+    expect(firstRes.body.referralBonusGranted).toBe(true);
+    expect(firstRes.body.credits).toBe(DEFAULT_INITIAL_CREDITS + REFERRAL_BONUS_CREDITS);
+
+    // Owner's referralCode is now cleared/expired in DB
+    const ownerAfterUse = await mockPrisma.user.findUnique({ where: { id: ownerRes.body.id } });
+    expect(ownerAfterUse.referralCode).toBeNull();
+    expect(ownerAfterUse.referralCodeExpiresAt).toBeNull();
+    expect(ownerAfterUse.credits).toBe(DEFAULT_INITIAL_CREDITS + REFERRAL_BONUS_CREDITS);
+
+    // Second new user tries the same used code -> no bonus granted
+    mockVerifyIdToken.mockResolvedValueOnce({
+      email: "second@example.com",
+      email_verified: true,
+      uid: "fb-second",
+      name: "Second User",
+    });
+
+    const secondRes = await request(app)
+      .post("/api/auth/google")
+      .set(await csrfHeaders())
+      .send({ idToken: "token-second", referralCode: singleUseCode });
+
+    expect(secondRes.status).toBe(200);
+    expect(secondRes.body.referralBonusGranted).toBe(false);
+    expect(secondRes.body.credits).toBe(DEFAULT_INITIAL_CREDITS);
+
+    // Owner can generate a fresh 24-hour code via POST /api/user/referral-code
+    const regenRes = await request(app)
+      .post("/api/user/referral-code")
+      .set(await csrfHeaders([`token=${signAccessToken(ownerRes.body.id)}`]));
+
+    expect(regenRes.status).toBe(200);
+    expect(regenRes.body.referralCode).toMatch(/^[A-Z0-9]{8}$/);
+    expect(regenRes.body.referralCode).not.toBe(singleUseCode);
+    expect(new Date(regenRes.body.referralCodeExpiresAt).getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it("rejects referral codes older than 24 hours and clears expired codes on dashboard fetch", async () => {
+    const expiredOwner = await mockPrisma.user.create({
+      data: {
+        name: "Expired Owner",
+        email: "expired@example.com",
+        referralCode: "OLD24HRS",
+        referralCodeExpiresAt: new Date(Date.now() - 60 * 1000),
+      },
+    });
+
+    mockVerifyIdToken.mockResolvedValueOnce({
+      email: "late@example.com",
+      email_verified: true,
+      uid: "fb-late",
+      name: "Late User",
+    });
+
+    const lateRes = await request(app)
+      .post("/api/auth/google")
+      .set(await csrfHeaders())
+      .send({ idToken: "token-late", referralCode: "OLD24HRS" });
+
+    expect(lateRes.status).toBe(200);
+    expect(lateRes.body.referralBonusGranted).toBe(false);
+    expect(lateRes.body.credits).toBe(DEFAULT_INITIAL_CREDITS);
+
+    const dashRes = await request(app)
+      .get("/api/user/referrals")
+      .set("Cookie", [`token=${signAccessToken(expiredOwner.id)}`]);
+
+    expect(dashRes.status).toBe(200);
+    expect(dashRes.body.referralCode).toBeNull();
+    expect(dashRes.body.referralCodeExpiresAt).toBeNull();
   });
 });

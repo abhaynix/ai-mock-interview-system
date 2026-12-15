@@ -16,6 +16,9 @@ import {
 import {
   DEFAULT_INITIAL_CREDITS,
   REFERRAL_BONUS_CREDITS,
+  generateReferralCode,
+  getReferralCodeExpiryDate,
+  isReferralCodeExpired,
   isSelfReferral,
   normalizeReferralCode,
 } from "../utils/referral.js";
@@ -42,6 +45,9 @@ const hashToken = (token) =>
 
 export function serializeUser(user) {
   if (!user) return null;
+  const codeExpired = user.referralCode
+    ? isReferralCodeExpired(user.referralCodeExpiresAt)
+    : false;
   return {
     id: user.id,
     _id: user.id,
@@ -51,7 +57,8 @@ export function serializeUser(user) {
     profileImage: user.profileImage || "",
     credits: user.credits,
     role: user.role,
-    referralCode: user.referralCode ?? null,
+    referralCode: codeExpired ? null : (user.referralCode ?? null),
+    referralCodeExpiresAt: codeExpired ? null : (user.referralCodeExpiresAt ?? null),
     referralCount: user.referralCount ?? 0,
     lastLoginAt: user.lastLoginAt,
     createdAt: user.createdAt,
@@ -116,82 +123,132 @@ export const googleAuth = async (req, res) => {
     if (!user) {
       const normalizedReferralCode = normalizeReferralCode(rawReferralCode);
 
-      user = await prisma.$transaction(async (tx) => {
-        let validReferrer = null;
-        if (normalizedReferralCode) {
-          const referrer = await tx.user.findFirst({
-            where: {
-              referralCode: normalizedReferralCode,
-              isActive: { not: false },
-            },
-            select: { id: true, email: true },
-          });
+      for (let attempt = 0; attempt < 5; attempt++) {
+        try {
+          const now = new Date();
+          const ownReferralCode = generateReferralCode();
+          const ownReferralCodeExpiresAt = getReferralCodeExpiryDate(now);
+          referralBonusGranted = false;
 
-          if (referrer && !isSelfReferral(referrer.email, email)) {
-            validReferrer = referrer;
+          user = await prisma.$transaction(async (tx) => {
+            let validReferrer = null;
+            if (normalizedReferralCode) {
+              const referrer = await tx.user.findFirst({
+                where: {
+                  referralCode: { equals: normalizedReferralCode, mode: "insensitive" },
+                  isActive: { not: false },
+                  OR: [
+                    { referralCodeExpiresAt: null },
+                    { referralCodeExpiresAt: { gt: now } },
+                  ],
+                },
+                select: { id: true, email: true, referralCode: true },
+              });
+
+              if (referrer && !isSelfReferral(referrer.email, email)) {
+                validReferrer = referrer;
+              }
+            }
+
+            let created = await tx.user.create({
+              data: {
+                name: firebaseName || email.split("@")[0],
+                email,
+                profileImage: firebasePicture || "",
+                firebaseUid: firebaseUid || null,
+                credits: DEFAULT_INITIAL_CREDITS,
+                referralCode: ownReferralCode,
+                referralCodeExpiresAt: ownReferralCodeExpiresAt,
+                referredById: null,
+                lastLoginAt: now,
+              },
+            });
+
+            await tx.creditTransaction.create({
+              data: {
+                userId: created.id,
+                amount: DEFAULT_INITIAL_CREDITS,
+                transactionType: "initial_grant",
+                description: "Welcome credit grant",
+                idempotencyKey: `initial-grant:${created.id}`,
+              },
+            });
+
+            if (validReferrer) {
+              const consumed = await tx.user.updateMany({
+                where: {
+                  id: validReferrer.id,
+                  referralCode: validReferrer.referralCode,
+                  isActive: { not: false },
+                  OR: [
+                    { referralCodeExpiresAt: null },
+                    { referralCodeExpiresAt: { gt: now } },
+                  ],
+                },
+                data: {
+                  referralCode: null,
+                  referralCodeExpiresAt: null,
+                  referralCount: { increment: 1 },
+                  credits: { increment: REFERRAL_BONUS_CREDITS },
+                },
+              });
+
+              if (consumed.count === 1) {
+                created = await tx.user.update({
+                  where: { id: created.id },
+                  data: {
+                    credits: { increment: REFERRAL_BONUS_CREDITS },
+                    referredById: validReferrer.id,
+                  },
+                });
+
+                const referralRecord = await tx.referral.create({
+                  data: {
+                    referrerUserId: validReferrer.id,
+                    referredUserId: created.id,
+                    referralCodeUsed: validReferrer.referralCode || normalizedReferralCode,
+                    status: "completed",
+                    rewardCredits: REFERRAL_BONUS_CREDITS,
+                  },
+                });
+
+                await tx.creditTransaction.create({
+                  data: {
+                    userId: created.id,
+                    referralId: referralRecord.id,
+                    amount: REFERRAL_BONUS_CREDITS,
+                    transactionType: "referral_bonus",
+                    description: "Referral signup bonus",
+                    idempotencyKey: `referral-bonus:${created.id}`,
+                  },
+                });
+
+                await tx.creditTransaction.create({
+                  data: {
+                    userId: validReferrer.id,
+                    referralId: referralRecord.id,
+                    amount: REFERRAL_BONUS_CREDITS,
+                    transactionType: "referral_bonus",
+                    description: "Referral reward for inviting a new user",
+                    idempotencyKey: `referrer-bonus:${validReferrer.id}:${created.id}`,
+                  },
+                });
+
+                referralBonusGranted = true;
+              }
+            }
+
+            return created;
+          });
+          break;
+        } catch (err) {
+          const target = String(err?.meta?.target || "");
+          if (err?.code === "P2002" && target.includes("referral_code") && attempt < 4) {
+            continue;
           }
+          throw err;
         }
-
-        const initialCredits = validReferrer
-          ? DEFAULT_INITIAL_CREDITS + REFERRAL_BONUS_CREDITS
-          : DEFAULT_INITIAL_CREDITS;
-
-        const created = await tx.user.create({
-          data: {
-            name: firebaseName || email.split("@")[0],
-            email,
-            profileImage: firebasePicture || "",
-            firebaseUid: firebaseUid || null,
-            credits: initialCredits,
-            referredById: validReferrer ? validReferrer.id : null,
-            lastLoginAt: new Date(),
-          },
-        });
-
-        await tx.creditTransaction.create({
-          data: {
-            userId: created.id,
-            amount: DEFAULT_INITIAL_CREDITS,
-            transactionType: "initial_grant",
-            description: "Welcome credit grant",
-            idempotencyKey: `initial-grant:${created.id}`,
-          },
-        });
-
-        if (validReferrer) {
-          await tx.creditTransaction.create({
-            data: {
-              userId: created.id,
-              amount: REFERRAL_BONUS_CREDITS,
-              transactionType: "referral_bonus",
-              description: "Referral signup bonus",
-              idempotencyKey: `referral-bonus:${created.id}`,
-            },
-          });
-
-          await tx.user.update({
-            where: { id: validReferrer.id },
-            data: {
-              referralCount: { increment: 1 },
-              credits: { increment: REFERRAL_BONUS_CREDITS },
-            },
-          });
-
-          await tx.creditTransaction.create({
-            data: {
-              userId: validReferrer.id,
-              amount: REFERRAL_BONUS_CREDITS,
-              transactionType: "referral_bonus",
-              description: "Referral reward for inviting a new user",
-              idempotencyKey: `referrer-bonus:${validReferrer.id}:${created.id}`,
-            },
-          });
-
-          referralBonusGranted = true;
-        }
-
-        return created;
-      });
+      }
     } else {
       if (user.isActive === false) {
         return res.status(403).json({ message: "This account has been deactivated." });
@@ -262,6 +319,8 @@ export const demoAuth = async (_req, res) => {
             email: demoEmail,
             profileImage: "",
             credits: 150,
+            referralCode: generateReferralCode(),
+            referralCodeExpiresAt: getReferralCodeExpiryDate(),
             lastLoginAt: new Date(),
           },
         });
