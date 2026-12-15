@@ -8,8 +8,8 @@ const resumeRouter = express.Router();
 
 resumeRouter.post(
   "/analyze",
-  isAuth,
   sessionLimiter,
+  isAuth,
   upload.single("resume"),
   analyzeResume,
 );

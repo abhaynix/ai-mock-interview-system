@@ -6,6 +6,7 @@ import express from "express";
 import helmet from "helmet";
 import cookieParser from "cookie-parser";
 import cors from "cors";
+import csurf from "csurf";
 import pinoHttp from "pino-http";
 import logger from "./config/logger.js";
 import { createCorsOptions } from "./config/cors.js";
@@ -16,6 +17,7 @@ import resumeRouter from "./routers/resume.route.js";
 import healthRouter from "./routers/health.route.js";
 import paymentRouter from "./routers/payment.route.js";
 import { handleRazorpayWebhook } from "./controllers/payment.controller.js";
+import { getCsrfCookieOptions } from "./middleware/csrf.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -92,8 +94,15 @@ export function createApp({ appLogger = logger, ensureDb } = {}) {
     handleRazorpayWebhook,
   );
 
+  const csrfProtection = csurf({ cookie: getCsrfCookieOptions() });
+
   app.use(express.json({ limit: "256kb" }));
   app.use(cookieParser());
+  app.use(csrfProtection);
+
+  app.get("/api/csrf-token", (req, res) => {
+    res.status(200).json({ csrfToken: req.csrfToken() });
+  });
 
   app.use("/api/auth", authRouter);
   app.use("/api/user", userRouter);
@@ -119,6 +128,9 @@ export function createApp({ appLogger = logger, ensureDb } = {}) {
 
   // Express identifies error handlers by their four arguments, so `next` must stay
   app.use((err, req, res, next) => {
+    if (err.code === "EBADCSRFTOKEN") {
+      return res.status(403).json({ message: "Invalid CSRF token." });
+    }
     if (err.message === "Only PDF files are allowed" || err.message === "Only audio files are allowed") {
       return res.status(400).json({ message: err.message });
     }

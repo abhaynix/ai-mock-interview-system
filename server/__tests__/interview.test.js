@@ -1,6 +1,7 @@
 import request from 'supertest';
 import express from 'express';
 import cookieParser from 'cookie-parser';
+import csurf from 'csurf';
 import jwt from 'jsonwebtoken';
 import fs from 'fs';
 import path from 'path';
@@ -38,13 +39,23 @@ jest.unstable_mockModule('../services/pdfText.js', () => ({
 
 const interviewRouter = (await import('../routers/interview.route.js')).default;
 const resumeRouter = (await import('../routers/resume.route.js')).default;
+const {
+  getCsrfCookieOptions,
+} = await import('../middleware/csrf.js');
 
 const app = express();
 app.use(cookieParser());
+app.use(csurf({ cookie: getCsrfCookieOptions() }));
 app.use(express.json({ limit: '256kb' }));
+app.get('/api/csrf-token', (req, res) => {
+  res.status(200).json({ csrfToken: req.csrfToken() });
+});
 app.use('/api/interview', interviewRouter);
 app.use('/api/resume', resumeRouter);
 app.use((err, req, res, next) => {
+  if (err.code === 'EBADCSRFTOKEN') {
+    return res.status(403).json({ message: 'Invalid CSRF token.' });
+  }
   if (err.message === 'Only PDF files are allowed') {
     return res.status(400).json({ message: err.message });
   }
@@ -53,6 +64,15 @@ app.use((err, req, res, next) => {
   }
   return res.status(500).json({ message: 'Internal server error.' });
 });
+
+async function csrfHeaders(cookies = []) {
+  const csrfRes = await request(app).get('/api/csrf-token').set('Cookie', cookies);
+  const csrfCookies = (csrfRes.headers['set-cookie'] || []).map((c) => c.split(';')[0]);
+  return {
+    Cookie: [...cookies, ...csrfCookies],
+    'x-csrf-token': csrfRes.body.csrfToken,
+  };
+}
 
 const USER_ID = '11111111-1111-4111-8111-111111111111';
 const OTHER_USER_ID = '22222222-2222-4222-8222-222222222222';
@@ -104,6 +124,7 @@ describe('Interview & Resume API End-to-End Tests (PostgreSQL/Prisma)', () => {
     it('should return 401 for unauthenticated requests to protected interview routes', async () => {
       const res = await request(app)
         .post('/api/interview/generate-question')
+        .set(await csrfHeaders())
         .send({ role: 'Frontend', experience: '2 years', mode: 'Technical' });
       expect(res.status).toBe(401);
     });
@@ -124,7 +145,7 @@ describe('Interview & Resume API End-to-End Tests (PostgreSQL/Prisma)', () => {
       const buffer = Buffer.from('%PDF-1.4 valid pdf bytes');
       const response = await request(app)
         .post('/api/resume/analyze')
-        .set('Cookie', makeCookie())
+        .set(await csrfHeaders(makeCookie()))
         .attach('resume', buffer, { filename: 'resume.pdf', contentType: 'application/pdf' });
 
       expect(response.status).toBe(200);
@@ -144,7 +165,7 @@ describe('Interview & Resume API End-to-End Tests (PostgreSQL/Prisma)', () => {
       const fakeBuffer = Buffer.from('NOT A REAL PDF FILE');
       const response = await request(app)
         .post('/api/interview/resume')
-        .set('Cookie', makeCookie())
+        .set(await csrfHeaders(makeCookie()))
         .attach('resume', fakeBuffer, { filename: 'fake.pdf', contentType: 'application/pdf' });
 
       expect(response.status).toBe(400);
@@ -161,7 +182,7 @@ describe('Interview & Resume API End-to-End Tests (PostgreSQL/Prisma)', () => {
       const buffer = Buffer.from('%PDF-1.4 valid pdf bytes');
       const response = await request(app)
         .post('/api/resume/analyze')
-        .set('Cookie', makeCookie())
+        .set(await csrfHeaders(makeCookie()))
         .attach('resume', buffer, { filename: 'resume.pdf', contentType: 'application/pdf' });
 
       expect(response.status).toBe(503);
@@ -174,7 +195,7 @@ describe('Interview & Resume API End-to-End Tests (PostgreSQL/Prisma)', () => {
 
       const bannedRes = await request(app)
         .post('/api/interview/resume')
-        .set('Cookie', makeCookie())
+        .set(await csrfHeaders(makeCookie()))
         .attach('resume', buffer, { filename: 'resume.pdf', contentType: 'application/pdf' });
       expect(bannedRes.status).toBe(403);
       expect(fs.readdirSync('public').filter((f) => f !== '.gitkeep')).toHaveLength(0);
@@ -182,7 +203,7 @@ describe('Interview & Resume API End-to-End Tests (PostgreSQL/Prisma)', () => {
       await mockPrisma.user.deleteMany();
       const missingRes = await request(app)
         .post('/api/interview/resume')
-        .set('Cookie', makeCookie())
+        .set(await csrfHeaders(makeCookie()))
         .attach('resume', buffer, { filename: 'resume.pdf', contentType: 'application/pdf' });
       expect(missingRes.status).toBe(404);
       expect(fs.readdirSync('public').filter((f) => f !== '.gitkeep')).toHaveLength(0);
@@ -205,7 +226,7 @@ describe('Interview & Resume API End-to-End Tests (PostgreSQL/Prisma)', () => {
 
       const response = await request(app)
         .post('/api/interview/generate-question')
-        .set('Cookie', makeCookie())
+        .set(await csrfHeaders(makeCookie()))
         .send({
           role: 'Frontend Developer',
           experience: '3 years',
@@ -232,7 +253,7 @@ describe('Interview & Resume API End-to-End Tests (PostgreSQL/Prisma)', () => {
       // Duplicate requestId must be idempotent and NOT double-charge credits
       const retryRes = await request(app)
         .post('/api/interview/generate-question')
-        .set('Cookie', makeCookie())
+        .set(await csrfHeaders(makeCookie()))
         .send({
           role: 'Frontend Developer',
           experience: '3 years',
@@ -258,7 +279,7 @@ describe('Interview & Resume API End-to-End Tests (PostgreSQL/Prisma)', () => {
 
       const failRes = await request(app)
         .post('/api/interview/generate-question')
-        .set('Cookie', makeCookie())
+        .set(await csrfHeaders(makeCookie()))
         .send({ role: 'Backend Dev', experience: '2 years', mode: 'Technical' });
 
       expect(failRes.status).toBe(503);
@@ -268,7 +289,7 @@ describe('Interview & Resume API End-to-End Tests (PostgreSQL/Prisma)', () => {
       mockAskAi.mockResolvedValueOnce(JSON.stringify({ questions: ['Only one question'] }));
       const badSchemaRes = await request(app)
         .post('/api/interview/generate-question')
-        .set('Cookie', makeCookie())
+        .set(await csrfHeaders(makeCookie()))
         .send({ role: 'Backend Dev', experience: '2 years', mode: 'Technical' });
 
       expect(badSchemaRes.status).toBe(502);
@@ -281,7 +302,7 @@ describe('Interview & Resume API End-to-End Tests (PostgreSQL/Prisma)', () => {
 
       const response = await request(app)
         .post('/api/interview/generate-question')
-        .set('Cookie', makeCookie())
+        .set(await csrfHeaders(makeCookie()))
         .send({ role: 'Backend Dev', experience: '2 years', mode: 'Technical' });
 
       expect(response.status).toBe(400);
@@ -291,25 +312,25 @@ describe('Interview & Resume API End-to-End Tests (PostgreSQL/Prisma)', () => {
     it('should validate invalid role, mode, and array fields', async () => {
       const badRole = await request(app)
         .post('/api/interview/generate-question')
-        .set('Cookie', makeCookie())
+        .set(await csrfHeaders(makeCookie()))
         .send({ role: '', experience: '3 years', mode: 'Technical' });
       expect(badRole.status).toBe(400);
 
       const longRole = await request(app)
         .post('/api/interview/generate-question')
-        .set('Cookie', makeCookie())
+        .set(await csrfHeaders(makeCookie()))
         .send({ role: 'a'.repeat(101), experience: '3 years', mode: 'Technical' });
       expect(longRole.status).toBe(400);
 
       const badMode = await request(app)
         .post('/api/interview/generate-question')
-        .set('Cookie', makeCookie())
+        .set(await csrfHeaders(makeCookie()))
         .send({ role: 'Frontend', experience: '3 years', mode: 'InvalidMode' });
       expect(badMode.status).toBe(400);
 
       const badProjects = await request(app)
         .post('/api/interview/generate-question')
-        .set('Cookie', makeCookie())
+        .set(await csrfHeaders(makeCookie()))
         .send({ role: 'Frontend', experience: '3 years', mode: 'Technical', projects: 'bad' });
       expect(badProjects.status).toBe(400);
     });
@@ -357,7 +378,7 @@ describe('Interview & Resume API End-to-End Tests (PostgreSQL/Prisma)', () => {
 
       const response = await request(app)
         .post('/api/interview/submit-answer')
-        .set('Cookie', makeCookie())
+        .set(await csrfHeaders(makeCookie()))
         .send({
           interviewId: interview.id,
           questionIndex: 0,
@@ -380,7 +401,7 @@ describe('Interview & Resume API End-to-End Tests (PostgreSQL/Prisma)', () => {
       // Duplicate submission to same questionIndex should return 409
       const dupRes = await request(app)
         .post('/api/interview/submit-answer')
-        .set('Cookie', makeCookie())
+        .set(await csrfHeaders(makeCookie()))
         .send({
           interviewId: interview.id,
           questionIndex: 0,
@@ -423,13 +444,13 @@ describe('Interview & Resume API End-to-End Tests (PostgreSQL/Prisma)', () => {
 
       const forbiddenRes = await request(app)
         .post('/api/interview/submit-answer')
-        .set('Cookie', makeCookie(OTHER_USER_ID))
+        .set(await csrfHeaders(makeCookie(OTHER_USER_ID)))
         .send({ interviewId: interview.id, questionIndex: 0, answer: 'Hack' });
       expect([403, 404]).toContain(forbiddenRes.status);
 
       const blankRes = await request(app)
         .post('/api/interview/submit-answer')
-        .set('Cookie', makeCookie())
+        .set(await csrfHeaders(makeCookie()))
         .send({ interviewId: interview.id, questionIndex: 0, answer: '   ' });
       expect(blankRes.status).toBe(200);
       expect(blankRes.body.score).toBe(0);
@@ -437,7 +458,7 @@ describe('Interview & Resume API End-to-End Tests (PostgreSQL/Prisma)', () => {
 
       const timeoutRes = await request(app)
         .post('/api/interview/submit-answer')
-        .set('Cookie', makeCookie())
+        .set(await csrfHeaders(makeCookie()))
         .send({ interviewId: interview.id, questionIndex: 1, answer: 'Late answer', timeTaken: 95 });
       expect(timeoutRes.status).toBe(200);
       expect(timeoutRes.body.score).toBe(0);
@@ -470,7 +491,7 @@ describe('Interview & Resume API End-to-End Tests (PostgreSQL/Prisma)', () => {
         (
           await request(app)
             .post('/api/interview/submit-answer')
-            .set('Cookie', makeCookie())
+            .set(await csrfHeaders(makeCookie()))
             .send({ interviewId: 'not-a-uuid', questionIndex: 0, answer: 'A' })
         ).status,
       ).toBe(400);
@@ -479,7 +500,7 @@ describe('Interview & Resume API End-to-End Tests (PostgreSQL/Prisma)', () => {
         (
           await request(app)
             .post('/api/interview/submit-answer')
-            .set('Cookie', makeCookie())
+            .set(await csrfHeaders(makeCookie()))
             .send({ interviewId: interview.id, questionIndex: 9, answer: 'A' })
         ).status,
       ).toBe(400);
@@ -488,7 +509,7 @@ describe('Interview & Resume API End-to-End Tests (PostgreSQL/Prisma)', () => {
         (
           await request(app)
             .post('/api/interview/submit-answer')
-            .set('Cookie', makeCookie())
+            .set(await csrfHeaders(makeCookie()))
             .send({ interviewId: interview.id, questionIndex: 0, answer: 'a'.repeat(5001) })
         ).status,
       ).toBe(400);
@@ -496,7 +517,7 @@ describe('Interview & Resume API End-to-End Tests (PostgreSQL/Prisma)', () => {
       mockAskAi.mockResolvedValue('not valid json');
       const badJsonRes = await request(app)
         .post('/api/interview/submit-answer')
-        .set('Cookie', makeCookie())
+        .set(await csrfHeaders(makeCookie()))
         .send({ interviewId: interview.id, questionIndex: 0, answer: 'Valid answer', timeTaken: 10 });
       expect(badJsonRes.status).toBe(502);
     });
@@ -554,13 +575,13 @@ describe('Interview & Resume API End-to-End Tests (PostgreSQL/Prisma)', () => {
 
       const otherFinish = await request(app)
         .post('/api/interview/finish')
-        .set('Cookie', makeCookie(OTHER_USER_ID))
+        .set(await csrfHeaders(makeCookie(OTHER_USER_ID)))
         .send({ interviewId: interview.id });
       expect([403, 404]).toContain(otherFinish.status);
 
       const finishRes = await request(app)
         .post('/api/interview/finish')
-        .set('Cookie', makeCookie())
+        .set(await csrfHeaders(makeCookie()))
         .send({ interviewId: interview.id });
 
       expect(finishRes.status).toBe(200);
@@ -577,7 +598,7 @@ describe('Interview & Resume API End-to-End Tests (PostgreSQL/Prisma)', () => {
 
       const secondFinish = await request(app)
         .post('/api/interview/finish')
-        .set('Cookie', makeCookie())
+        .set(await csrfHeaders(makeCookie()))
         .send({ interviewId: interview.id });
       expect(secondFinish.status).toBe(200);
       expect(secondFinish.body.finalScore).toBe('4.0');

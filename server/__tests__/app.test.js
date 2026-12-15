@@ -107,4 +107,27 @@ describe('app behaviour', () => {
     expect(res.status).toBe(400);
     expect(res.body).toEqual({ message: 'Request body is not valid JSON.' });
   });
+
+  it('enforces CSRF protection on state-changing requests and issues tokens via GET /api/csrf-token', async () => {
+    const app = createApp();
+
+    const blocked = await request(app)
+      .post('/api/auth/google')
+      .send({});
+    expect(blocked.status).toBe(403);
+    expect(blocked.body).toEqual({ message: 'Invalid CSRF token.' });
+
+    const csrfRes = await request(app).get('/api/csrf-token');
+    expect(csrfRes.status).toBe(200);
+    expect(typeof csrfRes.body.csrfToken).toBe('string');
+    const csrfCookies = (csrfRes.headers['set-cookie'] || []).map((c) => c.split(';')[0]);
+    expect(csrfCookies.some((c) => c.startsWith('_csrf='))).toBe(true);
+
+    const allowed = await request(app)
+      .post('/api/auth/google')
+      .set('Cookie', csrfCookies)
+      .set('x-csrf-token', csrfRes.body.csrfToken)
+      .send({});
+    expect(allowed.status).toBe(401);
+  });
 });

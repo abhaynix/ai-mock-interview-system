@@ -1,6 +1,7 @@
 import request from "supertest";
 import express from "express";
 import cookieParser from "cookie-parser";
+import csurf from "csurf";
 import jwt from "jsonwebtoken";
 import { jest } from "@jest/globals";
 import { createMockPrisma } from "./helpers/mockPrisma.js";
@@ -30,6 +31,9 @@ jest.unstable_mockModule("firebase-admin/auth", () => ({
 const { googleAuth } = await import("../controllers/auth.controller.js");
 const userRouter = (await import("../routers/user.route.js")).default;
 const {
+  getCsrfCookieOptions,
+} = await import("../middleware/csrf.js");
+const {
   generateReferralCode,
   normalizeReferralCode,
   isSelfReferral,
@@ -39,9 +43,28 @@ const {
 
 const app = express();
 app.use(cookieParser());
+app.use(csurf({ cookie: getCsrfCookieOptions() }));
 app.use(express.json());
+app.get("/api/csrf-token", (req, res) => {
+  res.status(200).json({ csrfToken: req.csrfToken() });
+});
 app.post("/api/auth/google", googleAuth);
 app.use("/api/user", userRouter);
+app.use((err, _req, res, next) => {
+  if (err.code === "EBADCSRFTOKEN") {
+    return res.status(403).json({ message: "Invalid CSRF token." });
+  }
+  return next(err);
+});
+
+async function csrfHeaders(cookies = []) {
+  const csrfRes = await request(app).get("/api/csrf-token").set("Cookie", cookies);
+  const csrfCookies = (csrfRes.headers["set-cookie"] || []).map((c) => c.split(";")[0]);
+  return {
+    Cookie: [...cookies, ...csrfCookies],
+    "x-csrf-token": csrfRes.body.csrfToken,
+  };
+}
 
 function signAccessToken(userId, role = "user") {
   return jwt.sign({ userId, role, type: "access" }, process.env.JWT_SECRET);
@@ -79,7 +102,9 @@ describe("Referral helpers", () => {
 
 describe("POST /api/user/referral-code & GET /api/user/current-user", () => {
   it("requires authentication", async () => {
-    const res = await request(app).post("/api/user/referral-code");
+    const res = await request(app)
+      .post("/api/user/referral-code")
+      .set(await csrfHeaders());
     expect(res.status).toBe(401);
   });
 
@@ -90,7 +115,7 @@ describe("POST /api/user/referral-code & GET /api/user/current-user", () => {
 
     const res = await request(app)
       .post("/api/user/referral-code")
-      .set("Cookie", [`token=${signAccessToken(user.id)}`]);
+      .set(await csrfHeaders([`token=${signAccessToken(user.id)}`]));
 
     expect(res.status).toBe(401);
   });
@@ -110,14 +135,14 @@ describe("POST /api/user/referral-code & GET /api/user/current-user", () => {
 
     const firstRes = await request(app)
       .post("/api/user/referral-code")
-      .set("Cookie", [cookie]);
+      .set(await csrfHeaders([cookie]));
     expect(firstRes.status).toBe(200);
     expect(firstRes.body.referralCode).toMatch(/^[A-Z0-9]{8}$/);
     expect(firstRes.body.referralCount).toBe(0);
 
     const secondRes = await request(app)
       .post("/api/user/referral-code")
-      .set("Cookie", [cookie]);
+      .set(await csrfHeaders([cookie]));
     expect(secondRes.status).toBe(200);
     expect(secondRes.body.referralCode).toBe(firstRes.body.referralCode);
     expect(secondRes.body.referralCount).toBe(0);
@@ -154,6 +179,7 @@ describe("POST /api/auth/google referral credit bonus", () => {
 
     const res = await request(app)
       .post("/api/auth/google")
+      .set(await csrfHeaders())
       .send({
         idToken: "valid-token",
         referralCode: "  FRIEND88  ",
@@ -220,6 +246,7 @@ describe("POST /api/auth/google referral credit bonus", () => {
 
     const res = await request(app)
       .post("/api/auth/google")
+      .set(await csrfHeaders())
       .send({ idToken: "valid-token", referralCode: "FRIEND88" });
 
     expect(res.status).toBe(200);
@@ -267,6 +294,7 @@ describe("POST /api/auth/google referral credit bonus", () => {
 
       const res = await request(app)
         .post("/api/auth/google")
+        .set(await csrfHeaders())
         .send({ idToken: "valid-token", referralCode: testCase.referralCode });
 
       expect(res.status).toBe(200);
@@ -297,6 +325,7 @@ describe("POST /api/auth/google referral credit bonus", () => {
 
     const res = await request(app)
       .post("/api/auth/google")
+      .set(await csrfHeaders())
       .send({ idToken: "valid-token", referralCode: "SELFCODE" });
 
     findFirstSpy.mockImplementation(originalFindFirst);

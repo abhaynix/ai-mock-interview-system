@@ -44,6 +44,15 @@ const TEST_WEBHOOK_SECRET = "rzp_webhook_secret_super_private_value";
 
 const app = createApp();
 
+async function csrfHeaders(cookies = []) {
+  const csrfRes = await request(app).get("/api/csrf-token").set("Cookie", cookies);
+  const csrfCookies = (csrfRes.headers["set-cookie"] || []).map((c) => c.split(";")[0]);
+  return {
+    Cookie: [...cookies, ...csrfCookies],
+    "x-csrf-token": csrfRes.body.csrfToken,
+  };
+}
+
 function signAccessToken(userId, role = "user") {
   return jwt.sign({ userId, role, type: "access" }, process.env.JWT_SECRET);
 }
@@ -134,13 +143,13 @@ describe("Razorpay unconfigured fallback (503)", () => {
 
     const orderRes = await request(app)
       .post("/api/payment/create-order")
-      .set("Cookie", [cookie])
+      .set(await csrfHeaders([cookie]))
       .send({ packId: "starter" });
     expect(orderRes.status).toBe(503);
 
     const verifyRes = await request(app)
       .post("/api/payment/verify")
-      .set("Cookie", [cookie])
+      .set(await csrfHeaders([cookie]))
       .send({
         razorpay_order_id: "order_1",
         razorpay_payment_id: "pay_1",
@@ -178,7 +187,10 @@ describe("Razorpay Credit Packs, Order Creation, Verification & Webhook", () => 
   });
 
   it("POST /api/payment/create-order validates packId, ignores client amount/credits, and creates Payment record", async () => {
-    const unauth = await request(app).post("/api/payment/create-order").send({ packId: "starter" });
+    const unauth = await request(app)
+      .post("/api/payment/create-order")
+      .set(await csrfHeaders())
+      .send({ packId: "starter" });
     expect(unauth.status).toBe(401);
 
     const user = await mockPrisma.user.create({
@@ -188,7 +200,7 @@ describe("Razorpay Credit Packs, Order Creation, Verification & Webhook", () => 
 
     const invalid = await request(app)
       .post("/api/payment/create-order")
-      .set("Cookie", [cookie])
+      .set(await csrfHeaders([cookie]))
       .send({ packId: "nonexistent" });
     expect(invalid.status).toBe(400);
 
@@ -196,7 +208,7 @@ describe("Razorpay Credit Packs, Order Creation, Verification & Webhook", () => 
 
     const res = await request(app)
       .post("/api/payment/create-order")
-      .set("Cookie", [cookie])
+      .set(await csrfHeaders([cookie]))
       .send({
         packId: "starter",
         amount: 1,
@@ -253,7 +265,7 @@ describe("Razorpay Credit Packs, Order Creation, Verification & Webhook", () => 
     // 1. First verify -> credits user +300 (100 -> 400)
     const firstRes = await request(app)
       .post("/api/payment/verify")
-      .set("Cookie", [cookie])
+      .set(await csrfHeaders([cookie]))
       .send({
         razorpay_order_id: "order_pro_1",
         razorpay_payment_id: paymentId,
@@ -269,7 +281,7 @@ describe("Razorpay Credit Packs, Order Creation, Verification & Webhook", () => 
     // 2. Duplicate verify -> idempotent, NO double-credit
     const dupRes = await request(app)
       .post("/api/payment/verify")
-      .set("Cookie", [cookie])
+      .set(await csrfHeaders([cookie]))
       .send({
         razorpay_order_id: "order_pro_1",
         razorpay_payment_id: paymentId,
@@ -364,7 +376,7 @@ describe("Razorpay Credit Packs, Order Creation, Verification & Webhook", () => 
     const sig = computeCheckoutSignature("order_wh_1", paymentId, TEST_KEY_SECRET);
     const verifyRes = await request(app)
       .post("/api/payment/verify")
-      .set("Cookie", [cookie])
+      .set(await csrfHeaders([cookie]))
       .send({
         razorpay_order_id: "order_wh_1",
         razorpay_payment_id: paymentId,
@@ -398,7 +410,7 @@ describe("Razorpay Credit Packs, Order Creation, Verification & Webhook", () => 
 
     const badVerify = await request(app)
       .post("/api/payment/verify")
-      .set("Cookie", [cookie])
+      .set(await csrfHeaders([cookie]))
       .send({
         razorpay_order_id: "order_bad_sig",
         razorpay_payment_id: "pay_fake_1",
@@ -449,7 +461,7 @@ describe("Razorpay Credit Packs, Order Creation, Verification & Webhook", () => 
     const sig = computeCheckoutSignature("order_owner_only", "pay_owner_1", TEST_KEY_SECRET);
     const res = await request(app)
       .post("/api/payment/verify")
-      .set("Cookie", [`token=${signAccessToken(other.id)}`])
+      .set(await csrfHeaders([`token=${signAccessToken(other.id)}`]))
       .send({
         razorpay_order_id: "order_owner_only",
         razorpay_payment_id: "pay_owner_1",

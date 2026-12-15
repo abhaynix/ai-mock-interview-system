@@ -1,6 +1,7 @@
 import request from 'supertest';
 import express from 'express';
 import cookieParser from 'cookie-parser';
+import csurf from 'csurf';
 import jwt from 'jsonwebtoken';
 import { jest } from '@jest/globals';
 import { createMockPrisma } from './helpers/mockPrisma.js';
@@ -30,12 +31,34 @@ jest.unstable_mockModule('../services/openRouter.service.js', () => ({
 
 const healthRouter = (await import('../routers/health.route.js')).default;
 const interviewRouter = (await import('../routers/interview.route.js')).default;
+const {
+  getCsrfCookieOptions,
+} = await import('../middleware/csrf.js');
 
 const app = express();
 app.use(cookieParser());
+app.use(csurf({ cookie: getCsrfCookieOptions() }));
 app.use(express.json());
+app.get('/api/csrf-token', (req, res) => {
+  res.status(200).json({ csrfToken: req.csrfToken() });
+});
 app.use('/api', healthRouter);
 app.use('/api/interview', interviewRouter);
+app.use((err, _req, res, next) => {
+  if (err.code === 'EBADCSRFTOKEN') {
+    return res.status(403).json({ message: 'Invalid CSRF token.' });
+  }
+  return next(err);
+});
+
+async function csrfHeaders(cookies = []) {
+  const csrfRes = await request(app).get('/api/csrf-token').set('Cookie', cookies);
+  const csrfCookies = (csrfRes.headers['set-cookie'] || []).map((c) => c.split(';')[0]);
+  return {
+    Cookie: [...cookies, ...csrfCookies],
+    'x-csrf-token': csrfRes.body.csrfToken,
+  };
+}
 
 const USER_ID = '33333333-3333-4333-8333-333333333333';
 
@@ -102,14 +125,15 @@ describe('PostgreSQL / Prisma Relational & Transaction Integrity', () => {
 
     const token = jwt.sign({ userId: USER_ID, role: 'user', type: 'access' }, process.env.JWT_SECRET);
 
+    const headers = await csrfHeaders([`token=${token}`]);
     const [res1, res2] = await Promise.all([
       request(app)
         .post('/api/interview/generate-question')
-        .set('Cookie', [`token=${token}`])
+        .set(headers)
         .send({ role: 'Backend Engineer', experience: '3 years', mode: 'Technical', requestId: 'req-a' }),
       request(app)
         .post('/api/interview/generate-question')
-        .set('Cookie', [`token=${token}`])
+        .set(headers)
         .send({ role: 'Backend Engineer', experience: '3 years', mode: 'Technical', requestId: 'req-b' }),
     ]);
 
