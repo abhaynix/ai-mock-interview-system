@@ -1,214 +1,235 @@
-# InterviewIQ.AI — AI Mock Interview System
+# InterviewIQ.AI
 
-A full-stack, AI-powered mock interview platform built with React, Express, **Neon Serverless PostgreSQL (Prisma)**, Firebase Authentication, and Google Gemini.
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](./LICENSE)
+[![CI/CD](https://github.com/abhaynix/ai-mock-interview-system/actions/workflows/deploy.yml/badge.svg?branch=main)](https://github.com/abhaynix/ai-mock-interview-system/actions/workflows/deploy.yml)
+[![Node.js](https://img.shields.io/badge/Node.js-22%2B-339933?logo=node.js&logoColor=white)](#prerequisites)
+[![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](#production-deployment)
 
-Candidates sign in with Google, optionally upload a PDF resume for AI extraction, configure their target role/experience/category, complete a timed text or voice interview with browser speech synthesis & speech recognition, and review comprehensive per-question and aggregate performance reports.
+InterviewIQ.AI is an open-source AI mock-interview platform. Candidates can prepare with timed interviews, resume-aware questions, speech-enabled answers, and AI feedback, with account, credit, history, and reporting features.
 
-## Architecture & Tech Stack
+## Contents
 
-| Layer | Technology |
-|---|---|
-| Frontend | React 19, Vite 8, React Router 7, Tailwind CSS 4 (`@tailwindcss/vite`), Redux Toolkit 2, Axios, Firebase Auth 12, Motion, Lucide/React Icons |
-| Backend | Node.js, Express 4, Prisma ORM 6 (`@prisma/client`), Pino (`pino`, `pino-http`), JSON Web Tokens (`jsonwebtoken`), Cookie Parser, Helmet, CORS, Express Rate Limit, Firebase Admin SDK 13, Multer 2, `pdfjs-dist` |
-| Database | Neon Serverless PostgreSQL (`users`, `resumes`, `interviews`, `questions`, `answers`, `credit_transactions`, `refresh_tokens`) |
-| AI Provider | Google Gemini (`https://generativelanguage.googleapis.com/v1beta/models/<GEMINI_MODEL>:generateContent`, default `gemini-2.5-flash-lite`) in `server/services/openRouter.service.js` (45s timeout + one retry on 429/5xx) |
+- [Features](#features)
+- [Technology and project structure](#technology-and-project-structure)
+- [Prerequisites](#prerequisites)
+- [Local development](#local-development)
+- [Production deployment](#production-deployment)
+- [Environment variables](#environment-variables)
+- [API overview and verification](#api-overview-and-verification)
+- [Contributing](#contributing)
+- [Security](#security)
+- [License](#license)
 
-> `client/` and `server/` are two independent npm packages (no workspace tooling). Install and run commands separately in each directory.
+## Features
+
+- Timed AI mock interviews with browser speech recognition and text-to-speech (browser support required).
+- PDF resume text extraction using `pdfjs-dist` in worker threads, followed by AI-assisted profile extraction and question generation.
+- Per-answer AI scoring, interview feedback, and report/history views; export interview reports to PDF.
+- Firebase Google authentication, secure session cookies, credit tracking, and optional Razorpay credit purchases.
+- Saved candidate profiles, referral codes, activity tracking, and an admin dashboard with audit and usage views.
+- Dark/light appearance preferences and responsive interview, account, and legal pages.
+
+## Technology and project structure
+
+| Area | Technologies |
+| --- | --- |
+| Frontend | React 19, Vite, React Router, Tailwind CSS 4, Redux Toolkit, Firebase Web SDK |
+| Backend | Node.js, Express, Prisma, PostgreSQL, Firebase Admin, Google Gemini, `pdfjs-dist` |
+| Operations | Docker Compose, Caddy (HTTPS and API proxy), GitHub Actions |
+
+`client/` and `server/` are separate npm packages; install dependencies in each directory. The application database is PostgreSQL (for example, Neon), accessed through Prisma. MongoDB is not part of the current application or Docker Compose stack.
+
+```text
+.
+├── client/                 # React SPA, Vite config, Dockerfile, Caddyfile
+├── server/                 # Express API, Prisma schema/migrations, tests
+├── .github/workflows/      # CI and main-branch deployment workflow
+├── docker-compose.yml      # Production Caddy + API services
+├── ARCHITECTURE.md         # Architecture and implementation notes
+├── DEPLOYMENT.md           # Detailed production deployment guide
+└── SECURITY.md             # Security policy and private reporting
+```
+
+See [ARCHITECTURE.md](./ARCHITECTURE.md) for additional implementation detail.
 
 ## Prerequisites
 
-- Node.js 20+ (LTS recommended)
-- A [Neon](https://neon.com/) PostgreSQL project (pooled `DATABASE_URL` + direct `DIRECT_URL`)
-- Firebase project with Google Sign-In enabled + Firebase Admin service account credentials
-- Google Gemini API key (`GEMINI_API_KEY`)
+- Node.js **22 or newer** for the backend (the PDF.js version requires modern Node APIs); Node.js 20 or newer is sufficient for the frontend.
+- npm, PostgreSQL, and a database connection. Prisma migrations require a direct database URL; a pooled URL can be used for runtime connections.
+- A Google Gemini API key.
+- A Firebase project with Google sign-in enabled, Firebase Admin service-account credentials for the server, and Firebase Web App configuration for the client.
+- For the production Compose deployment: Docker Engine with the Compose plugin, a DNS name, and inbound TCP ports 80 and 443.
 
-## Neon PostgreSQL & Environment Setup
+## Local development
 
-### 1. Neon Connection Strings
+1. Configure the backend environment:
 
-In your Neon Console:
-1. Copy the **pooled** connection string (hostname includes `-pooler` with `?sslmode=require`) into `DATABASE_URL`.
-2. Copy the **direct** (non-pooled) connection string into `DIRECT_URL` (used by Prisma Migrate).
+   ```bash
+   cd server
+   cp .env.example .env
+   ```
 
-### 2. Backend (`server/.env`)
+   Fill in `DATABASE_URL`, `DIRECT_URL`, `GEMINI_API_KEY`, `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, and `FIREBASE_PRIVATE_KEY`. Set `JWT_ACCESS_SECRET` to a unique secret (32 or more characters for production), and keep literal `\n` sequences in the quoted Firebase private key. Set `CLIENT_URL=http://localhost:5173`, `PORT=8000`, and `NODE_ENV=development` for the local client/server setup.
 
-Copy `server/.env.example` to `server/.env` and configure:
+2. Install backend dependencies and apply the checked-in migrations:
 
-```env
-PORT=8000
-NODE_ENV=development
-CLIENT_URL=http://localhost:5173
+   ```bash
+   npm ci
+   npm run prisma:migrate:deploy
+   npm run dev
+   ```
 
-# Neon Serverless PostgreSQL
-DATABASE_URL=postgresql://USER:PASSWORD@HOST-pooler/DBNAME?sslmode=require
-DIRECT_URL=postgresql://USER:PASSWORD@HOST/DBNAME?sslmode=require
+   The API listens on port 8000 with the environment above. Keep this terminal running.
 
-# JWT Secrets
-JWT_ACCESS_SECRET=your-super-secret-access-jwt-key-change-in-production
-JWT_REFRESH_SECRET=your-super-secret-refresh-jwt-key-change-in-production
+3. In a second terminal, configure and start the frontend:
 
-# Firebase Admin SDK
-FIREBASE_PROJECT_ID=your-firebase-project-id
-FIREBASE_CLIENT_EMAIL=firebase-adminsdk-xxxxx@your-project.iam.gserviceaccount.com
-FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nYOUR_PRIVATE_KEY_HERE\n-----END PRIVATE KEY-----\n"
+   ```bash
+   cd client
+   cp .env.example .env
+   ```
 
-# Google Gemini API
-GEMINI_API_KEY=your-gemini-api-key
-GEMINI_MODEL=gemini-2.5-flash-lite
+   Set `VITE_SERVER_URL=http://localhost:8000` and the required Firebase Web App values: `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, and `VITE_FIREBASE_APP_ID`. Then run:
 
-# Razorpay Credit Packs (optional — server boots without these; /api/payment/* returns 503 when unset)
-RAZORPAY_KEY_ID=rzp_test_xxxxxxxxxxxx
-RAZORPAY_KEY_SECRET=your-razorpay-key-secret
-RAZORPAY_WEBHOOK_SECRET=your-razorpay-webhook-secret
-```
+   ```bash
+   npm ci
+   npm run dev
+   ```
 
-> The server **validates its environment on boot** (`server/config/loadEnv.js` / `server/config/env.js`) and exits with a list of anything missing or malformed. In production, the JWT secret must be 32+ characters and not a placeholder. Keep `FIREBASE_PRIVATE_KEY` with literal `\n` escapes; the server converts `\\n` to newlines at runtime.
->
-> **Razorpay Webhooks & Policy Pages**: Point your Razorpay webhook to `POST <API_ORIGIN>/api/payment/webhook` (events: `payment.captured`, `payment.failed`) using the same `RAZORPAY_WEBHOOK_SECRET`. Public KYC policy pages are served at `/privacy-policy`, `/terms-of-service`, `/refund-policy`, and `/connect`.
+   Open the Vite URL printed in the terminal (normally `http://localhost:5173`). Add that origin to Firebase Authentication's authorized domains if needed.
 
-### 3. Frontend (`client/.env`)
+## Production deployment
 
-Copy `client/.env.example` to `client/.env` and configure:
+The Compose stack builds the API and frontend locally on the host architecture and runs the API behind Caddy. It supports ARM64 and x86-64 Docker hosts; there is no architecture-specific build step.
 
-```env
-VITE_SERVER_URL=http://localhost:8000
-VITE_FIREBASE_API_KEY=your-firebase-api-key
-VITE_FIREBASE_AUTH_DOMAIN=your-project.firebaseapp.com
-VITE_FIREBASE_PROJECT_ID=your-firebase-project-id
-VITE_FIREBASE_STORAGE_BUCKET=your-project.appspot.com
-VITE_FIREBASE_MESSAGING_SENDER_ID=123456789
-VITE_FIREBASE_APP_ID=1:123456789:web:abcdef123456
-```
+1. Clone the repository, configure DNS to point at the host, then set up the root environment file:
 
-## Installation & Development Commands
+   ```bash
+   cp .env.example .env
+   chmod 600 .env
+   ```
 
-```bash
-# Backend
-cd server
-npm install
-npx prisma generate
-npx prisma migrate deploy   # Applies SQL migrations to Neon PostgreSQL
-npm run dev                 # Starts Express with nodemon on PORT (default 8000)
+   Edit `.env` before starting services. Set `PUBLIC_URL` to the public HTTPS origin and `SITE_ADDRESS` to its bare hostname. Configure the PostgreSQL URLs, JWT secrets, Gemini key, Firebase Admin credentials, and required Firebase Web App build settings. Add the hostname to Firebase Authentication's authorized domains.
 
-# Optional: seed a demo candidate
-npm run prisma:seed
+2. Validate and start the stack:
 
-# Frontend (in a separate terminal)
-cd client
-npm install
-npm run dev                 # Starts Vite dev server on http://localhost:5173
-```
+   ```bash
+   docker compose config -q
+   docker compose up -d --build
+   ```
 
-## Testing, Linting & Production Build
+3. Check service status and the public API:
 
-```bash
-# Server automated tests (Jest + Supertest + relational Prisma test suite)
-cd server
-npm test
+   ```bash
+   docker compose ps
+   curl -fsS https://YOUR_DOMAIN/api/health
+   ```
 
-# Frontend lint & production build
-cd client
-npm run lint
-npm run build
-npm run preview
-```
+   Replace `YOUR_DOMAIN` with the same hostname configured in `.env`. The health endpoint returns HTTP 200 only when the API can reach PostgreSQL.
 
-## Legacy MongoDB Data Migration
+Caddy obtains and renews TLS certificates for a real `SITE_ADDRESS`. HTTPS is required in production: the server marks authentication cookies `Secure`, and browsers generally require a secure context for microphone access and `SpeechRecognition`. Keep ports 80 and 443 reachable so Caddy can issue/renew certificates and redirect HTTP to HTTPS. For same-site Caddy deployments, `COOKIE_SAME_SITE=lax` is appropriate.
 
-If migrating historical data from an existing MongoDB deployment to Neon PostgreSQL:
+**Database and storage:** PostgreSQL is external to this Compose file; it does not create a MongoDB service or database volume. Size and back up the PostgreSQL service for your expected users, interview history, and retention needs. Compose persists Caddy state in `caddy_data` and `caddy_config`; container JSON logs are capped at 10 MB per file and three files. Review your host's Docker image/build-cache storage separately.
 
-```bash
-cd server
-npm install --no-save mongodb
-MONGODB_URL="mongodb+srv://..." DATABASE_URL="postgresql://..." node scripts/migrate-mongo-to-neon.js --dry-run
-MONGODB_URL="mongodb+srv://..." DATABASE_URL="postgresql://..." node scripts/migrate-mongo-to-neon.js
-```
+See [DEPLOYMENT.md](./DEPLOYMENT.md) for DNS, firewall, environment, and deployment workflow details.
 
-The script uses deterministic UUIDs so it is safe to re-run without duplicating records and never modifies source MongoDB data.
+## Environment variables
 
-## Observability (Dash0)
+The table includes variables read by the application, frontend build, or root Compose configuration. **Required** refers to a production deployment; values supplied by Compose are identified in the default column. Do not commit populated secret values.
 
-The API sends traces, metrics and logs over OTLP to an OpenTelemetry Collector (`otelcol.yaml`), which adds host metrics and forwards everything to Dash0. Custom spans: `gemini.askAi` and `pdf.extractText`.
+| Variable | Required | Default | Description |
+| --- | :---: | --- | --- |
+| `DATABASE_URL` | Yes | None | PostgreSQL connection string used by Prisma at runtime. |
+| `DIRECT_URL` | Yes for migrations | None | Direct PostgreSQL URL used by Prisma migrations and required by the backend container startup script. |
+| `CLIENT_URL` | Yes (server) | None | Allowed browser origin(s), comma-separated. Compose sets it from `PUBLIC_URL`. |
+| `JWT_ACCESS_SECRET` | Yes | None | Access-token signing key; use a unique value of at least 32 characters in production. |
+| `JWT_REFRESH_SECRET` | No | Falls back to `JWT_SECRET` | Refresh-token signing key. Use a separate production secret. |
+| `JWT_SECRET` | No | None | Legacy signing-key fallback when the specific JWT secret is unset. |
+| `GEMINI_API_KEY` | Yes for AI | None | Google Gemini API key. |
+| `GEMINI_MODEL` | No | `gemini-3.5-flash-lite` | Primary Gemini model. |
+| `GEMINI_FALLBACK_MODELS` | No | None in server; Compose supplies fallback models | Comma-separated fallback model names. |
+| `AI_TIMEOUT_MS` | No | 45000 | Gemini request timeout in milliseconds. |
+| `AI_REQUEST_TIMEOUT_MS` | No | 45000 | Legacy alias used if `AI_TIMEOUT_MS` is unset. |
+| `AI_RETRY_DELAY_MS` | No | 1000 | Base delay in milliseconds for retrying transient AI request failures. |
+| `AI_STUDIO_MOCK_AI` | No | Enabled automatically when local AI configuration is missing | Internal local fallback flag; set to `true` to use mock AI responses. |
+| `FIREBASE_PROJECT_ID` | Yes | None | Firebase project identifier for Firebase Admin authentication. |
+| `FIREBASE_CLIENT_EMAIL` | Yes | None | Firebase Admin service-account email. |
+| `FIREBASE_PRIVATE_KEY` | Yes | None | Firebase Admin service-account private key; preserve literal `\n` escapes in environment files. |
+| `PORT` | No | `3000` (Compose: `8000`) | Express listening port. |
+| `NODE_ENV` | No | `development` | Runtime environment; Compose sets `production`. |
+| `COOKIE_SAME_SITE` | No | `lax` outside production; `none` in production (Compose defaults to `lax`) | Auth-cookie SameSite policy (`lax`, `strict`, or `none`). |
+| `ADMIN_EMAILS` | No | Repository-configured allowlist | Comma-separated email allowlist for admin assignment. |
+| `DEFAULT_ADMIN_EMAILS` | No | None | Optional additional/default admin email list used by auth configuration. |
+| `RAZORPAY_KEY_ID` | No | None | Enables Razorpay payment integration when payment configuration is complete. |
+| `RAZORPAY_KEY_SECRET` | No | None | Razorpay API secret. |
+| `RAZORPAY_WEBHOOK_SECRET` | No | None | Razorpay webhook signature secret. |
+| `REDIS_URL` | No | None | Optional shared rate-limit store; without it, rate limits are held in memory per API instance. |
+| `LOG_LEVEL` | No | `info` (`silent` in tests) | Pino log level. |
+| `SHUTDOWN_TIMEOUT_MS` | No | `10000` | Graceful-shutdown timeout. |
+| `STRICT_ENV` | No | `false` | Set to `true` to fail startup for invalid or missing configuration instead of using local fallback behavior. |
+| `PUBLIC_URL` | Yes (Compose) | Required by Compose; `.env.example` uses an example domain | Public origin used for the frontend API URL and server CORS origin. |
+| `SITE_ADDRESS` | No | `:80` | Caddy site address; use a real bare hostname for automatic HTTPS. |
+| `HTTP_PORT` | No | `80` | Host port mapped to Caddy HTTP. |
+| `HTTPS_PORT` | No | `443` | Host port mapped to Caddy HTTPS (TCP and UDP). |
+| `DASH0_OTLP_ENDPOINT` | No | Disabled | Enables the Compose OpenTelemetry collector export to the configured endpoint. |
+| `DASH0_AUTH_TOKEN` | No | Empty | Dash0 ingest token passed to the optional collector. |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | No | Disabled | OpenTelemetry export endpoint; Compose derives it when `DASH0_OTLP_ENDPOINT` is set. |
+| `OTEL_SERVICE_NAME` | No | `ai-mock-interview-api` | OpenTelemetry service name. |
+| `VITE_SERVER_URL` | Yes (frontend build) | Compose uses `PUBLIC_URL` | API base URL baked into the frontend build. |
+| `VITE_API_URL` | No | None | Legacy frontend alias for `VITE_SERVER_URL`. |
+| `VITE_FIREBASE_API_KEY` | Yes (frontend build) | None | Firebase Web App API key. |
+| `VITE_FIREBASE_AUTH_DOMAIN` | Yes (frontend build) | None | Firebase Web App auth domain. |
+| `VITE_FIREBASE_PROJECT_ID` | Yes (frontend build) | None | Firebase Web App project ID. |
+| `VITE_FIREBASE_APP_ID` | Yes (frontend build) | None | Firebase Web App application ID. |
+| `VITE_FIREBASE_STORAGE_BUCKET` | No | None | Optional Firebase Web App storage bucket setting. |
+| `VITE_FIREBASE_MESSAGING_SENDER_ID` | No | None | Optional Firebase Web App messaging sender ID. |
+| `VITE_BRAND_NAME` | No | `PrepVisor` | Frontend brand label. |
+| `VITE_SUPPORT_EMAIL` | No | Repository-configured support address | Support contact displayed by the frontend. |
+| `VITE_COOKIE_DOMAIN` | No | Browser default | Optional domain attribute for frontend auth-cookie configuration. |
+| `MONGODB_URL` | No | None | Source MongoDB URL used only by the optional legacy MongoDB-to-PostgreSQL migration script. |
+| `VERCEL` | No | Set by Vercel | Platform flag that changes frontend serving behavior. |
+| `VERCEL_PROJECT_PRODUCTION_URL` | No | Set by Vercel | Used to infer `CLIENT_URL` when deploying on Vercel. |
+| `VERCEL_URL` | No | Set by Vercel | Fallback Vercel hostname used to infer `CLIENT_URL`. |
 
-Set in the root `.env`, then run `docker compose up -d --build`:
+`VITE_*` values are public and embedded in the built client bundle; never put server secrets in them. Root `.env.example`, `client/.env.example`, and `server/.env.example` contain the configuration templates for their respective environments.
 
-```env
-DASH0_OTLP_ENDPOINT=   # OTLP/HTTP endpoint for your region, from Dash0 settings
-DASH0_AUTH_TOKEN=      # auth token with ingest rights
-```
+## API overview and verification
 
-Without `OTEL_EXPORTER_OTLP_ENDPOINT` the API runs with telemetry off. Outside Compose, start it with `npm start` (not `node server.js`) to load `server/instrumentation.js`. The Vercel deployment is not instrumented.
-
-### Dash0 MCP
-
-Lets an AI assistant query your telemetry. The URL is per region: `https://api.<region>.<cloud>.dash0.com/mcp` ([Dash0 MCP docs](https://www.dash0.com/docs/dash0/ai/mcp)).
-
-- **OAuth (interactive):** add the server without an `Authorization` header. In Claude Code: `claude mcp add --transport http dash0 <url>`, then `/mcp` to sign in.
-- **Token (CI or headless):** send `Authorization: Bearer <token>`. The token needs read access; an ingest-only token cannot query. Keep it in an environment variable, never in a committed `mcp.json`.
-
-## Production Deployment & Docker
-
-The production stack is a single-origin deployment behind **Caddy**:
-
-- `web` (Caddy) terminates HTTPS, serves the built Vite SPA, and proxies `/api/*`
-  to `backend` over the private Docker network.
-- `backend` (Express + Prisma) is not published to the host; it runs
-  `prisma migrate deploy` on startup.
-- TLS certificates persist in the `caddy_data` volume.
-
-### Deploy in four steps
-
-```bash
-# 1. Clone and configure
-cp .env.example .env
-# Edit .env: PUBLIC_URL, SITE_ADDRESS, DATABASE_URL, DIRECT_URL,
-# JWT secrets, GEMINI_API_KEY, Firebase Admin + Firebase web config.
-
-# 2. Point DNS at the server (A/AAAA record) and open ports 80 + 443.
-#    Add the domain to Firebase Console -> Authentication -> Authorized domains.
-
-# 3. Build and start
-docker compose up -d --build
-
-# 4. Verify
-docker compose ps
-curl -fsS https://YOUR_DOMAIN/api/health
-docker compose logs -f web backend
-```
-
-Caddy obtains a Let's Encrypt certificate automatically when `SITE_ADDRESS` is a
-real domain. For a local plain-HTTP run, set `PUBLIC_URL=http://localhost:8080`,
-`SITE_ADDRESS=:80`, `HTTP_PORT=8080`, `HTTPS_PORT=8443`, then use:
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
-```
-
-See [`DEPLOYMENT.md`](./DEPLOYMENT.md) for the full guide, updates, backups and
-troubleshooting. Docker support lives in `docker-compose.yml`, `server/Dockerfile`
-and `client/Dockerfile` (Caddy serves the SPA with history fallback).
-
-
-## CI/CD (GitHub Actions)
-
-`.github/workflows/deploy.yml` runs on every pull request to `main` and every push to `main`:
-
-- `test-server`: `npm ci && npm test` in `server/`
-- `test-client`: `npm ci && npm run lint && npm run build` in `client/`
-- `validate-compose`: copies `.env.example` to `.env` and runs `docker compose config -q`
-- `deploy`: only on a push to `main` (or a manual run on `main`) after all three pass. It SSHes into the VPS, runs `git fetch origin main && git reset --hard origin/main`, then `docker compose up -d --build --remove-orphans` (built natively on the ARM64 host), waits up to 60 s for the `backend` `/api/health` check to return 200, and prunes dangling images. Deploys are serialized with `concurrency: deploy-production`.
-
-### One-time setup
-
-1. On the VPS, clone the repo, create `.env` from `.env.example` (the deploy fails fast if it is missing), and make sure the deploy user is in the `docker` group (`sudo usermod -aG docker <user>`). Git on the VPS must be able to fetch `origin` without a prompt (public repo or a read-only deploy key).
-2. In **GitHub → Settings → Secrets and variables → Actions**, add:
-
-| Secret | Value |
+| Route group | Purpose |
 | --- | --- |
-| `VPS_HOST` | VPS hostname or IP |
-| `VPS_USER` | SSH user (in the `docker` group) |
-| `VPS_SSH_KEY` | Private key for that user (the public key goes in `~/.ssh/authorized_keys` on the VPS) |
-| `VPS_PORT` | SSH port (defaults to `22` if unset) |
-| `VPS_APP_DIR` | Absolute path of the clone on the VPS, where `.env` lives |
+| `/api/auth` | Google/demo sign-in, session, logout, and refresh endpoints. |
+| `/api/user` | Current user, profile/resume, activity, and referrals. |
+| `/api/interview` | Resume analysis, question generation, answer submission/transcription, reports, history, and dashboard data. |
+| `/api/resume` | Resume analysis endpoint. |
+| `/api/payment` | Credit packs, Razorpay order creation and verification, and webhook handling. |
+| `/api/admin` | Admin overview, user management, credit adjustments, and audit logs. |
+| `/api/health` | Database-aware health check for monitoring and deployment checks. |
+| `/api/csrf-token` | CSRF token for state-changing API requests. |
 
-Note: `.env` is never touched by a deploy, and the Docker volumes are kept. Database migrations are not run by the deploy; run `cd server && npx prisma migrate deploy` yourself when a release adds one.
+Run the current automated checks from the repository root:
+
+```bash
+cd server && npm test
+cd ../client && npm run lint && npm run build
+cd .. && docker compose config -q
+```
+
+The Compose configuration check expects a configured root `.env`; start from `.env.example` and fill in the required values.
+
+## Contributing
+
+Contributions are welcome:
+
+1. Fork the repository and create a focused feature branch from `main`.
+2. Install dependencies with `npm ci` in both `server/` and `client/`.
+3. Run the server tests, client lint/build, and Compose configuration check relevant to your changes.
+4. Open a pull request against `main`. Describe the behavior change, note any environment or migration changes, and include screenshots for visible UI changes.
+
+Keep pull requests scoped, add or update tests for behavior changes, and never commit credentials, populated `.env` files, or generated build artifacts.
+
+## Security
+
+Please report vulnerabilities privately using the process in [SECURITY.md](./SECURITY.md). Do not report security issues in public issues or pull requests.
+
+## License
+
+This repository is licensed under the [Apache License 2.0](./LICENSE).
