@@ -3,8 +3,11 @@ import {
   getCurrentUser,
   generateOrGetReferralCode,
   getReferralDashboard,
+  uploadProfileResume,
+  updateUserProfile,
 } from "../controllers/user.controller.js";
 import isAuth from "../middleware/isAuth.js";
+import { upload } from "../middleware/multer.js";
 import { sessionLimiter } from "../middleware/rateLimiter.js";
 
 const userRouter = express.Router();
@@ -12,5 +15,13 @@ const userRouter = express.Router();
 userRouter.get("/current-user", sessionLimiter, isAuth, getCurrentUser);
 userRouter.get("/referrals", sessionLimiter, isAuth, getReferralDashboard);
 userRouter.post("/referral-code", sessionLimiter, isAuth, generateOrGetReferralCode);
+userRouter.post(
+  "/profile/resume",
+  sessionLimiter,
+  isAuth,
+  upload.single("resume"),
+  uploadProfileResume,
+);
+userRouter.put("/profile", sessionLimiter, isAuth, updateUserProfile);
 
 export default userRouter;

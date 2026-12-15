@@ -73,8 +73,15 @@ model User {
   referralCode          String?   @unique @map("referral_code")
   referralCodeExpiresAt DateTime? @map("referral_code_expires_at") @db.Timestamptz(6)
   referredById          String?   @map("referred_by_id") @db.Uuid
-  referralCount Int       @default(0) @map("referral_count")
-  lastLoginAt   DateTime? @map("last_login_at") @db.Timestamptz(6)
+  referralCount          Int       @default(0) @map("referral_count")
+  profileTargetRole      String?   @map("profile_target_role")
+  profileExperienceLevel String?   @map("profile_experience_level")
+  profileSkills          Json      @default("[]") @map("profile_skills") @db.JsonB
+  profileProjects        Json      @default("[]") @map("profile_projects") @db.JsonB
+  profileEducation       String?   @map("profile_education")
+  profileResumeSummary   String?   @map("profile_resume_summary") @db.Text
+  profileResumeUpdatedAt DateTime? @map("profile_resume_updated_at") @db.Timestamptz(6)
+  lastLoginAt            DateTime? @map("last_login_at") @db.Timestamptz(6)
   createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
