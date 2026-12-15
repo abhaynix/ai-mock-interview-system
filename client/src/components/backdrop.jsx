@@ -23,7 +23,7 @@ export function GrainBackground({
     <div
       aria-hidden="true"
       className={cn(
-        'pointer-events-none inset-0 overflow-hidden bg-[#f6f1ec] dark:bg-[#0b0a09]',
+        'pointer-events-none inset-0 z-0 overflow-hidden bg-[#f6f1ec] dark:bg-[#0b0a09]',
         fixed ? 'fixed' : 'absolute',
         className,
       )}

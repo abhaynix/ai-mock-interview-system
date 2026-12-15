@@ -22,7 +22,7 @@ const currentYear = new Date().getFullYear();
 
 function Footer() {
   return (
-    <footer className="border-t border-border bg-card" role="contentinfo">
+    <footer className="relative z-10 border-t border-border bg-card" role="contentinfo">
       <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 md:py-14">
         <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-4 md:gap-12">
           <div className="space-y-3">
