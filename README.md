@@ -55,9 +55,16 @@ FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nYOUR_PRIVATE_KEY_HERE\n-----E
 # Google Gemini API
 GEMINI_API_KEY=your-gemini-api-key
 GEMINI_MODEL=gemini-2.5-flash-lite
+
+# Razorpay Credit Packs (optional — server boots without these; /api/payment/* returns 503 when unset)
+RAZORPAY_KEY_ID=rzp_test_xxxxxxxxxxxx
+RAZORPAY_KEY_SECRET=your-razorpay-key-secret
+RAZORPAY_WEBHOOK_SECRET=your-razorpay-webhook-secret
 ```
 
 > The server **validates its environment on boot** (`server/config/loadEnv.js` / `server/config/env.js`) and exits with a list of anything missing or malformed. In production, the JWT secret must be 32+ characters and not a placeholder. Keep `FIREBASE_PRIVATE_KEY` with literal `\n` escapes; the server converts `\\n` to newlines at runtime.
+>
+> **Razorpay Webhooks & Policy Pages**: Point your Razorpay webhook to `POST <API_ORIGIN>/api/payment/webhook` (events: `payment.captured`, `payment.failed`) using the same `RAZORPAY_WEBHOOK_SECRET`. Public KYC policy pages are served at `/privacy-policy`, `/terms-of-service`, `/refund-policy`, and `/connect`.
 
 ### 3. Frontend (`client/.env`)
 

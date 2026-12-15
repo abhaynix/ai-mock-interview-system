@@ -14,6 +14,10 @@ import InterviewHistory from "./pages/InterviewHistory.jsx";
 import Profile from "./pages/Profile.jsx";
 import AccountSettings from "./pages/AccountSettings.jsx";
 import ReportPage from "./pages/ReportPage.jsx";
+import PrivacyPolicy from "./pages/PrivacyPolicy.jsx";
+import TermsOfService from "./pages/TermsOfService.jsx";
+import RefundPolicy from "./pages/RefundPolicy.jsx";
+import Connect from "./pages/Connect.jsx";
 import { captureReferralFromSearch } from "./utils/referral";
 
 function App() {
@@ -48,6 +52,13 @@ function App() {
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/auth" element={<Auth />} />
+          <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+          <Route path="/terms-of-service" element={<TermsOfService />} />
+          <Route path="/refund-policy" element={<RefundPolicy />} />
+          <Route path="/connect" element={<Connect />} />
+          <Route path="/privacy" element={<Navigate to="/privacy-policy" replace />} />
+          <Route path="/terms" element={<Navigate to="/terms-of-service" replace />} />
+          <Route path="/contact" element={<Navigate to="/connect" replace />} />
           <Route
             path="/interview"
             element={

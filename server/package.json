@@ -45,6 +45,7 @@
     "pino-http": "^10.5.0",
     "prisma": "^6.19.3",
     "rate-limit-redis": "^6.0.2",
+    "razorpay": "^2.9.8",
     "redis": "^6.4.0",
     "uuid": "^14.0.3"
   },

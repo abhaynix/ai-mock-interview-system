@@ -57,6 +57,7 @@ export function createMockPrisma() {
     questions: [],
     answers: [],
     creditTransactions: [],
+    payments: [],
     refreshTokens: [],
   };
 
@@ -426,6 +427,87 @@ export function createMockPrisma() {
         return { count };
       },
     },
+    payment: {
+      create: async ({ data }) => {
+        const s = getState();
+        if (s.payments.some((p) => p.razorpayOrderId === data.razorpayOrderId)) {
+          throw makeP2002("razorpay_order_id");
+        }
+        if (
+          data.razorpayPaymentId &&
+          s.payments.some((p) => p.razorpayPaymentId === data.razorpayPaymentId)
+        ) {
+          throw makeP2002("razorpay_payment_id");
+        }
+        const now = new Date();
+        const row = {
+          id: data.id || crypto.randomUUID(),
+          userId: data.userId,
+          packId: data.packId,
+          amountPaise: data.amountPaise,
+          credits: data.credits,
+          razorpayOrderId: data.razorpayOrderId,
+          razorpayPaymentId: data.razorpayPaymentId ?? null,
+          status: data.status || "created",
+          createdAt: data.createdAt ?? now,
+          updatedAt: now,
+        };
+        s.payments.push(row);
+        return { ...row };
+      },
+      findUnique: async ({ where, select } = {}) => {
+        const s = getState();
+        const row = s.payments.find((p) => matchWhere(p, where)) || null;
+        return applySelect(row, select);
+      },
+      findFirst: async ({ where, select } = {}) => {
+        const s = getState();
+        const row = s.payments.find((p) => matchWhere(p, where)) || null;
+        return applySelect(row, select);
+      },
+      findMany: async ({ where } = {}) => {
+        const s = getState();
+        return s.payments.filter((p) => matchWhere(p, where)).map((p) => ({ ...p }));
+      },
+      update: async ({ where, data }) => {
+        const s = getState();
+        const idx = s.payments.findIndex((p) => matchWhere(p, where));
+        if (idx === -1) throw new Error("Payment not found");
+        const next = { ...s.payments[idx], ...data, updatedAt: new Date() };
+        if (
+          next.razorpayPaymentId &&
+          s.payments.some((p, i) => i !== idx && p.razorpayPaymentId === next.razorpayPaymentId)
+        ) {
+          throw makeP2002("razorpay_payment_id");
+        }
+        s.payments[idx] = next;
+        return { ...next };
+      },
+      updateMany: async ({ where, data }) => {
+        const s = getState();
+        let count = 0;
+        for (let i = 0; i < s.payments.length; i++) {
+          if (matchWhere(s.payments[i], where)) {
+            const next = { ...s.payments[i], ...data, updatedAt: new Date() };
+            if (
+              next.razorpayPaymentId &&
+              s.payments.some((p, idx) => idx !== i && p.razorpayPaymentId === next.razorpayPaymentId)
+            ) {
+              throw makeP2002("razorpay_payment_id");
+            }
+            s.payments[i] = next;
+            count += 1;
+          }
+        }
+        return { count };
+      },
+      deleteMany: async () => {
+        const s = getState();
+        const count = s.payments.length;
+        s.payments = [];
+        return { count };
+      },
+    },
     refreshToken: {
       create: async ({ data }) => {
         const s = getState();
@@ -505,6 +587,7 @@ export function createMockPrisma() {
       questions: [],
       answers: [],
       creditTransactions: [],
+      payments: [],
       refreshTokens: [],
     };
     healthOk = true;

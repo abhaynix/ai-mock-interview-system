@@ -45,9 +45,16 @@ enum AnswerStatus {
 enum CreditTransactionType {
   initial_grant
   referral_bonus
+  credit_purchase
   interview_deduction
   refund
   manual_adjustment
+}
+
+enum PaymentStatus {
+  created
+  paid
+  failed
 }
 
 model User {
@@ -72,6 +79,7 @@ model User {
   answers            Answer[]
   resumes            Resume[]
   creditTransactions CreditTransaction[]
+  payments           Payment[]
   refreshTokens      RefreshToken[]
 
   @@index([email])
@@ -215,4 +223,23 @@ model RefreshToken {
   @@index([userId, revokedAt])
   @@index([expiresAt])
   @@map("refresh_tokens")
+}
+
+model Payment {
+  id                String        @id @default(uuid()) @db.Uuid
+  userId            String        @map("user_id") @db.Uuid
+  packId            String        @map("pack_id")
+  amountPaise       Int           @map("amount_paise")
+  credits           Int
+  razorpayOrderId   String        @unique @map("razorpay_order_id")
+  razorpayPaymentId String?       @unique @map("razorpay_payment_id")
+  status            PaymentStatus @default(created)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([status])
+  @@map("payments")
 }

@@ -10,15 +10,17 @@ const navLinks = [
 ];
 
 const legalLinks = [
-  { label: "Privacy Policy", href: "#" },
-  { label: "Terms of Service", href: "#" },
+  { label: "Privacy Policy", to: "/privacy-policy" },
+  { label: "Terms of Service", to: "/terms-of-service" },
+  { label: "Refund Policy", to: "/refund-policy" },
+  { label: "Connect", to: "/connect" },
 ];
 
 const socialLinks = [
   { icon: BsTwitterX, label: "Twitter", href: "#" },
   { icon: BsLinkedin, label: "LinkedIn", href: "#" },
-  { icon: BsGithub, label: "GitHub", href: "#" },
-  { icon: BsEnvelope, label: "Email", href: "#" },
+  { icon: BsGithub, label: "GitHub", href: "https://github.com/abhaynix/ai-mock-interview-system" },
+  { icon: BsEnvelope, label: "Connect", to: "/connect" },
 ];
 
 const currentYear = new Date().getFullYear();
@@ -72,14 +74,14 @@ function Footer() {
             <h3 className="font-semibold text-gray-900 dark:text-gray-100 mb-4">Legal</h3>
             <ul className="space-y-3">
               {legalLinks.map((link) => (
-                <li key={link.label}>
-                  <a
-                    href={link.href}
-                    className="group relative inline-block text-gray-500 dark:text-gray-400 text-sm hover:text-green-600 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md px-1 -mx-1"
+                <li key={link.to}>
+                  <Link
+                    to={link.to}
+                    className="group relative inline-block text-gray-500 dark:text-gray-400 text-sm hover:text-green-600 dark:hover:text-emerald-400 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md px-1 -mx-1"
                   >
                     {link.label}
                     <span className="absolute -bottom-0.5 left-0 h-px w-0 bg-emerald-600 transition-all duration-200 group-hover:w-full" />
-                  </a>
+                  </Link>
                 </li>
               ))}
             </ul>
@@ -88,21 +90,34 @@ function Footer() {
           <div>
             <h3 className="font-semibold text-gray-900 dark:text-gray-100 mb-4">Connect</h3>
             <div className="flex gap-3">
-              {socialLinks.map((social) => (
-                <motion.a
-                  key={social.label}
-                  href={social.href}
-                  onClick={(e) => {
-                    if (social.href === "#") e.preventDefault();
-                  }}
-                  whileHover={{ scale: 1.08 }}
-                  whileTap={{ scale: 0.95 }}
-                  className="flex h-10 w-10 items-center justify-center rounded-xl bg-green-50 text-green-600 hover:bg-green-100 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
-                  aria-label={social.label}
-                >
-                  <social.icon size={18} />
-                </motion.a>
-              ))}
+              {socialLinks.map((social) =>
+                social.to ? (
+                  <Link
+                    key={social.label}
+                    to={social.to}
+                    className="flex h-10 w-10 items-center justify-center rounded-xl bg-green-50 dark:bg-emerald-950/40 text-green-600 dark:text-emerald-400 hover:bg-green-100 dark:hover:bg-emerald-900/50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+                    aria-label={social.label}
+                  >
+                    <social.icon size={18} />
+                  </Link>
+                ) : (
+                  <motion.a
+                    key={social.label}
+                    href={social.href}
+                    target={social.href !== "#" ? "_blank" : undefined}
+                    rel={social.href !== "#" ? "noopener noreferrer" : undefined}
+                    onClick={(e) => {
+                      if (social.href === "#") e.preventDefault();
+                    }}
+                    whileHover={{ scale: 1.08 }}
+                    whileTap={{ scale: 0.95 }}
+                    className="flex h-10 w-10 items-center justify-center rounded-xl bg-green-50 dark:bg-emerald-950/40 text-green-600 dark:text-emerald-400 hover:bg-green-100 dark:hover:bg-emerald-900/50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
+                    aria-label={social.label}
+                  >
+                    <social.icon size={18} />
+                  </motion.a>
+                ),
+              )}
             </div>
           </div>
         </div>
@@ -111,15 +126,15 @@ function Footer() {
           <p className="text-gray-500 dark:text-gray-400 text-sm">
             &copy; {currentYear} InterviewIQ.AI. All rights reserved.
           </p>
-          <div className="flex items-center gap-6">
+          <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
             {legalLinks.map((link) => (
-              <a
-                key={link.label}
-                href={link.href}
-                className="text-gray-500 dark:text-gray-400 text-sm hover:text-green-600 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md px-1 -mx-1"
+              <Link
+                key={link.to}
+                to={link.to}
+                className="text-gray-500 dark:text-gray-400 text-sm hover:text-green-600 dark:hover:text-emerald-400 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md px-1 -mx-1"
               >
                 {link.label}
-              </a>
+              </Link>
             ))}
           </div>
         </div>
