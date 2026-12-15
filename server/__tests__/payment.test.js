@@ -46,11 +46,9 @@ const app = createApp();
 
 async function csrfHeaders(cookies = []) {
   const csrfRes = await request(app).get("/api/csrf-token").set("Cookie", cookies);
-  const csrfCookie = (csrfRes.headers["set-cookie"] || [])
-    .map((c) => c.split(";")[0])
-    .find((c) => c.includes("x-csrf-token="));
+  const csrfCookies = (csrfRes.headers["set-cookie"] || []).map((c) => c.split(";")[0]);
   return {
-    Cookie: [...cookies, ...(csrfCookie ? [csrfCookie] : [])],
+    Cookie: [...cookies, ...csrfCookies],
     "x-csrf-token": csrfRes.body.csrfToken,
   };
 }

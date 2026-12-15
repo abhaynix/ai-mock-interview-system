@@ -1,26 +1,18 @@
-import { doubleCsrf } from "csrf-csrf";
 import { getCookieOptions } from "../config/cookies.js";
 
-const isProd = process.env.NODE_ENV === "production";
-const { sameSite, secure } = getCookieOptions(process.env);
+/**
+ * Returns stateless cookie options for `csurf({ cookie })`, aligned with the
+ * app's auth cookie attributes (`SameSite`, `Secure`, `HttpOnly`, `Path`).
+ */
+export function getCsrfCookieOptions(env = process.env) {
+  const isProd = env.NODE_ENV === "production";
+  const { sameSite, secure } = getCookieOptions(env);
 
-export const {
-  invalidCsrfTokenError,
-  generateCsrfToken,
-  doubleCsrfProtection,
-} = doubleCsrf({
-  getSecret: () =>
-    process.env.CSRF_SECRET ||
-    process.env.JWT_ACCESS_SECRET ||
-    process.env.JWT_SECRET ||
-    (isProd ? "" : "dev-csrf-secret"),
-  getSessionIdentifier: (req) => req.cookies?.token || "",
-  cookieName: isProd ? "__Host-psifi.x-csrf-token" : "x-csrf-token",
-  cookieOptions: {
-    sameSite,
-    secure,
+  return {
+    key: isProd ? "__Host-_csrf" : "_csrf",
     httpOnly: true,
+    secure,
+    sameSite,
     path: "/",
-  },
-  getCsrfTokenFromRequest: (req) => req.headers["x-csrf-token"],
-});
+  };
+}

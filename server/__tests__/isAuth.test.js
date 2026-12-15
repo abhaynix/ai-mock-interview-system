@@ -2,12 +2,13 @@ import request from 'supertest';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import jwt from 'jsonwebtoken';
+import csurf from 'csurf';
 import isAuth from '../middleware/isAuth.js';
-import { doubleCsrfProtection } from '../middleware/csrf.js';
+import { getCsrfCookieOptions } from '../middleware/csrf.js';
 
 const app = express();
 app.use(cookieParser());
-app.use(doubleCsrfProtection);
+app.use(csurf({ cookie: getCsrfCookieOptions() }));
 app.use(express.json());
 
 process.env.JWT_SECRET = 'test-secret';

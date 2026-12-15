@@ -120,14 +120,12 @@ describe('app behaviour', () => {
     const csrfRes = await request(app).get('/api/csrf-token');
     expect(csrfRes.status).toBe(200);
     expect(typeof csrfRes.body.csrfToken).toBe('string');
-    const csrfCookie = (csrfRes.headers['set-cookie'] || [])
-      .map((c) => c.split(';')[0])
-      .find((c) => c.includes('x-csrf-token='));
-    expect(csrfCookie).toBeTruthy();
+    const csrfCookies = (csrfRes.headers['set-cookie'] || []).map((c) => c.split(';')[0]);
+    expect(csrfCookies.some((c) => c.startsWith('_csrf='))).toBe(true);
 
     const allowed = await request(app)
       .post('/api/auth/google')
-      .set('Cookie', [csrfCookie])
+      .set('Cookie', csrfCookies)
       .set('x-csrf-token', csrfRes.body.csrfToken)
       .send({});
     expect(allowed.status).toBe(401);

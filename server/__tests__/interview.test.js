@@ -1,6 +1,7 @@
 import request from 'supertest';
 import express from 'express';
 import cookieParser from 'cookie-parser';
+import csurf from 'csurf';
 import jwt from 'jsonwebtoken';
 import fs from 'fs';
 import path from 'path';
@@ -39,22 +40,20 @@ jest.unstable_mockModule('../services/pdfText.js', () => ({
 const interviewRouter = (await import('../routers/interview.route.js')).default;
 const resumeRouter = (await import('../routers/resume.route.js')).default;
 const {
-  doubleCsrfProtection,
-  generateCsrfToken,
-  invalidCsrfTokenError,
+  getCsrfCookieOptions,
 } = await import('../middleware/csrf.js');
 
 const app = express();
 app.use(cookieParser());
-app.use(doubleCsrfProtection);
+app.use(csurf({ cookie: getCsrfCookieOptions() }));
 app.use(express.json({ limit: '256kb' }));
 app.get('/api/csrf-token', (req, res) => {
-  res.status(200).json({ csrfToken: generateCsrfToken(req, res) });
+  res.status(200).json({ csrfToken: req.csrfToken() });
 });
 app.use('/api/interview', interviewRouter);
 app.use('/api/resume', resumeRouter);
 app.use((err, req, res, next) => {
-  if (err === invalidCsrfTokenError || err.code === 'EBADCSRFTOKEN') {
+  if (err.code === 'EBADCSRFTOKEN') {
     return res.status(403).json({ message: 'Invalid CSRF token.' });
   }
   if (err.message === 'Only PDF files are allowed') {
@@ -68,11 +67,9 @@ app.use((err, req, res, next) => {
 
 async function csrfHeaders(cookies = []) {
   const csrfRes = await request(app).get('/api/csrf-token').set('Cookie', cookies);
-  const csrfCookie = (csrfRes.headers['set-cookie'] || [])
-    .map((c) => c.split(';')[0])
-    .find((c) => c.includes('x-csrf-token='));
+  const csrfCookies = (csrfRes.headers['set-cookie'] || []).map((c) => c.split(';')[0]);
   return {
-    Cookie: [...cookies, ...(csrfCookie ? [csrfCookie] : [])],
+    Cookie: [...cookies, ...csrfCookies],
     'x-csrf-token': csrfRes.body.csrfToken,
   };
 }
