@@ -15,6 +15,10 @@ services:
       NODE_ENV: production
       PORT: "8000"
       CLIENT_URL: ${CLIENT_URL:-http://localhost:3000}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otelcol:4318
+      OTEL_SERVICE_NAME: ai-mock-interview-api
+      # Only the collector needs the Dash0 token
+      DASH0_AUTH_TOKEN: ""
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     networks:
@@ -25,6 +29,21 @@ services:
       timeout: 5s
       retries: 3
       start_period: 20s
+
+  # No published ports: only containers on this network can send to it
+  otelcol:
+    image: otel/opentelemetry-collector-contrib:0.154.0
+    restart: unless-stopped
+    environment:
+      # The fallback keeps the collector running (exports just fail) when unset
+      DASH0_OTLP_ENDPOINT: ${DASH0_OTLP_ENDPOINT:-http://localhost:9}
+      DASH0_AUTH_TOKEN: ${DASH0_AUTH_TOKEN:-}
+    volumes:
+      - ./otelcol.yaml:/etc/otelcol-contrib/config.yaml:ro
+      - /proc:/hostfs/proc:ro
+      - /sys:/hostfs/sys:ro
+    networks:
+      - interview-network
 
   frontend:
     build:

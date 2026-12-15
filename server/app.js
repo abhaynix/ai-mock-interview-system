@@ -14,6 +14,8 @@ import userRouter from "./routers/user.route.js";
 import interviewRouter from "./routers/interview.route.js";
 import resumeRouter from "./routers/resume.route.js";
 import healthRouter from "./routers/health.route.js";
+import paymentRouter from "./routers/payment.route.js";
+import { handleRazorpayWebhook } from "./controllers/payment.controller.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -73,8 +75,6 @@ export function createApp({ appLogger = logger, ensureDb } = {}) {
   );
 
   app.use(cors(createCorsOptions(process.env.CLIENT_URL)));
-  app.use(express.json({ limit: "256kb" }));
-  app.use(cookieParser());
 
   if (typeof ensureDb === "function") {
     app.use((req, res, next) => {
@@ -84,10 +84,22 @@ export function createApp({ appLogger = logger, ensureDb } = {}) {
     });
   }
 
+  // Raw body webhook must be registered BEFORE express.json() so HMAC verification
+  // runs over the exact bytes signed by Razorpay.
+  app.post(
+    "/api/payment/webhook",
+    express.raw({ type: "application/json", limit: "256kb" }),
+    handleRazorpayWebhook,
+  );
+
+  app.use(express.json({ limit: "256kb" }));
+  app.use(cookieParser());
+
   app.use("/api/auth", authRouter);
   app.use("/api/user", userRouter);
   app.use("/api/interview", interviewRouter);
   app.use("/api/resume", resumeRouter);
+  app.use("/api/payment", paymentRouter);
   app.use("/api", healthRouter);
 
   // Serve built React frontend on the same origin for standalone Node/Docker runs.

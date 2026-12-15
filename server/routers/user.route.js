@@ -1,10 +1,11 @@
 import express from "express";
-import { getCurrentUser } from "../controllers/user.controller.js";
+import { getCurrentUser, generateOrGetReferralCode } from "../controllers/user.controller.js";
 import isAuth from "../middleware/isAuth.js";
 import { sessionLimiter } from "../middleware/rateLimiter.js";
 
 const userRouter = express.Router();
 
 userRouter.get("/current-user", isAuth, sessionLimiter, getCurrentUser);
+userRouter.post("/referral-code", isAuth, sessionLimiter, generateOrGetReferralCode);
 
 export default userRouter;

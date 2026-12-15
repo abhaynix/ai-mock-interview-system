@@ -5,7 +5,7 @@
   "main": "server.js",
   "scripts": {
     "dev": "nodemon server.js",
-    "start": "node server.js",
+    "start": "node --import ./instrumentation.js server.js",
     "postinstall": "prisma generate",
     "prisma:generate": "prisma generate",
     "prisma:migrate:dev": "prisma migrate dev",
@@ -19,6 +19,15 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/auto-instrumentations-node": "^0.84.1",
+    "@opentelemetry/exporter-logs-otlp-http": "^0.302.0",
+    "@opentelemetry/exporter-metrics-otlp-http": "^0.302.0",
+    "@opentelemetry/exporter-trace-otlp-http": "^0.302.0",
+    "@opentelemetry/instrumentation": "^0.302.0",
+    "@opentelemetry/sdk-logs": "^3.1.2",
+    "@opentelemetry/sdk-metrics": "^3.1.2",
+    "@opentelemetry/sdk-node": "^0.302.0",
     "@prisma/client": "^6.19.3",
     "axios": "^1.18.1",
     "cookie-parser": "^1.4.7",
@@ -36,6 +45,7 @@
     "pino-http": "^10.5.0",
     "prisma": "^6.19.3",
     "rate-limit-redis": "^6.0.2",
+    "razorpay": "^2.9.8",
     "redis": "^6.4.0",
     "uuid": "^14.0.3"
   },

@@ -55,9 +55,16 @@ FIREBASE_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----\nYOUR_PRIVATE_KEY_HERE\n-----E
 # Google Gemini API
 GEMINI_API_KEY=your-gemini-api-key
 GEMINI_MODEL=gemini-2.5-flash-lite
+
+# Razorpay Credit Packs (optional — server boots without these; /api/payment/* returns 503 when unset)
+RAZORPAY_KEY_ID=rzp_test_xxxxxxxxxxxx
+RAZORPAY_KEY_SECRET=your-razorpay-key-secret
+RAZORPAY_WEBHOOK_SECRET=your-razorpay-webhook-secret
 ```
 
 > The server **validates its environment on boot** (`server/config/loadEnv.js` / `server/config/env.js`) and exits with a list of anything missing or malformed. In production, the JWT secret must be 32+ characters and not a placeholder. Keep `FIREBASE_PRIVATE_KEY` with literal `\n` escapes; the server converts `\\n` to newlines at runtime.
+>
+> **Razorpay Webhooks & Policy Pages**: Point your Razorpay webhook to `POST <API_ORIGIN>/api/payment/webhook` (events: `payment.captured`, `payment.failed`) using the same `RAZORPAY_WEBHOOK_SECRET`. Public KYC policy pages are served at `/privacy-policy`, `/terms-of-service`, `/refund-policy`, and `/connect`.
 
 ### 3. Frontend (`client/.env`)
 
@@ -118,6 +125,26 @@ MONGODB_URL="mongodb+srv://..." DATABASE_URL="postgresql://..." node scripts/mig
 ```
 
 The script uses deterministic UUIDs so it is safe to re-run without duplicating records and never modifies source MongoDB data.
+
+## Observability (Dash0)
+
+The API sends traces, metrics and logs over OTLP to an OpenTelemetry Collector (`otelcol.yaml`), which adds host metrics and forwards everything to Dash0. Custom spans: `gemini.askAi` and `pdf.extractText`.
+
+Set in the root `.env`, then run `docker compose up -d --build`:
+
+```env
+DASH0_OTLP_ENDPOINT=   # OTLP/HTTP endpoint for your region, from Dash0 settings
+DASH0_AUTH_TOKEN=      # auth token with ingest rights
+```
+
+Without `OTEL_EXPORTER_OTLP_ENDPOINT` the API runs with telemetry off. Outside Compose, start it with `npm start` (not `node server.js`) to load `server/instrumentation.js`. The Vercel deployment is not instrumented.
+
+### Dash0 MCP
+
+Lets an AI assistant query your telemetry. The URL is per region: `https://api.<region>.<cloud>.dash0.com/mcp` ([Dash0 MCP docs](https://www.dash0.com/docs/dash0/ai/mcp)).
+
+- **OAuth (interactive):** add the server without an `Authorization` header. In Claude Code: `claude mcp add --transport http dash0 <url>`, then `/mcp` to sign in.
+- **Token (CI or headless):** send `Authorization: Bearer <token>`. The token needs read access; an ingest-only token cannot query. Keep it in an environment variable, never in a committed `mcp.json`.
 
 ## Production Deployment & Docker
 

@@ -1,8 +1,11 @@
 // Bounded queue in front of the PDF worker, so a burst of uploads cannot take
 // every core or all the memory.
 import { Worker } from "worker_threads";
+import { SpanStatusCode, trace } from "@opentelemetry/api";
 
 const WORKER_URL = new URL("./pdfText.worker.js", import.meta.url);
+
+const tracer = trace.getTracer("ai-mock-interview-api");
 
 const fail = (name, message) => Object.assign(new Error(message), { name });
 
@@ -54,13 +57,31 @@ export function createPdfExtractor({
     }
   };
 
-  return function extractPdfText(buffer) {
+  const enqueue = (buffer) => {
     if (active < concurrency) return start(buffer);
     if (waiting.length >= maxQueued) {
       return Promise.reject(fail("PdfBusyError", "PDF parsing queue is full"));
     }
     return new Promise((resolve, reject) => {
       waiting.push(() => start(buffer).then(resolve, reject));
+    });
+  };
+
+  // The span covers time spent queued as well as parsing
+  return function extractPdfText(buffer) {
+    return tracer.startActiveSpan("pdf.extractText", async (span) => {
+      const startedAt = performance.now();
+      span.setAttribute("queue.length", waiting.length);
+      try {
+        return await enqueue(buffer);
+      } catch (error) {
+        span.setAttribute("error.type", error.name);
+        span.setStatus({ code: SpanStatusCode.ERROR });
+        throw error;
+      } finally {
+        span.setAttribute("pdf.duration_ms", Math.round(performance.now() - startedAt));
+        span.end();
+      }
     });
   };
 }

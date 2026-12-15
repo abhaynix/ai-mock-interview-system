@@ -85,7 +85,9 @@ const config = {
   },
 
   app: {
-    name: "InterviewIQ_AI",
+    name: readVar("VITE_BRAND_NAME") || "InterviewIQ_AI",
+    brandName: readVar("VITE_BRAND_NAME") || "InterviewIQ.AI",
+    supportEmail: readVar("VITE_SUPPORT_EMAIL") || "support@abhay.runs-on.dev",
     defaultCredits: 100,
   },
 };

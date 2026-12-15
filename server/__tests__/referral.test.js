@@ -1,0 +1,311 @@
+import request from "supertest";
+import express from "express";
+import cookieParser from "cookie-parser";
+import jwt from "jsonwebtoken";
+import { jest } from "@jest/globals";
+import { createMockPrisma } from "./helpers/mockPrisma.js";
+
+const mockPrisma = createMockPrisma();
+jest.unstable_mockModule("../config/prisma.js", () => ({
+  default: mockPrisma,
+  prisma: mockPrisma,
+  connectDB: jest.fn(),
+  disconnectDB: jest.fn(),
+  checkDatabaseHealth: jest.fn(async () => ({ ok: true })),
+}));
+
+const mockVerifyIdToken = jest.fn();
+jest.unstable_mockModule("firebase-admin/app", () => ({
+  initializeApp: jest.fn(),
+  cert: jest.fn(),
+  getApps: jest.fn(() => [{}]),
+}));
+
+jest.unstable_mockModule("firebase-admin/auth", () => ({
+  getAuth: jest.fn(() => ({
+    verifyIdToken: mockVerifyIdToken,
+  })),
+}));
+
+const { googleAuth } = await import("../controllers/auth.controller.js");
+const userRouter = (await import("../routers/user.route.js")).default;
+const {
+  generateReferralCode,
+  normalizeReferralCode,
+  isSelfReferral,
+  REFERRAL_BONUS_CREDITS,
+  DEFAULT_INITIAL_CREDITS,
+} = await import("../utils/referral.js");
+
+const app = express();
+app.use(cookieParser());
+app.use(express.json());
+app.post("/api/auth/google", googleAuth);
+app.use("/api/user", userRouter);
+
+function signAccessToken(userId, role = "user") {
+  return jwt.sign({ userId, role, type: "access" }, process.env.JWT_SECRET);
+}
+
+beforeAll(() => {
+  process.env.JWT_SECRET = "test-referral-secret-123";
+});
+
+beforeEach(() => {
+  mockPrisma.__reset();
+  jest.clearAllMocks();
+});
+
+describe("Referral helpers", () => {
+  it("generates 8-character URL-safe alphanumeric codes", () => {
+    const code = generateReferralCode();
+    expect(code).toMatch(/^[A-Z0-9]{8}$/);
+  });
+
+  it("normalizes valid referral codes and rejects malformed or non-string values", () => {
+    expect(normalizeReferralCode("  ABCD1234  ")).toBe("ABCD1234");
+    expect(normalizeReferralCode("")).toBeNull();
+    expect(normalizeReferralCode("ab")).toBeNull();
+    expect(normalizeReferralCode("bad code!")).toBeNull();
+    expect(normalizeReferralCode({ $ne: null })).toBeNull();
+    expect(normalizeReferralCode(12345678)).toBeNull();
+  });
+
+  it("detects self-referrals case-insensitively", () => {
+    expect(isSelfReferral("Alice@Example.com", "alice@example.com")).toBe(true);
+    expect(isSelfReferral("alice@example.com", "bob@example.com")).toBe(false);
+  });
+});
+
+describe("POST /api/user/referral-code & GET /api/user/current-user", () => {
+  it("requires authentication", async () => {
+    const res = await request(app).post("/api/user/referral-code");
+    expect(res.status).toBe(401);
+  });
+
+  it("rejects deactivated users with 401", async () => {
+    const user = await mockPrisma.user.create({
+      data: { name: "Inactive", email: "inactive@example.com", isActive: false },
+    });
+
+    const res = await request(app)
+      .post("/api/user/referral-code")
+      .set("Cookie", [`token=${signAccessToken(user.id)}`]);
+
+    expect(res.status).toBe(401);
+  });
+
+  it("generates a referral code once and returns the exact same code on repeat calls", async () => {
+    const user = await mockPrisma.user.create({
+      data: { name: "Alice", email: "alice@example.com", isActive: true },
+    });
+    const cookie = `token=${signAccessToken(user.id)}`;
+
+    const beforeRes = await request(app)
+      .get("/api/user/current-user")
+      .set("Cookie", [cookie]);
+    expect(beforeRes.status).toBe(200);
+    expect(beforeRes.body.referralCode).toBeNull();
+    expect(beforeRes.body.referralCount).toBe(0);
+
+    const firstRes = await request(app)
+      .post("/api/user/referral-code")
+      .set("Cookie", [cookie]);
+    expect(firstRes.status).toBe(200);
+    expect(firstRes.body.referralCode).toMatch(/^[A-Z0-9]{8}$/);
+    expect(firstRes.body.referralCount).toBe(0);
+
+    const secondRes = await request(app)
+      .post("/api/user/referral-code")
+      .set("Cookie", [cookie]);
+    expect(secondRes.status).toBe(200);
+    expect(secondRes.body.referralCode).toBe(firstRes.body.referralCode);
+    expect(secondRes.body.referralCount).toBe(0);
+
+    const afterRes = await request(app)
+      .get("/api/user/current-user")
+      .set("Cookie", [cookie]);
+    expect(afterRes.status).toBe(200);
+    expect(afterRes.body.referralCode).toBe(firstRes.body.referralCode);
+    expect(afterRes.body.referralCount).toBe(0);
+  });
+});
+
+describe("POST /api/auth/google referral credit bonus", () => {
+  it("grants +200 bonus credits to both the new user and the referrer, sets referredById, and increments referrer referralCount", async () => {
+    const referrer = await mockPrisma.user.create({
+      data: {
+        name: "Referrer",
+        email: "referrer@example.com",
+        credits: 100,
+        referralCode: "FRIEND88",
+        referralCount: 0,
+        isActive: true,
+      },
+    });
+
+    mockVerifyIdToken.mockResolvedValue({
+      email: "newfriend@example.com",
+      email_verified: true,
+      uid: "fb-new-friend",
+      name: "New Friend",
+      picture: "https://example.com/friend.png",
+    });
+
+    const res = await request(app)
+      .post("/api/auth/google")
+      .send({
+        idToken: "valid-token",
+        referralCode: "  FRIEND88  ",
+        bonusCredits: 999999,
+        credits: 999999,
+      });
+
+    expect(res.status).toBe(200);
+    expect(res.body.credits).toBe(DEFAULT_INITIAL_CREDITS + REFERRAL_BONUS_CREDITS);
+    expect(res.body.referralBonusGranted).toBe(true);
+
+    const createdUser = await mockPrisma.user.findUnique({ where: { id: res.body.id } });
+    expect(createdUser.referredById).toBe(referrer.id);
+    expect(createdUser.credits).toBe(300);
+
+    const updatedReferrer = await mockPrisma.user.findUnique({ where: { id: referrer.id } });
+    expect(updatedReferrer.referralCount).toBe(1);
+    expect(updatedReferrer.credits).toBe(100 + REFERRAL_BONUS_CREDITS);
+
+    const newUserTxns = await mockPrisma.creditTransaction.findMany({
+      where: { userId: createdUser.id },
+    });
+    expect(newUserTxns).toHaveLength(2);
+    expect(newUserTxns.find((t) => t.transactionType === "initial_grant")?.amount).toBe(100);
+    expect(newUserTxns.find((t) => t.transactionType === "referral_bonus")?.amount).toBe(200);
+
+    const referrerTxns = await mockPrisma.creditTransaction.findMany({
+      where: { userId: referrer.id },
+    });
+    expect(referrerTxns).toHaveLength(1);
+    expect(referrerTxns[0].transactionType).toBe("referral_bonus");
+    expect(referrerTxns[0].amount).toBe(200);
+    expect(referrerTxns[0].idempotencyKey).toBe(`referrer-bonus:${referrer.id}:${createdUser.id}`);
+  });
+
+  it("does NOT grant +200 credits to either user when an existing user logs in with a referralCode", async () => {
+    const referrer = await mockPrisma.user.create({
+      data: {
+        name: "Referrer",
+        email: "referrer@example.com",
+        credits: 100,
+        referralCode: "FRIEND88",
+        referralCount: 2,
+        isActive: true,
+      },
+    });
+
+    const existing = await mockPrisma.user.create({
+      data: {
+        name: "Existing User",
+        email: "existing@example.com",
+        firebaseUid: "fb-existing",
+        credits: 100,
+        isActive: true,
+      },
+    });
+
+    mockVerifyIdToken.mockResolvedValue({
+      email: "existing@example.com",
+      email_verified: true,
+      uid: "fb-existing",
+      name: "Existing User",
+    });
+
+    const res = await request(app)
+      .post("/api/auth/google")
+      .send({ idToken: "valid-token", referralCode: "FRIEND88" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.credits).toBe(100);
+    expect(res.body.referralBonusGranted).toBe(false);
+
+    const reloadedExisting = await mockPrisma.user.findUnique({ where: { id: existing.id } });
+    expect(reloadedExisting.credits).toBe(100);
+    expect(reloadedExisting.referredById).toBeNull();
+
+    const reloadedReferrer = await mockPrisma.user.findUnique({ where: { id: referrer.id } });
+    expect(reloadedReferrer.referralCount).toBe(2);
+    expect(reloadedReferrer.credits).toBe(100);
+
+    const referrerTxns = await mockPrisma.creditTransaction.findMany({
+      where: { userId: referrer.id },
+    });
+    expect(referrerTxns).toHaveLength(0);
+  });
+
+  it("safely ignores invalid, non-existent, inactive, and malformed referral codes without failing signup", async () => {
+    await mockPrisma.user.create({
+      data: {
+        name: "Inactive Referrer",
+        email: "inactive-ref@example.com",
+        referralCode: "DEADCODE",
+        isActive: false,
+      },
+    });
+
+    const cases = [
+      { email: "user1@example.com", uid: "uid-1", referralCode: "NOPE9999" },
+      { email: "user2@example.com", uid: "uid-2", referralCode: "DEADCODE" },
+      { email: "user3@example.com", uid: "uid-3", referralCode: { $ne: null } },
+      { email: "user4@example.com", uid: "uid-4", referralCode: "bad code; DROP TABLE users;" },
+    ];
+
+    for (const testCase of cases) {
+      mockVerifyIdToken.mockResolvedValueOnce({
+        email: testCase.email,
+        email_verified: true,
+        uid: testCase.uid,
+        name: "Test Candidate",
+      });
+
+      const res = await request(app)
+        .post("/api/auth/google")
+        .send({ idToken: "valid-token", referralCode: testCase.referralCode });
+
+      expect(res.status).toBe(200);
+      expect(res.body.credits).toBe(100);
+      expect(res.body.referralBonusGranted).toBe(false);
+
+      const user = await mockPrisma.user.findUnique({ where: { id: res.body.id } });
+      expect(user.referredById).toBeNull();
+    }
+  });
+
+  it("rejects self-referral if a referrer email matches the signing-up email", async () => {
+    // Simulate a case where a referral code belongs to the same email (e.g. via normalized email check)
+    const originalFindFirst = mockPrisma.user.findFirst;
+    const findFirstSpy = jest.spyOn(mockPrisma.user, "findFirst");
+
+    // First call in googleAuth checks existing user -> null; second call in tx looks up referrer -> same email
+    findFirstSpy
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: "11111111-1111-4111-8111-111111111111", email: "self@example.com" });
+
+    mockVerifyIdToken.mockResolvedValue({
+      email: "self@example.com",
+      email_verified: true,
+      uid: "fb-self",
+      name: "Self User",
+    });
+
+    const res = await request(app)
+      .post("/api/auth/google")
+      .send({ idToken: "valid-token", referralCode: "SELFCODE" });
+
+    findFirstSpy.mockImplementation(originalFindFirst);
+
+    expect(res.status).toBe(200);
+    expect(res.body.credits).toBe(100);
+    expect(res.body.referralBonusGranted).toBe(false);
+
+    const created = await mockPrisma.user.findUnique({ where: { id: res.body.id } });
+    expect(created.referredById).toBeNull();
+  });
+});

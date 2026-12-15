@@ -1,3 +1,4 @@
+import { isSpanContextValid, trace } from "@opentelemetry/api";
 import pino from "pino";
 
 // Structured JSON logs (one object per line) for log shippers. Secrets must
@@ -6,7 +7,16 @@ import pino from "pino";
 // in app.js.
 const defaultLevel = process.env.NODE_ENV === "test" ? "silent" : "info";
 
+// Lets a log line be joined to its trace. Empty when tracing is off.
+export const traceContext = () => {
+  const context = trace.getActiveSpan()?.spanContext();
+  return context && isSpanContextValid(context)
+    ? { trace_id: context.traceId, span_id: context.spanId }
+    : {};
+};
+
 const logger = pino({
+  mixin: traceContext,
   level: process.env.LOG_LEVEL || defaultLevel,
   base: { service: "ai-mock-interview-api" },
   timestamp: pino.stdTimeFunctions.isoTime,

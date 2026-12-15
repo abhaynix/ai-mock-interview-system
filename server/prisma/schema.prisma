@@ -44,9 +44,17 @@ enum AnswerStatus {
 
 enum CreditTransactionType {
   initial_grant
+  referral_bonus
+  credit_purchase
   interview_deduction
   refund
   manual_adjustment
+}
+
+enum PaymentStatus {
+  created
+  paid
+  failed
 }
 
 model User {
@@ -55,21 +63,29 @@ model User {
   name         String
   email        String    @unique
   profileImage String?   @map("profile_image")
-  credits      Int       @default(100)
-  role         UserRole  @default(user)
-  isActive     Boolean   @default(true) @map("is_active")
-  lastLoginAt  DateTime? @map("last_login_at") @db.Timestamptz(6)
-  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  credits       Int       @default(100)
+  role          UserRole  @default(user)
+  isActive      Boolean   @default(true) @map("is_active")
+  referralCode  String?   @unique @map("referral_code")
+  referredById  String?   @map("referred_by_id") @db.Uuid
+  referralCount Int       @default(0) @map("referral_count")
+  lastLoginAt   DateTime? @map("last_login_at") @db.Timestamptz(6)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  referredBy         User?               @relation("UserReferrals", fields: [referredById], references: [id], onDelete: SetNull)
+  referredUsers      User[]              @relation("UserReferrals")
   interviews         Interview[]
   answers            Answer[]
   resumes            Resume[]
   creditTransactions CreditTransaction[]
+  payments           Payment[]
   refreshTokens      RefreshToken[]
 
   @@index([email])
   @@index([firebaseUid])
+  @@index([referralCode])
+  @@index([referredById])
   @@index([createdAt(sort: Desc)])
   @@index([isActive])
   @@map("users")
@@ -207,4 +223,23 @@ model RefreshToken {
   @@index([userId, revokedAt])
   @@index([expiresAt])
   @@map("refresh_tokens")
+}
+
+model Payment {
+  id                String        @id @default(uuid()) @db.Uuid
+  userId            String        @map("user_id") @db.Uuid
+  packId            String        @map("pack_id")
+  amountPaise       Int           @map("amount_paise")
+  credits           Int
+  razorpayOrderId   String        @unique @map("razorpay_order_id")
+  razorpayPaymentId String?       @unique @map("razorpay_payment_id")
+  status            PaymentStatus @default(created)
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([status])
+  @@map("payments")
 }

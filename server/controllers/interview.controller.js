@@ -1,9 +1,9 @@
 import fs from "fs";
 import path from "path";
-import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf.mjs";
 import prisma from "../config/prisma.js";
 import { isValidUuid } from "../config/token.js";
 import { askAi, parseAiJson } from "../services/openRouter.service.js";
+import { extractPdfText } from "../services/pdfText.js";
 
 const UPLOAD_ROOT = path.resolve(process.cwd(), "public");
 
@@ -235,23 +235,8 @@ export const analyzeResume = async (req, res) => {
       return res.status(400).json({ message: "Only PDF files are allowed" });
     }
 
-    const uint8Array = new Uint8Array(fileBuffer);
-    const pdf = await pdfjsLib.getDocument({ data: uint8Array }).promise;
-
-    const pagePromises = Array.from({ length: pdf.numPages }, (_, i) => {
-      const pageNum = i + 1;
-      return pdf.getPage(pageNum).then(async (page) => {
-        const content = await page.getTextContent();
-        return content.items.map((item) => item.str).join(" ");
-      });
-    });
-
-    const pagesTexts = await Promise.all(pagePromises);
-    const resumeText = pagesTexts
-      .join("\n")
-      .replace(/\s+/g, " ")
-      .trim()
-      .slice(0, MAX_RESUME_TEXT_LENGTH);
+    // Parsed in a worker thread so uploads do not stall other requests
+    const resumeText = (await extractPdfText(fileBuffer)).slice(0, MAX_RESUME_TEXT_LENGTH);
 
     if (!resumeText) {
       return res.status(422).json({ message: "Could not extract text from PDF" });
@@ -313,7 +298,11 @@ export const analyzeResume = async (req, res) => {
   } catch (error) {
     console.error("Resume analysis error:", error.message);
 
-    if (error?.name === "InvalidPDFException" || /Invalid PDF/i.test(error.message || "")) {
+    if (error?.name === "PdfBusyError") {
+      return res.status(503).json({ message: "Server is busy. Please try again in a moment." });
+    }
+
+    if (["InvalidPDFException", "PasswordException", "PdfTimeoutError"].includes(error?.name) || /Invalid PDF/i.test(error.message || "")) {
       return res.status(422).json({ message: "Could not read the PDF. Please upload a valid PDF resume." });
     }
 

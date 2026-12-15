@@ -7,11 +7,11 @@ import { FaMicrophone, FaMicrophoneSlash, FaVolumeMute, FaVolumeUp } from "react
 import { ImSpinner2 } from "react-icons/im";
 import api from "../api";
 import { BsArrowRight } from "react-icons/bs";
-import { Toaster, toast } from "sonner";
+import { toast } from "sonner";
 
 const DIFFICULTY_STYLES = {
-  easy: "bg-emerald-50 text-emerald-700 border-emerald-200",
-  medium: "bg-amber-50 text-amber-700 border-amber-200",
+  easy: "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800",
+  medium: "bg-amber-50 dark:bg-amber-950/30 text-amber-700 border-amber-200 dark:border-amber-800",
   hard: "bg-rose-50 text-rose-700 border-rose-200",
 };
 
@@ -838,22 +838,22 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
   const answerLength = displayAnswer.length;
   const counterTone =
     answerLength >= MAX_ANSWER_LENGTH
-      ? "text-red-600 font-semibold"
+      ? "text-red-600 dark:text-red-400 font-semibold"
       : answerLength >= MAX_ANSWER_LENGTH * 0.9
-        ? "text-amber-600 font-semibold"
+        ? "text-amber-600 dark:text-amber-400 font-semibold"
         : "text-gray-400";
 
   let voiceStatus;
   if (!voiceSupported) {
-    voiceStatus = { label: "Voice Unavailable — Type Below", dot: "bg-gray-400", text: "text-gray-600", pulse: false };
+    voiceStatus = { label: "Voice Unavailable — Type Below", dot: "bg-gray-400", text: "text-gray-600 dark:text-gray-400", pulse: false };
   } else if (isAIPlaying) {
-    voiceStatus = { label: "AI Speaking", dot: "bg-emerald-500", text: "text-emerald-700", pulse: false };
+    voiceStatus = { label: "AI Speaking", dot: "bg-emerald-500", text: "text-emerald-700 dark:text-emerald-400", pulse: false };
   } else if (!isMicOn) {
-    voiceStatus = { label: "Mic Muted", dot: "bg-gray-400", text: "text-gray-600", pulse: false };
+    voiceStatus = { label: "Mic Muted", dot: "bg-gray-400", text: "text-gray-600 dark:text-gray-400", pulse: false };
   } else if (isListening) {
-    voiceStatus = { label: "Listening", dot: "bg-emerald-500", text: "text-emerald-700", pulse: true };
+    voiceStatus = { label: "Listening", dot: "bg-emerald-500", text: "text-emerald-700 dark:text-emerald-400", pulse: true };
   } else {
-    voiceStatus = { label: "Mic Ready", dot: "bg-emerald-300", text: "text-gray-600", pulse: false };
+    voiceStatus = { label: "Mic Ready", dot: "bg-emerald-300", text: "text-gray-600 dark:text-gray-400", pulse: false };
   }
 
   const handleAnswerKeyDown = (e) => {
@@ -865,16 +865,15 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
 
   const difficultyClass =
     DIFFICULTY_STYLES[currentQuestion?.difficulty] ||
-    "bg-gray-100 text-gray-700 border-gray-200";
+    "bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-gray-700";
   const progressPercent = Math.round(((currentIndex + 1) / totalQuestions) * 100);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-teal-100 flex items-center justify-center p-4 sm:p-6">
-      <Toaster position="top-center" />
-      <div className="w-full max-w-[1400px] min-h-[80vh] bg-white rounded-3xl shadow-2xl border border-gray-200 flex flex-col lg:flex-row overflow-hidden">
+    <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-teal-100 dark:from-gray-950 dark:via-gray-900 dark:to-emerald-950/50 flex items-center justify-center p-4 sm:p-6">
+      <div className="w-full max-w-[1400px] min-h-[80vh] bg-white dark:bg-gray-900 rounded-3xl shadow-2xl border border-gray-200 dark:border-gray-700 flex flex-col lg:flex-row overflow-hidden">
         {/* Left Section */}
-        <div className="w-full lg:w-[35%] bg-white flex flex-col items-center p-6 space-y-6 border-b lg:border-b-0 lg:border-r border-gray-200">
-          <div className="w-full max-w-md aspect-video bg-black rounded-2xl overflow-hidden shadow-xl">
+        <div className="w-full lg:w-[35%] bg-white dark:bg-gray-900 flex flex-col items-center p-6 space-y-6 border-b lg:border-b-0 lg:border-r border-gray-200 dark:border-gray-700">
+          <div className="w-full max-w-md aspect-video bg-black dark:bg-gray-700 rounded-2xl overflow-hidden shadow-xl">
             <video
               src={videoSource}
               key={videoSource}
@@ -888,61 +887,61 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
           </div>
 
           {subtitle && (
-            <div className="w-full max-w-md rounded-xl bg-emerald-50/70 border border-emerald-100 px-4 py-3">
-              <p className="text-center text-gray-700 text-sm font-medium leading-relaxed">
+            <div className="w-full max-w-md rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900 px-4 py-3">
+              <p className="text-center text-gray-700 dark:text-gray-300 text-sm font-medium leading-relaxed">
                 {subtitle}
               </p>
             </div>
           )}
 
-          <div className="w-full max-w-md bg-white border border-gray-200 rounded-2xl shadow-md p-6 space-y-5">
+          <div className="w-full max-w-md bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-2xl shadow-md p-6 space-y-5">
             <div className="flex justify-between items-center gap-2">
-              <span className="text-sm text-gray-500">Interview Status</span>
+              <span className="text-sm text-gray-500 dark:text-gray-400">Interview Status</span>
               <div className="flex items-center gap-2">
                 {isAIPlaying ? (
-                  <span className="text-xs font-semibold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-full">
+                  <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 rounded-full">
                     AI Speaking…
                   </span>
                 ) : isListening ? (
-                  <span className="text-xs font-semibold text-emerald-700 bg-emerald-100 px-2.5 py-1 rounded-full">
+                  <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-900/40 px-2.5 py-1 rounded-full">
                     Listening…
                   </span>
                 ) : isAnswerPhase ? (
-                  <span className="text-xs font-medium text-gray-600 bg-gray-100 px-2.5 py-1 rounded-full">
+                  <span className="text-xs font-medium text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 px-2.5 py-1 rounded-full">
                     Your Turn
                   </span>
                 ) : (
-                  <span className="text-xs font-medium text-gray-500">Preparing…</span>
+                  <span className="text-xs font-medium text-gray-500 dark:text-gray-400">Preparing…</span>
                 )}
                 <button
                   type="button"
                   onClick={toggleVoiceMute}
                   aria-label={isVoiceMuted ? "Unmute AI voice" : "Mute AI voice"}
                   title={isVoiceMuted ? "Unmute AI voice" : "Mute AI voice"}
-                  className="p-2 rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-100 transition cursor-pointer"
+                  className="p-2 rounded-lg border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer"
                 >
                   {isVoiceMuted ? <FaVolumeMute size={14} /> : <FaVolumeUp size={14} />}
                 </button>
               </div>
             </div>
 
-            <div className="h-px bg-gray-200" />
+            <div className="h-px bg-gray-200 dark:bg-gray-700" />
 
             <div className="flex justify-center">
               <Timer timeLeft={timeLeft} totalTime={currentQuestion?.timeLimit || 60} />
             </div>
 
-            <div className="h-px bg-gray-200" />
+            <div className="h-px bg-gray-200 dark:bg-gray-700" />
 
             <div className="grid grid-cols-2 gap-6 text-center">
               <div>
-                <span className="text-2xl font-bold text-emerald-600 block">
+                <span className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 block">
                   {currentIndex + 1}
                 </span>
                 <span className="text-xs text-gray-400">Current Question</span>
               </div>
               <div>
-                <span className="text-2xl font-bold text-emerald-600 block">
+                <span className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 block">
                   {totalQuestions}
                 </span>
                 <span className="text-xs text-gray-400">Total Questions</span>
@@ -955,11 +954,11 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
         <div className="flex-1 flex flex-col p-4 sm:p-6 md:p-8 relative">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div>
-              <h2 className="text-xl sm:text-2xl font-bold text-emerald-600">
+              <h2 className="text-xl sm:text-2xl font-bold text-emerald-600 dark:text-emerald-400">
                 AI Smart Interview
               </h2>
               {interviewData?.role && (
-                <p className="text-xs sm:text-sm text-gray-500 mt-0.5">
+                <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-0.5">
                   {interviewData.role} · {interviewData.mode || "Interview"}
                 </p>
               )}
@@ -969,23 +968,23 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
               <button
                 type="button"
                 onClick={handleSkipIntroOrSpeech}
-                className="text-xs font-medium px-3 py-1.5 rounded-full border border-emerald-200 text-emerald-700 hover:bg-emerald-50 transition cursor-pointer"
+                className="text-xs font-medium px-3 py-1.5 rounded-full border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition cursor-pointer"
               >
                 {isIntroPhase ? "Skip Intro" : "Start Answering Now"}
               </button>
             )}
           </div>
 
-          <div className="w-full h-1.5 bg-gray-100 rounded-full overflow-hidden mb-5">
+          <div className="w-full h-1.5 bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden mb-5">
             <div
               className="h-full bg-emerald-500 transition-all duration-300"
               style={{ width: `${progressPercent}%` }}
             />
           </div>
 
-          <div className="relative mb-6 bg-gray-50 p-4 sm:p-6 rounded-2xl border border-gray-200 shadow-sm">
+          <div className="relative mb-6 bg-gray-50 dark:bg-gray-800/60 p-4 sm:p-6 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <p className="text-xs sm:text-sm text-gray-500 font-medium">
+              <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 font-medium">
                 Question {currentIndex + 1} of {totalQuestions}
               </p>
               {currentQuestion?.difficulty && (
@@ -997,7 +996,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
               )}
             </div>
 
-            <div className="text-base sm:text-lg font-semibold text-gray-800 leading-relaxed">
+            <div className="text-base sm:text-lg font-semibold text-gray-800 dark:text-gray-100 leading-relaxed">
               {isIntroPhase
                 ? "Welcome! Preparing your first question…"
                 : currentQuestion?.question || "Waiting for question..."}
@@ -1021,7 +1020,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
                 ? "Interview starting shortly…"
                 : "Type your answer here or use the microphone button below..."
             }
-            className="flex-1 min-h-40 bg-gray-100 p-4 sm:p-6 rounded-2xl resize-none outline-none border border-gray-200 focus-visible:ring-2 focus-visible:ring-emerald-500 transition text-gray-800 disabled:opacity-70"
+            className="flex-1 min-h-40 bg-gray-100 dark:bg-gray-800 p-4 sm:p-6 rounded-2xl resize-none outline-none border border-gray-200 dark:border-gray-700 focus-visible:ring-2 focus-visible:ring-emerald-500 transition text-gray-800 dark:text-gray-100 disabled:opacity-70"
           />
 
           <div className="mt-2 flex items-center justify-between gap-3 min-h-6 text-xs">
@@ -1057,7 +1056,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
                 aria-label={isMicOn ? "Mute microphone" : "Turn microphone on"}
                 aria-pressed={isMicOn}
                 className={`w-12 h-12 sm:w-14 sm:h-14 shrink-0 flex items-center justify-center rounded-full shadow-lg transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${FOCUS_RING} ${
-                  isListening ? "bg-emerald-600" : "bg-black"
+                  isListening ? "bg-emerald-600" : "bg-black dark:bg-gray-700"
                 } text-white`}
               >
                 {isMicOn && speechRecognitionSupported ? (
@@ -1077,7 +1076,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
                   !(answer + " " + interimTranscript).trim()
                 }
                 whileTap={{ scale: 0.95 }}
-                className="px-5 py-2.5 rounded-full bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 transition disabled:bg-gray-300 disabled:cursor-not-allowed cursor-pointer"
+                className="px-5 py-2.5 rounded-full bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 transition disabled:bg-gray-300 dark:disabled:bg-gray-700 dark:disabled:text-gray-400 disabled:cursor-not-allowed cursor-pointer"
               >
                 {isSubmitting ? "Evaluating..." : "Submit Answer"}
               </motion.button>
@@ -1086,7 +1085,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
                 type="button"
                 onClick={() => submitAnswer(true)}
                 disabled={isSubmitting || isAIPlaying || !isAnswerPhase}
-                className="px-4 py-2.5 rounded-full border border-gray-300 text-gray-700 text-sm font-medium hover:bg-gray-100 transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                className="px-4 py-2.5 rounded-full border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 text-sm font-medium hover:bg-gray-100 dark:hover:bg-gray-800 transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
               >
                 Skip Question
               </button>
@@ -1097,7 +1096,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
                   onClick={finishInterview}
                   disabled={isSubmitting}
                   whileTap={{ scale: 0.95 }}
-                  className="ml-auto px-5 py-2.5 rounded-full bg-gray-200 text-gray-700 text-sm font-medium hover:bg-gray-300 transition disabled:opacity-50 cursor-pointer"
+                  className="ml-auto px-5 py-2.5 rounded-full bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm font-medium hover:bg-gray-300 dark:hover:bg-gray-600 transition disabled:opacity-50 cursor-pointer"
                 >
                   {isSubmitting ? "Finishing..." : "Finish Early"}
                 </motion.button>
@@ -1105,7 +1104,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
 
               {submissionError && (
                 <div
-                  className="w-full rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+                  className="w-full rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 p-3 text-sm text-red-800"
                   role="alert"
                 >
                   {submissionError}{" "}
@@ -1122,7 +1121,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
 
               {finishError && (
                 <div
-                  className="w-full rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+                  className="w-full rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 p-3 text-sm text-red-800"
                   role="alert"
                 >
                   {finishError}{" "}
@@ -1141,33 +1140,33 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
             <motion.div
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
-              className="mt-5 bg-emerald-50 border border-emerald-200 p-5 rounded-2xl shadow-sm space-y-3"
+              className="mt-5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 p-5 rounded-2xl shadow-sm space-y-3"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-emerald-800 font-semibold">AI Evaluation</p>
+                <p className="text-emerald-800 dark:text-emerald-300 font-semibold">AI Evaluation</p>
                 {evaluation.score != null && (
                   <span className="rounded-full bg-emerald-600 px-3 py-0.5 text-xs font-semibold text-white">
                     Score: {evaluation.score}/10
                   </span>
                 )}
               </div>
-              <p className="text-emerald-800 text-sm leading-relaxed">
+              <p className="text-emerald-800 dark:text-emerald-300 text-sm leading-relaxed">
                 {evaluation.feedback}
               </p>
               {evaluation.strengths?.length > 0 && (
-                <p className="text-xs text-emerald-900">
+                <p className="text-xs text-emerald-900 dark:text-emerald-200">
                   <strong>Strengths:</strong> {evaluation.strengths.join(" · ")}
                 </p>
               )}
               {evaluation.suggestions?.length > 0 && (
-                <p className="text-xs text-emerald-900">
+                <p className="text-xs text-emerald-900 dark:text-emerald-200">
                   <strong>Tip:</strong> {evaluation.suggestions[0]}
                 </p>
               )}
 
               {finishError && (
                 <div
-                  className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+                  className="rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 p-3 text-sm text-red-800"
                   role="alert"
                 >
                   {finishError}
