@@ -1,8 +1,15 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
+import { ArrowRight, Plus } from "lucide-react";
 import api from "../api";
 import { setUserData } from "../redux/userSlice";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { EmptyState, ErrorState, LoadingState } from "@/components/shared/StateBlocks";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Chip } from "@/components/ui/chip";
 
 const formatMode = (mode) => {
   if (mode === "HR") return "Behavioral";
@@ -29,7 +36,9 @@ export default function Dashboard() {
         }
       })
       .catch(() => {
-        if (active) setError("Could not load your interview summary. Refresh the page or try again.");
+        if (active) {
+          setError("Could not load your interview summary. Refresh the page or try again.");
+        }
       });
     return () => {
       active = false;
@@ -42,118 +51,148 @@ export default function Dashboard() {
   };
 
   return (
-    <main className="mx-auto max-w-5xl px-5 py-10 sm:px-8 space-y-8">
-      <header className="flex flex-wrap items-end justify-between gap-4 rounded-3xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-6 sm:p-8 shadow-xs">
-        <div>
-          <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">Candidate dashboard</p>
-          <h1 className="mt-2 text-2xl sm:text-3xl font-semibold text-gray-900 dark:text-gray-100">
-            Welcome, {user?.name || "Candidate"}
-          </h1>
-          <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-            Track your available credits, completed sessions, and recent interview reports.
-          </p>
-        </div>
-        <Link
-          to="/interview"
-          onClick={() => sessionStorage.removeItem("activeInterviewId")}
-          className="rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-medium text-white hover:bg-emerald-800 transition"
-        >
-          Start interview
-        </Link>
-      </header>
+    <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-10 space-y-8">
+      <PageHeader
+        kicker="Candidate dashboard"
+        title={`Welcome, ${user?.name || "Candidate"}`}
+        description="Track your available credits, completed sessions, and recent interview reports."
+        actions={
+          <Button
+            render={
+              <Link
+                to="/interview"
+                onClick={() => sessionStorage.removeItem("activeInterviewId")}
+              />
+            }
+          >
+            <Plus className="size-3.5" aria-hidden="true" />
+            Start interview
+          </Button>
+        }
+      />
 
       {error ? (
-        <div className="rounded-2xl border border-red-200 dark:border-red-900 bg-white dark:bg-gray-900 p-6 text-red-700 dark:text-red-400" role="alert">
-          {error}
-        </div>
+        <ErrorState message={error} />
       ) : !data ? (
-        <div className="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-8 text-gray-600 dark:text-gray-400">
-          Loading your dashboard…
-        </div>
+        <LoadingState label="Loading your dashboard…" />
       ) : (
         <>
-          <section className="grid gap-4 sm:grid-cols-3">
-            <div className="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-6 shadow-xs">
-              <p className="text-sm text-gray-500 dark:text-gray-400">Available credits</p>
-              <p className="mt-2 text-3xl font-semibold text-gray-900 dark:text-gray-100">
-                {data.credits ?? user?.credits ?? 0}
-              </p>
-              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">50 credits per interview</p>
-            </div>
-            <div className="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-6 shadow-xs">
-              <p className="text-sm text-gray-500 dark:text-gray-400">Completed interviews</p>
-              <p className="mt-2 text-3xl font-semibold text-gray-900 dark:text-gray-100">
-                {data.completedInterviews}
-              </p>
-              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{data.totalInterviews} total started</p>
-            </div>
-            <div className="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-6 shadow-xs">
-              <p className="text-sm text-gray-500 dark:text-gray-400">Average performance</p>
-              <p className="mt-2 text-3xl font-semibold text-gray-900 dark:text-gray-100">
-                {data.completedInterviews ? `${data.averageScore}/10` : "No scores yet"}
-              </p>
-              <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">Across completed sessions</p>
-            </div>
+          <section aria-label="Key metrics" className="grid gap-4 sm:grid-cols-3">
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-muted-foreground">Available credits</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="font-mono text-3xl font-semibold tabular-nums text-foreground">
+                  {data.credits ?? user?.credits ?? 0}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">50 credits per interview</p>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-muted-foreground">Completed interviews</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="font-mono text-3xl font-semibold tabular-nums text-foreground">
+                  {data.completedInterviews}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {data.totalInterviews} total started
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-muted-foreground">Average performance</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="font-mono text-3xl font-semibold tabular-nums text-foreground">
+                  {data.completedInterviews ? `${data.averageScore}/10` : "No scores yet"}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">Across completed sessions</p>
+              </CardContent>
+            </Card>
           </section>
 
-          <section className="rounded-3xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-6 sm:p-8 shadow-xs">
-            <div className="flex items-baseline justify-between mb-4">
-              <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100">Recent interviews</h2>
-              <Link to="/history" className="text-sm font-medium text-emerald-700 dark:text-emerald-400 hover:underline">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between border-b border-border">
+              <CardTitle className="font-montserrat text-lg normal-case tracking-tight">
+                Recent interviews
+              </CardTitle>
+              <Link
+                to="/history"
+                className="text-xs font-semibold tracking-wider text-link uppercase hover:underline"
+              >
                 View all history
               </Link>
-            </div>
+            </CardHeader>
+            <CardContent className="p-0">
+              {data.recent.length ? (
+                <ul className="divide-y divide-border">
+                  {data.recent.map((item) => (
+                    <li
+                      key={item._id}
+                      className="flex flex-wrap items-center justify-between gap-4 px-6 py-4 transition-colors hover:bg-muted/30"
+                    >
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-medium text-foreground">{item.role}</span>
+                          <Chip>{formatMode(item.mode)}</Chip>
+                        </div>
+                        <p className="font-mono text-xs text-muted-foreground">
+                          {new Date(item.createdAt).toLocaleDateString()} ·{" "}
+                          <span className="capitalize">{item.status}</span>
+                        </p>
+                      </div>
 
-            {data.recent.length ? (
-              <ul className="divide-y divide-gray-200 dark:divide-gray-700 border-t border-gray-200 dark:border-gray-700">
-                {data.recent.map((item) => (
-                  <li
-                    key={item._id}
-                    className="flex flex-wrap items-center justify-between gap-3 py-4"
-                  >
-                    <div>
-                      <p className="font-medium text-gray-900 dark:text-gray-100">
-                        {item.role} · {formatMode(item.mode)}
-                      </p>
-                      <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-                        {new Date(item.createdAt).toLocaleDateString()} ·{" "}
-                        <span className="capitalize">{item.status}</span>
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-4">
-                      <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                        {item.status === "complete"
-                          ? `${Number(item.finalScore).toFixed(1)}/10`
-                          : "In progress"}
-                      </span>
-                      {item.status === "complete" ? (
-                        <Link
-                          className="text-sm font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
-                          to={`/report/${item._id}`}
+                      <div className="flex items-center gap-4">
+                        <Badge
+                          variant={item.status === "complete" ? "outline" : "secondary"}
+                          className="font-mono tabular-nums"
                         >
-                          View report
-                        </Link>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => handleResume(item._id)}
-                          className="text-sm font-medium text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
-                        >
-                          Resume
-                        </button>
-                      )}
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-4 text-sm text-gray-600 dark:text-gray-400">
-                No interviews yet. Start one to see your results here.
-              </p>
-            )}
-          </section>
+                          {item.status === "complete"
+                            ? `${Number(item.finalScore).toFixed(1)}/10`
+                            : "In progress"}
+                        </Badge>
+                        {item.status === "complete" ? (
+                          <Button
+                            variant="outline"
+                            size="xs"
+                            render={<Link to={`/report/${item._id}`} />}
+                          >
+                            View report
+                            <ArrowRight className="size-3" aria-hidden="true" />
+                          </Button>
+                        ) : (
+                          <Button
+                            type="button"
+                            size="xs"
+                            onClick={() => handleResume(item._id)}
+                          >
+                            Resume
+                          </Button>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <EmptyState
+                  title="No interviews yet"
+                  description="Start a mock interview session to see your results and scores here."
+                  className="border-0"
+                  action={
+                    <Button render={<Link to="/interview" />}>Start interview</Button>
+                  }
+                />
+              )}
+            </CardContent>
+          </Card>
         </>
       )}
-    </main>
+    </div>
   );
 }

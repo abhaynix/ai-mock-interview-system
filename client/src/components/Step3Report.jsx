@@ -1,6 +1,15 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { Download, RotateCcw } from "lucide-react";
 import { exportInterviewPdf } from "../utils/exportPdf";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { EmptyState, ErrorState, LoadingState } from "@/components/shared/StateBlocks";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Level } from "@/components/ui/level";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 
 const average = (items, key) => {
   const values = items
@@ -25,15 +34,19 @@ const dedupeList = (items) => {
   return out;
 };
 
-function Metric({ label, value, suffix = "/ 10", subtext = "" }) {
+function MetricCard({ label, value, suffix = "/ 10", subtext = "" }) {
   return (
-    <div className="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-4 sm:p-5 shadow-xs">
-      <p className="text-xs font-medium uppercase tracking-wider text-gray-500 dark:text-gray-400">{label}</p>
-      <p className="mt-2 text-2xl font-semibold text-gray-900 dark:text-gray-100">
-        {value == null ? "Unavailable" : `${value}${suffix}`}
-      </p>
-      {subtext && <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">{subtext}</p>}
-    </div>
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="text-muted-foreground">{label}</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <p className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+          {value == null ? "Unavailable" : `${value}${suffix}`}
+        </p>
+        {subtext && <p className="mt-1 text-xs text-muted-foreground">{subtext}</p>}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -52,52 +65,44 @@ export default function Step3Report({
 
   if (loading) {
     return (
-      <section className="mx-auto max-w-5xl px-5 py-16 text-center text-gray-600 dark:text-gray-400">
-        Loading interview report…
-      </section>
+      <div className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6">
+        <LoadingState label="Loading interview report…" />
+      </div>
     );
   }
 
   if (error) {
     return (
-      <section className="mx-auto max-w-5xl px-5 py-16">
-        <div className="rounded-2xl border border-red-200 dark:border-red-900 bg-white dark:bg-gray-900 p-8">
-          <h1 className="text-2xl font-semibold text-gray-900 dark:text-gray-100">Report unavailable</h1>
-          <p className="mt-3 text-gray-600 dark:text-gray-400">{error}</p>
-          <div className="mt-6 flex flex-wrap gap-3">
-            <Link
-              className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800"
-              to="/history"
-            >
-              Return to interview history
-            </Link>
-            <Link
-              className="rounded-lg border border-gray-300 dark:border-gray-600 px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800"
-              to="/dashboard"
-            >
-              Go to dashboard
-            </Link>
-          </div>
-        </div>
-      </section>
+      <div className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6">
+        <ErrorState
+          title="Report unavailable"
+          message={error}
+          action={
+            <div className="flex flex-wrap gap-3">
+              <Button render={<Link to="/history" />}>Return to interview history</Button>
+              <Button variant="outline" render={<Link to="/dashboard" />}>
+                Go to dashboard
+              </Button>
+            </div>
+          }
+        />
+      </div>
     );
   }
 
   if (!report) {
     return (
-      <section className="mx-auto max-w-5xl px-5 py-16">
-        <div className="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-8">
-          <h1 className="text-2xl font-semibold text-gray-900 dark:text-gray-100">No report data</h1>
-          <p className="mt-3 text-gray-600 dark:text-gray-400">Complete an interview to see its detailed results.</p>
-          <button
-            type="button"
-            className="mt-6 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 cursor-pointer"
-            onClick={() => navigate("/interview")}
-          >
-            Start an interview
-          </button>
-        </div>
-      </section>
+      <div className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6">
+        <EmptyState
+          title="No report data"
+          description="Complete an interview to see its detailed results."
+          action={
+            <Button type="button" onClick={() => navigate("/interview")}>
+              Start an interview
+            </Button>
+          }
+        />
+      </div>
     );
   }
 
@@ -125,7 +130,9 @@ export default function Step3Report({
       : `${Math.floor(report.durationSeconds / 60)}m ${report.durationSeconds % 60}s`;
 
   const techAccuracy =
-    report.technicalAccuracy ?? average(questions, "technicalAccuracy") ?? average(questions, "correctness");
+    report.technicalAccuracy ??
+    average(questions, "technicalAccuracy") ??
+    average(questions, "correctness");
   const relevance = report.relevance ?? average(questions, "relevance");
   const completeness = report.completeness ?? average(questions, "completeness");
   const communication = report.communication ?? average(questions, "communication");
@@ -177,251 +184,273 @@ export default function Step3Report({
   };
 
   return (
-    <main className="mx-auto w-full max-w-5xl px-5 py-10 sm:px-8 space-y-8">
-      <header className="flex flex-wrap items-start justify-between gap-5 rounded-3xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-6 sm:p-8 shadow-xs">
-        <div>
-          <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">Interview report</p>
-          <h1 className="mt-2 text-2xl sm:text-3xl font-semibold tracking-tight text-gray-900 dark:text-gray-100">
-            {report.role || interviewData?.role || "Interview Results"}
-          </h1>
-          <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
+    <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-10 space-y-8">
+      <PageHeader
+        kicker="Interview report"
+        title={report.role || interviewData?.role || "Interview Results"}
+        description={
+          <>
             {report.mode || interviewData?.mode || "Interview"}
             {report.experience || interviewData?.experience
               ? ` · ${report.experience || interviewData?.experience}`
               : ""}
             {" · "}
             <span className="capitalize">{report.status || "complete"}</span>
-          </p>
-        </div>
+          </>
+        }
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleExport}
+              disabled={!report || exporting}
+              aria-busy={exporting}
+            >
+              <Download className="size-3.5" aria-hidden="true" />
+              {exporting ? "Preparing PDF…" : "Export PDF"}
+            </Button>
+            <Button type="button" onClick={handleStartNew}>
+              <RotateCcw className="size-3.5" aria-hidden="true" />
+              Retake interview
+            </Button>
+            <Button variant="outline" render={<Link to="/history" />}>
+              View history
+            </Button>
+          </>
+        }
+      />
 
-        <div className="flex flex-wrap gap-3">
-          <button
-            type="button"
-            onClick={handleExport}
-            disabled={!report || exporting}
-            aria-busy={exporting}
-            className="rounded-xl border border-emerald-700 dark:border-emerald-500 px-4 py-2.5 text-sm font-medium text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {exporting ? "Preparing PDF..." : "Export PDF"}
-          </button>
-          <button
-            type="button"
-            onClick={handleStartNew}
-            className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-800 transition cursor-pointer"
-          >
-            Retake interview
-          </button>
-          <Link
-            to="/history"
-            className="rounded-xl border border-gray-300 dark:border-gray-600 px-4 py-2.5 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition"
-          >
-            View history
-          </Link>
-        </div>
-        {exportError && (
-          <p role="alert" className="w-full text-sm text-red-600 dark:text-red-400">
-            {exportError}
-          </p>
-        )}
-      </header>
+      {exportError && (
+        <Alert variant="destructive" role="alert">
+          <AlertDescription>{exportError}</AlertDescription>
+        </Alert>
+      )}
 
       {/* Overall performance */}
-      <section aria-label="Overall performance">
-        <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-4">Overall performance</h2>
+      <section aria-label="Overall performance" className="space-y-4">
+        <h2 className="text-xs font-semibold tracking-widest text-muted-foreground uppercase">
+          Overall performance
+        </h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Metric
+          <MetricCard
             label="Total score"
             value={totalScore != null ? `${totalScore} / ${maxScore}` : null}
             suffix=""
             subtext={`Average: ${hasScore ? `${score.toFixed(1)} / 10` : "Unavailable"}`}
           />
-          <Metric
+          <MetricCard
             label="Score percentage"
             value={percentage}
             suffix=""
             subtext={`Status: ${report.status || "complete"}`}
           />
-          <Metric
+          <MetricCard
             label="Questions answered"
             value={`${answered} / ${totalQuestions}`}
             suffix=""
             subtext={`${unanswered} unanswered`}
           />
-          <Metric label="Interview duration" value={duration} suffix="" />
+          <MetricCard label="Interview duration" value={duration} suffix="" />
         </div>
       </section>
 
       {/* Performance breakdown */}
-      <section aria-label="Performance breakdown">
-        <h2 className="text-lg font-semibold text-gray-900 dark:text-gray-100 mb-4">Performance breakdown</h2>
+      <section aria-label="Performance breakdown" className="space-y-4">
+        <h2 className="text-xs font-semibold tracking-widest text-muted-foreground uppercase">
+          Performance breakdown
+        </h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Metric label="Technical accuracy" value={techAccuracy} />
-          <Metric label="Relevance" value={relevance} />
-          <Metric label="Completeness" value={completeness} />
-          <Metric label="Communication" value={communication} />
+          <MetricCard label="Technical accuracy" value={techAccuracy} />
+          <MetricCard label="Relevance" value={relevance} />
+          <MetricCard label="Completeness" value={completeness} />
+          <MetricCard label="Communication" value={communication} />
         </div>
       </section>
 
-      {/* Additional insights */}
-      {(overallStrengths.length > 0 || areasToImprove.length > 0 || recommendedTopics.length > 0) && (
+      {/* Insights */}
+      {(overallStrengths.length > 0 ||
+        areasToImprove.length > 0 ||
+        recommendedTopics.length > 0) && (
         <section aria-label="Additional insights" className="grid gap-4 md:grid-cols-3">
-          <div className="rounded-2xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/30 p-5">
-            <h2 className="text-base font-semibold text-emerald-900 dark:text-emerald-200">Overall strengths</h2>
-            {overallStrengths.length ? (
-              <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm text-emerald-900 dark:text-emerald-200">
-                {overallStrengths.map((item, i) => (
-                  <li key={i}>{item}</li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-3 text-sm text-gray-600 dark:text-gray-400">No strengths recorded for this session.</p>
-            )}
-          </div>
+          <Card className="border-l-2 border-l-primary">
+            <CardHeader>
+              <CardTitle>Overall strengths</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {overallStrengths.length ? (
+                <ul className="list-disc space-y-1.5 pl-4 text-sm text-muted-foreground">
+                  {overallStrengths.map((item, i) => (
+                    <li key={i}>{item}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  No strengths recorded for this session.
+                </p>
+              )}
+            </CardContent>
+          </Card>
 
-          <div className="rounded-2xl border border-amber-200 dark:border-amber-800 bg-amber-50/50 dark:bg-amber-950/30 p-5">
-            <h2 className="text-base font-semibold text-amber-900 dark:text-amber-200">Areas to improve</h2>
-            {areasToImprove.length ? (
-              <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm text-amber-900 dark:text-amber-200">
-                {areasToImprove.map((item, i) => (
-                  <li key={i}>{item}</li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-3 text-sm text-gray-600 dark:text-gray-400">No weaknesses recorded for this session.</p>
-            )}
-          </div>
+          <Card>
+            <CardHeader>
+              <CardTitle>Areas to improve</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {areasToImprove.length ? (
+                <ul className="list-disc space-y-1.5 pl-4 text-sm text-muted-foreground">
+                  {areasToImprove.map((item, i) => (
+                    <li key={i}>{item}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  No weaknesses recorded for this session.
+                </p>
+              )}
+            </CardContent>
+          </Card>
 
-          <div className="rounded-2xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-5">
-            <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100">Recommended topics & advice</h2>
-            {recommendedTopics.length ? (
-              <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm text-gray-700 dark:text-gray-300">
-                {recommendedTopics.map((item, i) => (
-                  <li key={i}>{item}</li>
-                ))}
-              </ul>
-            ) : (
-              <p className="mt-3 text-sm text-gray-600 dark:text-gray-400">No specific study topics recorded.</p>
-            )}
-          </div>
+          <Card>
+            <CardHeader>
+              <CardTitle>Recommended topics</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {recommendedTopics.length ? (
+                <ul className="list-disc space-y-1.5 pl-4 text-sm text-muted-foreground">
+                  {recommendedTopics.map((item, i) => (
+                    <li key={i}>{item}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  No specific study topics recorded.
+                </p>
+              )}
+            </CardContent>
+          </Card>
         </section>
       )}
 
       {/* Question-by-question feedback */}
-      <section aria-label="Question feedback" className="rounded-3xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-6 sm:p-8 shadow-xs">
-        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-200 dark:border-gray-700 pb-4">
-          <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100">Question-by-question feedback</h2>
-          <div className="flex gap-2" role="group" aria-label="Filter questions">
-            {[
-              { id: "all", label: `All (${questions.length})` },
-              { id: "answered", label: `Answered (${answered})` },
-              { id: "unanswered", label: `Unanswered (${unanswered})` },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setFilter(tab.id)}
-                className={`rounded-full px-3 py-1 text-xs font-medium transition cursor-pointer ${
-                  filter === tab.id
-                    ? "bg-emerald-700 text-white"
-                    : "bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        </div>
+      <Card>
+        <CardHeader className="flex flex-col gap-4 border-b border-border sm:flex-row sm:items-center sm:justify-between">
+          <CardTitle className="font-montserrat text-lg normal-case tracking-tight">
+            Question-by-question feedback
+          </CardTitle>
+          <Tabs value={filter} onValueChange={setFilter}>
+            <TabsList>
+              <TabsTrigger value="all">All ({questions.length})</TabsTrigger>
+              <TabsTrigger value="answered">Answered ({answered})</TabsTrigger>
+              <TabsTrigger value="unanswered">Unanswered ({unanswered})</TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </CardHeader>
 
-        {filteredQuestions.length === 0 ? (
-          <p className="py-8 text-sm text-gray-600 dark:text-gray-400">No questions match the selected filter.</p>
-        ) : (
-          <div className="divide-y divide-gray-200 dark:divide-gray-700">
-            {filteredQuestions.map(({ item, idx }) => {
-              const isExpanded = expandedIndex === idx || expandedIndex === -1;
-              return (
-                <article key={item._id || idx} className="py-5">
-                  <button
-                    type="button"
-                    onClick={() => setExpandedIndex(isExpanded ? -2 : idx)}
-                    aria-expanded={isExpanded}
-                    className="w-full text-left flex flex-wrap items-baseline justify-between gap-2 cursor-pointer"
-                  >
-                    <h3 className="font-semibold text-gray-900 dark:text-gray-100">
-                      {idx + 1}. {item.question || `Question ${idx + 1}`}
-                    </h3>
-                    <span className="text-xs font-medium text-gray-500 dark:text-gray-400">
-                      <span className="capitalize">{item.difficulty || "Difficulty unavailable"}</span>
-                      {" · "}
-                      {item.score == null ? "Score unavailable" : `${item.score}/10`}
-                      {" · "}
-                      <span className="text-emerald-700 dark:text-emerald-400">{isExpanded ? "Hide" : "Review"}</span>
-                    </span>
-                  </button>
+        <CardContent className="p-0">
+          {filteredQuestions.length === 0 ? (
+            <p className="p-6 text-sm text-muted-foreground">
+              No questions match the selected filter.
+            </p>
+          ) : (
+            <div className="divide-y divide-border">
+              {filteredQuestions.map(({ item, idx }) => {
+                const isExpanded = expandedIndex === idx || expandedIndex === -1;
+                const diff = item.difficulty?.toLowerCase();
+                const validDiff =
+                  diff === "easy" || diff === "medium" || diff === "hard" ? diff : null;
 
-                  {isExpanded && (
-                    <div className="mt-4 space-y-3 text-sm leading-6 text-gray-700 dark:text-gray-300">
-                      <p className="whitespace-pre-wrap rounded-xl bg-gray-50 dark:bg-gray-800/60 p-3.5 border border-gray-100 dark:border-gray-800">
-                        <span className="font-semibold text-gray-900 dark:text-gray-100">Your answer: </span>
-                        {item.answer || "No answer provided"}
-                      </p>
-                      <p>
-                        <span className="font-semibold text-gray-900 dark:text-gray-100">AI feedback: </span>
-                        {item.feedback || "Feedback unavailable"}
-                      </p>
-                      {item.strengths?.length > 0 && (
-                        <p>
-                          <span className="font-semibold text-emerald-800 dark:text-emerald-300">Strengths: </span>
-                          {item.strengths.join(" · ")}
-                        </p>
-                      )}
-                      {item.weaknesses?.length > 0 && (
-                        <p>
-                          <span className="font-semibold text-amber-800 dark:text-amber-300">Weaknesses: </span>
-                          {item.weaknesses.join(" · ")}
-                        </p>
-                      )}
-                      {item.suggestions?.length > 0 && (
-                        <p>
-                          <span className="font-semibold text-gray-900 dark:text-gray-100">Suggestions: </span>
-                          {item.suggestions.join(" · ")}
-                        </p>
-                      )}
-                      {item.suggestedAnswer && (
-                        <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900 p-3.5">
-                          <p className="font-semibold text-emerald-900 dark:text-emerald-200">Suggested improved answer</p>
-                          <p className="mt-1 text-emerald-950 dark:text-emerald-100">{item.suggestedAnswer}</p>
+                return (
+                  <article key={item._id || idx} className="p-6">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedIndex(isExpanded ? -2 : idx)}
+                      aria-expanded={isExpanded}
+                      className="flex w-full flex-wrap items-baseline justify-between gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <h3 className="font-montserrat text-sm font-semibold text-foreground sm:text-base">
+                        <span className="font-mono text-primary mr-2">
+                          {String(idx + 1).padStart(2, "0")}.
+                        </span>
+                        {item.question || `Question ${idx + 1}`}
+                      </h3>
+                      <div className="flex items-center gap-3 text-xs">
+                        {validDiff && <Level level={validDiff} />}
+                        <Badge variant="outline" className="font-mono tabular-nums">
+                          {item.score == null ? "N/A" : `${item.score}/10`}
+                        </Badge>
+                        <span className="font-semibold tracking-wider text-link uppercase">
+                          {isExpanded ? "Hide" : "Review"}
+                        </span>
+                      </div>
+                    </button>
+
+                    {isExpanded && (
+                      <div className="mt-4 space-y-3 text-sm leading-relaxed text-muted-foreground">
+                        <div className="border border-border bg-muted/40 p-4 text-foreground whitespace-pre-wrap">
+                          <span className="block mb-1 text-[0.6875rem] font-semibold tracking-widest text-muted-foreground uppercase">
+                            Your answer
+                          </span>
+                          {item.answer || "No answer provided"}
                         </div>
-                      )}
-                    </div>
-                  )}
-                </article>
-              );
-            })}
-          </div>
-        )}
-      </section>
+
+                        <p>
+                          <span className="font-semibold text-foreground">AI feedback: </span>
+                          {item.feedback || "Feedback unavailable"}
+                        </p>
+
+                        {item.strengths?.length > 0 && (
+                          <p>
+                            <span className="font-semibold text-foreground">Strengths: </span>
+                            {item.strengths.join(" · ")}
+                          </p>
+                        )}
+
+                        {item.weaknesses?.length > 0 && (
+                          <p>
+                            <span className="font-semibold text-foreground">Weaknesses: </span>
+                            {item.weaknesses.join(" · ")}
+                          </p>
+                        )}
+
+                        {item.suggestions?.length > 0 && (
+                          <p>
+                            <span className="font-semibold text-foreground">Suggestions: </span>
+                            {item.suggestions.join(" · ")}
+                          </p>
+                        )}
+
+                        {item.suggestedAnswer && (
+                          <div className="border-l-2 border-primary bg-accent/30 p-4">
+                            <p className="text-xs font-semibold tracking-wider text-foreground uppercase">
+                              Suggested improved answer
+                            </p>
+                            <p className="mt-1.5 text-sm text-foreground">
+                              {item.suggestedAnswer}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <footer className="flex flex-wrap gap-3 pt-2">
-        <button
-          type="button"
-          onClick={handleStartNew}
-          className="rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-medium text-white hover:bg-emerald-800 transition cursor-pointer"
-        >
+        <Button type="button" onClick={handleStartNew}>
           Start another interview
-        </button>
-        <Link
-          to="/dashboard"
-          className="rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-4 py-2.5 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition"
-        >
+        </Button>
+        <Button variant="outline" render={<Link to="/dashboard" />}>
           Dashboard
-        </Link>
-        <Link
-          to="/"
-          className="rounded-xl border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-4 py-2.5 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition"
-        >
+        </Button>
+        <Button variant="outline" render={<Link to="/" />}>
           Return home
-        </Link>
+        </Button>
       </footer>
-    </main>
+    </div>
   );
 }

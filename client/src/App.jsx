@@ -19,6 +19,9 @@ import TermsOfService from "./pages/TermsOfService.jsx";
 import RefundPolicy from "./pages/RefundPolicy.jsx";
 import Connect from "./pages/Connect.jsx";
 import { captureReferralFromSearch } from "./utils/referral";
+import { UiSounds } from "@/components/sound-toggle";
+import { Button } from "@/components/ui/button";
+import { LoadingState } from "@/components/shared/StateBlocks";
 
 function App() {
   const dispatch = useDispatch();
@@ -54,10 +57,17 @@ function App() {
   }, [dispatch]);
 
   return (
-    <div className="min-h-screen bg-[#f3f3f3] dark:bg-gray-950 text-gray-900 dark:text-gray-100 antialiased flex flex-col">
-      <Toaster position="top-center" richColors />
+    <div className="min-h-screen bg-background text-foreground antialiased flex flex-col">
+      <UiSounds />
+      <Toaster
+        position="top-center"
+        toastOptions={{
+          className:
+            "rounded-none border border-border bg-card text-foreground font-sans shadow-sm",
+        }}
+      />
       <NavBar />
-      <main className="flex-1">
+      <main className="flex-1 flex flex-col">
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/auth" element={<Auth />} />
@@ -119,17 +129,19 @@ function App() {
           <Route
             path="*"
             element={
-              <div className="mx-auto max-w-xl px-6 py-20 text-center">
-                <h1 className="text-3xl font-semibold text-gray-900 dark:text-gray-100">404 - Page Not Found</h1>
-                <p className="mt-3 text-gray-600 dark:text-gray-400">
+              <div className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center px-6 py-20 text-center">
+                <p className="font-mono text-xs font-semibold tracking-[0.16em] text-primary uppercase">
+                  Error 404
+                </p>
+                <h1 className="mt-2 font-montserrat text-3xl font-semibold text-foreground">
+                  Page not found
+                </h1>
+                <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
                   The page you are looking for does not exist or has been moved.
                 </p>
-                <Link
-                  to="/"
-                  className="mt-6 inline-block rounded-full bg-black dark:bg-gray-700 px-6 py-2.5 text-sm font-medium text-white hover:opacity-90 transition"
-                >
-                  Return Home
-                </Link>
+                <Button render={<Link to="/" />} className="mt-6">
+                  Return home
+                </Button>
               </div>
             }
           />
@@ -145,8 +157,8 @@ function Protected({ sessionReady, children }) {
   const authenticated = useSelector((state) => state.user.isAuthenticated);
   if (!sessionReady) {
     return (
-      <div className="mx-auto max-w-5xl px-5 py-20 text-center text-gray-600 dark:text-gray-400">
-        Restoring your session…
+      <div className="mx-auto w-full max-w-5xl px-5 py-16">
+        <LoadingState label="Restoring your session…" />
       </div>
     );
   }

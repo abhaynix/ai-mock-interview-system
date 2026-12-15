@@ -2,10 +2,22 @@ import { useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import { X, CreditCard, ShieldCheck, AlertCircle } from "lucide-react";
+import { CreditCard, ShieldCheck, AlertCircle } from "lucide-react";
 import api from "../api";
 import { appConfig } from "../config";
 import { selectUser, setUserData } from "../redux/userSlice";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Separator } from "@/components/ui/separator";
 
 const RAZORPAY_SCRIPT_URL = "https://checkout.razorpay.com/v1/checkout.js";
 
@@ -51,9 +63,6 @@ function loadRazorpayCheckoutScript() {
 export default function BuyCreditsModal({ onClose }) {
   const dispatch = useDispatch();
   const user = useSelector(selectUser);
-  const modalRef = useRef(null);
-  const closeBtnRef = useRef(null);
-  const triggerRef = useRef(document.activeElement);
   const onCloseRef = useRef(onClose);
 
   const [packs, setPacks] = useState([]);
@@ -65,39 +74,6 @@ export default function BuyCreditsModal({ onClose }) {
   useEffect(() => {
     onCloseRef.current = onClose;
   });
-
-  useEffect(() => {
-    closeBtnRef.current?.focus();
-
-    const handleKeyDown = (e) => {
-      if (e.key === "Escape") {
-        onCloseRef.current();
-      } else if (e.key === "Tab" && modalRef.current) {
-        const focusables = modalRef.current.querySelectorAll(
-          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        );
-        if (focusables.length === 0) return;
-        const first = focusables[0];
-        const last = focusables[focusables.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
-        }
-      }
-    };
-
-    const triggerEl = triggerRef.current;
-    window.addEventListener("keydown", handleKeyDown);
-    return () => {
-      window.removeEventListener("keydown", handleKeyDown);
-      if (triggerEl && typeof triggerEl.focus === "function") {
-        triggerEl.focus();
-      }
-    };
-  }, []);
 
   useEffect(() => {
     let active = true;
@@ -150,7 +126,7 @@ export default function BuyCreditsModal({ onClose }) {
         key: orderData.keyId,
         amount: orderData.amount,
         currency: orderData.currency || "INR",
-        name: appConfig.name || "InterviewIQ.AI",
+        name: appConfig.brandName || "PrepVisor",
         description: `${pack.name} — ${pack.credits} Interview Credits`,
         order_id: orderData.orderId,
         prefill: {
@@ -158,7 +134,7 @@ export default function BuyCreditsModal({ onClose }) {
           email: user?.email || "",
         },
         theme: {
-          color: "#059669",
+          color: "#ea580c",
         },
         modal: {
           ondismiss: () => {
@@ -217,70 +193,38 @@ export default function BuyCreditsModal({ onClose }) {
   };
 
   return (
-    <div
-      onClick={() => onCloseRef.current()}
-      className="fixed inset-0 z-[999] flex items-center justify-center bg-black/45 backdrop-blur-xs p-4 overflow-y-auto"
-    >
-      <div
-        ref={modalRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="buy-credits-title"
-        onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-3xl rounded-3xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-6 sm:p-8 shadow-xl my-auto"
-      >
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">
-              Credit Packs
-            </p>
-            <h2
-              id="buy-credits-title"
-              className="mt-1 text-2xl font-semibold tracking-tight text-gray-900 dark:text-gray-100"
-            >
-              Buy Interview Credits
-            </h2>
-            <p className="mt-1.5 text-sm text-gray-600 dark:text-gray-400">
-              Current balance:{" "}
-              <span className="font-semibold tabular-nums text-gray-900 dark:text-gray-100">
-                {user?.credits ?? 0} credits
-              </span>{" "}
-              <span aria-hidden="true">·</span> Each mock interview uses 50 credits.
-            </p>
-          </div>
-          <button
-            ref={closeBtnRef}
-            type="button"
-            onClick={() => onCloseRef.current()}
-            aria-label="Close Buy Credits modal"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-gray-500 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-          >
-            <X className="h-5 w-5" aria-hidden="true" />
-          </button>
-        </div>
+    <Dialog open onOpenChange={(open) => { if (!open) onCloseRef.current(); }}>
+      <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto p-6 sm:p-8">
+        <DialogHeader>
+          <p className="font-mono text-[0.6875rem] font-semibold tracking-[0.16em] text-primary uppercase">
+            Credit packs
+          </p>
+          <DialogTitle>Buy interview credits</DialogTitle>
+          <DialogDescription>
+            Current balance:{" "}
+            <span className="font-mono font-semibold tabular-nums text-foreground">
+              {user?.credits ?? 0} credits
+            </span>{" "}
+            · Each mock interview uses 50 credits.
+          </DialogDescription>
+        </DialogHeader>
 
         {statusMessage && (
-          <div
-            role="status"
-            className="mt-5 flex items-start gap-2.5 rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50 dark:bg-amber-950/30 px-4 py-3 text-sm text-amber-900 dark:text-amber-200"
-          >
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{statusMessage}</span>
-          </div>
+          <Alert role="status">
+            <AlertCircle className="size-4" aria-hidden="true" />
+            <AlertDescription>{statusMessage}</AlertDescription>
+          </Alert>
         )}
 
-        <div className="mt-6">
+        <div>
           {loadingPacks ? (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4" aria-label="Loading credit packs">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3" aria-label="Loading credit packs">
               {[0, 1, 2].map((idx) => (
-                <div
-                  key={idx}
-                  className="h-56 rounded-2xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/50 animate-pulse"
-                />
+                <Skeleton key={idx} className="h-56 w-full" />
               ))}
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               {packs.map((pack) => {
                 const isProcessing = activePackId === pack.id;
                 const pricePerInterview = Math.round(pack.amountInr / (pack.credits / 50));
@@ -288,63 +232,52 @@ export default function BuyCreditsModal({ onClose }) {
                 return (
                   <div
                     key={pack.id}
-                    className={`flex flex-col justify-between rounded-2xl border p-5 transition-colors ${
-                      pack.highlight
-                        ? "border-emerald-500 dark:border-emerald-500 bg-emerald-50/40 dark:bg-emerald-950/20"
-                        : "border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900"
+                    className={`flex flex-col justify-between bg-card p-5 ring-1 transition-colors ${
+                      pack.highlight ? "ring-primary" : "ring-border"
                     }`}
                   >
                     <div>
-                      <div className="flex items-baseline justify-between gap-2">
-                        <h3 className="text-base font-semibold text-gray-900 dark:text-gray-100">
+                      <div className="flex items-center justify-between gap-2">
+                        <h3 className="text-xs font-semibold tracking-wider text-foreground uppercase">
                           {pack.name}
                         </h3>
-                        {pack.highlight && (
-                          <span className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
-                            Popular
-                          </span>
-                        )}
+                        {pack.highlight && <Badge variant="default">Popular</Badge>}
                       </div>
 
                       <div className="mt-4 flex items-baseline gap-1.5">
-                        <span className="text-3xl font-semibold tracking-tight tabular-nums text-gray-900 dark:text-gray-100">
+                        <span className="font-mono text-3xl font-semibold tracking-tight tabular-nums text-foreground">
                           &#8377;{pack.amountInr}
                         </span>
-                        <span className="text-xs text-gray-500 dark:text-gray-400">
-                          one-time
-                        </span>
+                        <span className="text-xs text-muted-foreground">one-time</span>
                       </div>
 
-                      <p className="mt-2 text-sm font-medium tabular-nums text-emerald-700 dark:text-emerald-400">
+                      <p className="mt-2 font-mono text-xs font-medium tabular-nums text-primary">
                         {pack.credits} credits{" "}
-                        <span className="font-normal text-gray-500 dark:text-gray-400">
+                        <span className="font-sans font-normal text-muted-foreground">
                           (&#8377;{pricePerInterview}/interview)
                         </span>
                       </p>
 
-                      <p className="mt-2.5 text-xs leading-relaxed text-gray-600 dark:text-gray-400">
+                      <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">
                         {pack.description}
                       </p>
                     </div>
 
-                    <button
+                    <Button
                       type="button"
+                      variant={pack.highlight ? "default" : "outline"}
                       onClick={() => handlePurchase(pack)}
                       disabled={!configured || Boolean(activePackId)}
                       aria-label={`Buy ${pack.name} for ₹${pack.amountInr}`}
-                      className={`mt-5 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors whitespace-nowrap cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900 ${
-                        pack.highlight
-                          ? "bg-emerald-600 hover:bg-emerald-700 text-white"
-                          : "bg-black dark:bg-gray-800 hover:bg-gray-800 dark:hover:bg-gray-700 text-white"
-                      }`}
+                      className="mt-5 w-full"
                     >
-                      <CreditCard className="h-4 w-4" aria-hidden="true" />
+                      <CreditCard className="size-3.5" aria-hidden="true" />
                       {isProcessing
-                        ? "Opening Checkout…"
+                        ? "Opening checkout…"
                         : configured
                           ? `Pay ₹${pack.amountInr}`
                           : "Unavailable"}
-                    </button>
+                    </Button>
                   </div>
                 );
               })}
@@ -352,16 +285,18 @@ export default function BuyCreditsModal({ onClose }) {
           )}
         </div>
 
-        <div className="mt-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-t border-gray-200 dark:border-gray-700 pt-4 text-xs text-gray-500 dark:text-gray-400">
+        <Separator />
+
+        <div className="flex flex-col gap-3 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+            <ShieldCheck className="size-4 shrink-0 text-primary" aria-hidden="true" />
             <span>Secured by Razorpay. Credits never expire.</span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
             <Link
               to="/refund-policy"
               onClick={() => onCloseRef.current()}
-              className="hover:text-emerald-600 dark:hover:text-emerald-400 hover:underline"
+              className="text-link hover:underline"
             >
               Refund Policy
             </Link>
@@ -369,13 +304,13 @@ export default function BuyCreditsModal({ onClose }) {
             <Link
               to="/terms-of-service"
               onClick={() => onCloseRef.current()}
-              className="hover:text-emerald-600 dark:hover:text-emerald-400 hover:underline"
+              className="text-link hover:underline"
             >
               Terms of Service
             </Link>
           </div>
         </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

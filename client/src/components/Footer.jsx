@@ -1,5 +1,8 @@
 import { Link } from "react-router-dom";
-import { BsRobot, BsGithub, BsEnvelope } from "react-icons/bs";
+import { Mail, Terminal } from "lucide-react";
+import { BsGithub } from "react-icons/bs";
+import { appConfig } from "../config";
+import { Separator } from "@/components/ui/separator";
 
 const navLinks = [
   { label: "Home", href: "/" },
@@ -15,45 +18,43 @@ const legalLinks = [
   { label: "Connect", to: "/connect" },
 ];
 
-const socialLinks = [
-  { icon: BsGithub, label: "GitHub", href: "https://github.com/abhaynix/ai-mock-interview-system" },
-  { icon: BsEnvelope, label: "Connect", to: "/connect" },
-];
-
 const currentYear = new Date().getFullYear();
 
 function Footer() {
   return (
-    <footer className="bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800" role="contentinfo">
-      <div className="max-w-6xl mx-auto px-6 py-12 md:py-14">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8 md:gap-12">
-          <div className="lg:col-span-1">
+    <footer className="border-t border-border bg-card" role="contentinfo">
+      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 md:py-14">
+        <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-4 md:gap-12">
+          <div className="space-y-3">
             <Link
               to="/"
-              aria-label="InterviewIQ.AI - Back to Home"
-              className="inline-flex items-center gap-3 mb-4 cursor-pointer hover:bg-gray-100/80 dark:hover:bg-gray-800 rounded-xl p-1 -m-1 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 text-left"
+              aria-label={`${appConfig.brandName} — Back to Home`}
+              className="inline-flex items-center gap-2.5 text-left transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <div className="bg-black dark:bg-gray-700 text-white p-2 rounded-lg shrink-0">
-                <BsRobot size={18} />
-              </div>
-              <span className="font-semibold text-base md:text-lg text-gray-900 dark:text-gray-100">InterviewIQ.AI</span>
+              <span className="flex size-8 items-center justify-center bg-foreground text-background">
+                <Terminal className="size-4" aria-hidden="true" />
+              </span>
+              <span className="font-montserrat text-base font-bold tracking-tight text-foreground">
+                {appConfig.brandName}
+              </span>
             </Link>
-            <p className="text-gray-500 dark:text-gray-400 text-sm leading-relaxed">
-              AI Powered Mock Interview System
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              Role-tailored AI mock interviews with voice capture, structured scoring, and PDF reports.
             </p>
           </div>
 
           <nav aria-label="Main navigation">
-            <h3 className="font-semibold text-gray-900 dark:text-gray-100 mb-4">Navigation</h3>
-            <ul className="space-y-3">
+            <h3 className="mb-4 text-xs font-semibold tracking-widest text-foreground uppercase">
+              Navigation
+            </h3>
+            <ul className="space-y-2.5">
               {navLinks.map((link) => (
                 <li key={link.href}>
                   <Link
                     to={link.href}
-                    className="group relative inline-block text-gray-500 dark:text-gray-400 text-sm hover:text-green-600 dark:hover:text-emerald-400 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md px-1 -mx-1"
+                    className="text-sm text-muted-foreground transition-colors hover:text-link focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {link.label}
-                    <span className="absolute -bottom-0.5 left-0 h-px w-0 bg-emerald-600 transition-all duration-200 group-hover:w-full" />
                   </Link>
                 </li>
               ))}
@@ -61,16 +62,17 @@ function Footer() {
           </nav>
 
           <nav aria-label="Legal">
-            <h3 className="font-semibold text-gray-900 dark:text-gray-100 mb-4">Legal</h3>
-            <ul className="space-y-3">
+            <h3 className="mb-4 text-xs font-semibold tracking-widest text-foreground uppercase">
+              Legal
+            </h3>
+            <ul className="space-y-2.5">
               {legalLinks.map((link) => (
                 <li key={link.to}>
                   <Link
                     to={link.to}
-                    className="group relative inline-block text-gray-500 dark:text-gray-400 text-sm hover:text-green-600 dark:hover:text-emerald-400 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-md px-1 -mx-1"
+                    className="text-sm text-muted-foreground transition-colors hover:text-link focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {link.label}
-                    <span className="absolute -bottom-0.5 left-0 h-px w-0 bg-emerald-600 transition-all duration-200 group-hover:w-full" />
                   </Link>
                 </li>
               ))}
@@ -78,39 +80,35 @@ function Footer() {
           </nav>
 
           <div>
-            <h3 className="font-semibold text-gray-900 dark:text-gray-100 mb-4">Connect</h3>
-            <div className="flex gap-3">
-              {socialLinks.map((social) =>
-                social.to ? (
-                  <Link
-                    key={social.label}
-                    to={social.to}
-                    className="flex h-10 w-10 items-center justify-center rounded-xl bg-green-50 dark:bg-emerald-950/40 text-green-600 dark:text-emerald-400 hover:bg-green-100 dark:hover:bg-emerald-900/50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
-                    aria-label={social.label}
-                  >
-                    <social.icon size={18} />
-                  </Link>
-                ) : (
-                  <a
-                    key={social.label}
-                    href={social.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex h-10 w-10 items-center justify-center rounded-xl bg-green-50 dark:bg-emerald-950/40 text-green-600 dark:text-emerald-400 hover:bg-green-100 dark:hover:bg-emerald-900/50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2"
-                    aria-label={social.label}
-                  >
-                    <social.icon size={18} />
-                  </a>
-                ),
-              )}
+            <h3 className="mb-4 text-xs font-semibold tracking-widest text-foreground uppercase">
+              Connect
+            </h3>
+            <div className="flex gap-2.5">
+              <a
+                href="https://github.com/abhaynix/ai-mock-interview-system"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="GitHub"
+                className="flex size-10 items-center justify-center border border-border bg-background text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <BsGithub className="size-4" aria-hidden="true" />
+              </a>
+              <Link
+                to="/connect"
+                aria-label="Connect & Support"
+                className="flex size-10 items-center justify-center border border-border bg-background text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Mail className="size-4" aria-hidden="true" />
+              </Link>
             </div>
           </div>
         </div>
 
-        <div className="mt-10 pt-6 border-t border-gray-200 dark:border-gray-800 flex items-center justify-between gap-4">
-          <p className="text-gray-500 dark:text-gray-400 text-sm">
-            &copy; {currentYear} InterviewIQ.AI. All rights reserved.
-          </p>
+        <Separator className="my-8" />
+
+        <div className="flex flex-wrap items-center justify-between gap-4 text-xs text-muted-foreground">
+          <p>&copy; {currentYear} {appConfig.brandName}. All rights reserved.</p>
+          <p className="font-mono">Built for focused interview prep</p>
         </div>
       </div>
     </footer>

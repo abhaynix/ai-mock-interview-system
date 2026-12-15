@@ -7,22 +7,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <script>
     // Apply the saved (or system) theme before first paint to avoid a flash
-    (function () {
-      try {
-        var saved = localStorage.getItem("theme");
-        var dark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
-        if (dark) document.documentElement.classList.add("dark");
-      } catch (e) {}
-    })();
+    (function(){try{var r=document.documentElement,v=localStorage.getItem('theme'),d=v==='dark'||(v!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches),m=d?'dark':'light';r.classList.remove('light','dark');r.classList.add(m);r.style.colorScheme=m}catch(e){}})();
   </script>
-  <title>InterviewIQ.AI</title>
+  <title>PrepVisor — AI Mock Interview Platform</title>
   <meta name="description" content="AI-powered mock interview platform with role-based questions, real-time evaluation, resume analysis, and performance tracking." />
-  <meta property="og:title" content="InterviewIQ.AI" />
+  <meta property="og:title" content="PrepVisor — AI Mock Interview Platform" />
   <meta property="og:description" content="AI-powered mock interview platform with role-based questions, real-time evaluation, resume analysis, and performance tracking." />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet" />
-  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet" />
 </head>
 
 <body>

@@ -2,34 +2,48 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import femaleVideo from "../assets/Videos/female-ai.mp4?url";
 import maleVideo from "../assets/Videos/male-ai.mp4?url";
 import Timer from "./Timer.jsx";
-import { motion } from "motion/react";
-import { FaMicrophone, FaMicrophoneSlash, FaVolumeMute, FaVolumeUp } from "react-icons/fa";
-import { ImSpinner2 } from "react-icons/im";
+import {
+  AlertCircle,
+  ArrowRight,
+  Mic,
+  MicOff,
+  SkipForward,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import api from "../api";
-import { BsArrowRight } from "react-icons/bs";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Chip } from "@/components/ui/chip";
+import { Level } from "@/components/ui/level";
+import { LiveDot } from "@/components/ui/live-dot";
+import { Progress } from "@/components/ui/progress";
+import { Textarea } from "@/components/ui/textarea";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Spinner } from "@/components/ui/spinner";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 
-const DIFFICULTY_STYLES = {
-  easy: "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800",
-  medium: "bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800",
-  hard: "bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800",
-};
-
-// Standard constructor first, WebKit-prefixed one as the fallback (Chrome,
-// Edge and Safari). Firefox has neither, so voice input is simply unavailable.
-// Browsers only expose speech recognition in a secure context (HTTPS or
-// localhost); on plain HTTP it silently fails, so treat that as unsupported.
 const getSpeechRecognition = () => {
   if (typeof window === "undefined") return null;
   if (window.isSecureContext === false) return null;
-
   return window.SpeechRecognition || window.webkitSpeechRecognition || null;
 };
 
 const getMediaRecorderSupported = () => {
   if (typeof window === "undefined") return false;
   if (window.isSecureContext === false) return false;
-
   return (
     Boolean(navigator?.mediaDevices?.getUserMedia) &&
     typeof window.MediaRecorder !== "undefined"
@@ -54,29 +68,18 @@ const pickAudioMimeType = () => {
   return "";
 };
 
-// Why voice input is unavailable, phrased for the candidate (who can always
-// fall back to typing in the answer box).
 const getVoiceUnavailableMessage = () =>
   typeof window !== "undefined" && window.isSecureContext === false
     ? "Voice input needs a secure (HTTPS) connection, so it isn't available here. You can type your answer in the box."
     : "Voice input isn't available in this browser. You can type your answer in the box.";
 
-// Errors after which retrying would only loop: the user (or browser) has said no
-const FATAL_RECOGNITION_ERRORS = [
-  "not-allowed",
-  "audio-capture",
-];
+const FATAL_RECOGNITION_ERRORS = ["not-allowed", "audio-capture"];
 const MAX_NETWORK_ERRORS = 3;
 const RESTART_DELAY_MS = 150;
 const NETWORK_RETRY_BASE_MS = 800;
 const VOICE_TOAST_ID = "voice-input";
-
-// Mirrors the server's limit on /api/interview/submit-answer
 const MAX_ANSWER_LENGTH = 5000;
-const FOCUS_RING =
-  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2";
 
-// Join two pieces of text with exactly one space between them
 const joinText = (base, addition) => {
   const text = (addition || "").trim();
   if (!text) return base;
@@ -93,8 +96,6 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
 
   const [isListening, setIsListening] = useState(false);
   const [answer, setAnswer] = useState("");
-  // Words still being recognised. Kept apart from `answer` so the candidate's
-  // manual edits in the textarea are never overwritten by a late result.
   const [interimTranscript, setInterimTranscript] = useState("");
   const [evaluation, setEvaluation] = useState(null);
   const [isIntroPhase, setIsIntroPhase] = useState(safeInitialIndex === 0);
@@ -117,10 +118,9 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
   const [subtitle, setSubtitle] = useState("");
   const [isAnswerPhase, setIsAnswerPhase] = useState(false);
   const [isFinished, setIsFinished] = useState(false);
-  const [timeLeft, setTimeLeft] = useState(
-    questions[safeInitialIndex]?.timeLimit || 60,
-  );
+  const [timeLeft, setTimeLeft] = useState(questions[safeInitialIndex]?.timeLimit || 60);
   const [isAdvancing, setIsAdvancing] = useState(false);
+  const [finishDialogOpen, setFinishDialogOpen] = useState(false);
   const advanceLockRef = useRef(false);
   const [voiceSupported] = useState(
     () => Boolean(getSpeechRecognition() || getMediaRecorderSupported()),
@@ -151,8 +151,6 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
   const evaluationRef = useRef(null);
   const restartTimerRef = useRef(null);
   const networkErrorsRef = useRef(0);
-  // Set once an answer is submitted so a late final result from the closing
-  // recognition session cannot append to (and duplicate) the sent answer.
   const ignoreResultsRef = useRef(false);
   const isAnswerPhaseRef = useRef(false);
   const voiceLockedRef = useRef(false);
@@ -172,7 +170,6 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
   const speechRecognitionSupported = voiceSupported;
   const videoSource = voiceGender === "male" ? maleVideo : femaleVideo;
 
-  // What the candidate sees: finalised text plus the words still being spoken
   const displayAnswer = interimTranscript
     ? `${answer}${answer ? " " : ""}${interimTranscript}`
     : answer;
@@ -192,12 +189,9 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
     setInterimTranscript(value);
   }, []);
 
-  // Chrome ends a session on its own after a pause; keep the transcript safe
-  // by turning any words that never got finalised into part of the answer.
   const commitInterim = useCallback(() => {
     const pending = interimRef.current.trim();
     if (!pending) return;
-
     updateAnswer(joinText(answerRef.current, pending));
     updateInterim("");
   }, [updateAnswer, updateInterim]);
@@ -350,14 +344,11 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
         return stopRecorder({ transcribe });
       }
       if (recognitionRef.current) {
-        // A deliberate stop must not be undone by the auto-restart in onend
         suppressRestartRef.current = true;
-
         if (restartTimerRef.current) {
           clearTimeout(restartTimerRef.current);
           restartTimerRef.current = null;
         }
-
         try {
           recognitionRef.current.stop();
         } catch {
@@ -384,12 +375,10 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
 
     if (recognitionRef.current) {
       suppressRestartRef.current = false;
-
       try {
         recognitionRef.current.start();
         setIsListening(true);
       } catch (error) {
-        // InvalidStateError just means recognition is already running
         if (error?.name !== "InvalidStateError") {
           console.warn("Speech recognition could not start:", error);
         }
@@ -494,7 +483,6 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
     [selectedVoice, stopMic],
   );
 
-  // Load available browser voices with a fallback timer so Linux/headless browsers never deadlock
   useEffect(() => {
     if (typeof window === "undefined" || !window.speechSynthesis) {
       return undefined;
@@ -549,7 +537,6 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
     loadVoice();
     window.speechSynthesis.onvoiceschanged = loadVoice;
 
-    // Fallback: if browser never populates voices, continue silently after 600ms
     const fallbackTimer = setTimeout(() => {
       if (!voiceLockedRef.current) {
         voiceLockedRef.current = true;
@@ -563,7 +550,6 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
     };
   }, []);
 
-  // Speech recognition setup (falls back to MediaRecorder + AI transcription when blocked/unsupported)
   useEffect(() => {
     isMountedRef.current = true;
     const SpeechRecognition = getSpeechRecognition();
@@ -578,10 +564,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
         };
       }
 
-      toast.info(
-        getVoiceUnavailableMessage(),
-        { id: VOICE_TOAST_ID, duration: 8000 }
-      );
+      toast.info(getVoiceUnavailableMessage(), { id: VOICE_TOAST_ID, duration: 8000 });
       return () => {
         isMountedRef.current = false;
       };
@@ -592,15 +575,12 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
     recognition.continuous = true;
     recognition.interimResults = true;
 
-    // Mic is unusable (denied, missing, or the speech service keeps failing):
-    // turn it off, stop retrying and point the candidate at the text box.
     const disableVoiceInput = (message) => {
       suppressRestartRef.current = true;
       isMicOnRef.current = false;
       setIsMicOn(false);
       setIsListening(false);
       setMicPermissionError(message);
-
       toast.info(message, { id: VOICE_TOAST_ID, duration: 8000 });
     };
 
@@ -651,22 +631,15 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
 
     recognition.onresult = (event) => {
       if (ignoreResultsRef.current) return;
-
-      // A healthy result means any earlier network trouble has cleared
       networkErrorsRef.current = 0;
 
-      // event.results holds the whole session, so only walk what changed since
-      // the last event. Finalised phrases join the answer exactly once; the
-      // rest is the live (interim) text, which is replaced on every event.
       let finalText = "";
       let interimText = "";
 
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const result = event.results[i];
         const transcript = result?.[0]?.transcript?.trim();
-
         if (!transcript) continue;
-
         if (result.isFinal) {
           finalText = joinText(finalText, transcript);
         } else {
@@ -677,18 +650,12 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
       if (finalText) {
         updateAnswer(joinText(answerRef.current, finalText));
       }
-
       updateInterim(interimText);
     };
 
     recognition.onerror = (event) => {
       const error = event?.error;
-
-      // Silence and our own stop()/abort() are normal: onend follows and
-      // restarts the session if it is still wanted.
-      if (error === "no-speech" || error === "aborted") {
-        return;
-      }
+      if (error === "no-speech" || error === "aborted") return;
 
       console.warn("Speech recognition error:", error);
 
@@ -696,7 +663,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
         disableVoiceInput(
           error === "audio-capture"
             ? "No microphone was found, so voice input isn't available. You can type your answer in the box."
-            : "Microphone access is blocked, so voice input isn't available. You can type your answer in the box."
+            : "Microphone access is blocked, so voice input isn't available. You can type your answer in the box.",
         );
         return;
       }
@@ -704,7 +671,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
       if (error === "service-not-allowed") {
         if (!switchToRecorderFallback()) {
           disableVoiceInput(
-            "Speech recognition service isn't allowed here. You can type your answer in the box."
+            "Speech recognition service isn't allowed here. You can type your answer in the box.",
           );
         }
         return;
@@ -712,11 +679,10 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
 
       if (error === "network") {
         networkErrorsRef.current += 1;
-
         if (networkErrorsRef.current >= MAX_NETWORK_ERRORS) {
           if (!switchToRecorderFallback()) {
             disableVoiceInput(
-              "Voice input keeps losing its connection. You can type your answer in the box."
+              "Voice input keeps losing its connection. You can type your answer in the box.",
             );
           }
           return;
@@ -727,13 +693,8 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
 
     recognition.onend = () => {
       setIsListening(false);
-
-      // Words that never got finalised must not be lost or left hanging
       commitInterim();
 
-      // Chrome ends recognition on its own after a pause; resume it so the
-      // candidate can keep answering, after a short breather so start() does
-      // not race the session that just closed.
       if (restartTimerRef.current) {
         clearTimeout(restartTimerRef.current);
         restartTimerRef.current = null;
@@ -748,14 +709,10 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
 
       restartTimerRef.current = setTimeout(() => {
         restartTimerRef.current = null;
-
-        // Things may have changed during the delay
         if (voiceModeRef.current !== "speech" || !canRestart()) return;
-
         try {
           recognition.start();
         } catch (error) {
-          // InvalidStateError: a session is already running, nothing to do
           if (error?.name !== "InvalidStateError") {
             console.warn("Speech recognition could not restart:", error);
           }
@@ -768,18 +725,14 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
     return () => {
       isMountedRef.current = false;
       suppressRestartRef.current = true;
-
       if (restartTimerRef.current) {
         clearTimeout(restartTimerRef.current);
         restartTimerRef.current = null;
       }
-
-      // Detach first so nothing fires into an unmounted component
       recognition.onstart = null;
       recognition.onresult = null;
       recognition.onerror = null;
       recognition.onend = null;
-
       try {
         recognition.abort();
       } catch {
@@ -789,11 +742,9 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
       void stopRecorder({ transcribe: false });
       toast.dismiss(VOICE_TOAST_ID);
     };
-    // The handlers only touch refs, state setters and module-level helpers
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Run intro and speak current question
   useEffect(() => {
     if (!voicesReady || isFinished) return undefined;
 
@@ -866,8 +817,6 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
         transcribedAnswer = await stopMic({ transcribe: true });
       }
 
-      // Flush words that were still being recognised (a click mid-sentence, or
-      // the timer running out) into the answer that gets sent.
       const pendingSpeech = interimRef.current.trim();
       const finalAnswer = pendingSpeech
         ? joinText(transcribedAnswer, pendingSpeech)
@@ -931,7 +880,6 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
     [currentIndex, currentQuestion, interviewId, setAnswerPhase, startMic, stopMic, updateAnswer, updateInterim],
   );
 
-  // Question countdown timer (never resets on unrelated rerenders)
   useEffect(() => {
     if (
       isIntroPhase ||
@@ -973,10 +921,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
 
   const toggleMic = async () => {
     if (!speechRecognitionSupported) {
-      toast.info(
-        getVoiceUnavailableMessage(),
-        { id: VOICE_TOAST_ID, duration: 8000 }
-      );
+      toast.info(getVoiceUnavailableMessage(), { id: VOICE_TOAST_ID, duration: 8000 });
       return;
     }
     if (isMicOn) {
@@ -986,14 +931,9 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
     } else {
       setMicPermissionError("");
       if (voiceModeRef.current === "speech" && !recognitionRef.current) {
-        toast.info(
-          getVoiceUnavailableMessage(),
-          { id: VOICE_TOAST_ID, duration: 8000 }
-        );
+        toast.info(getVoiceUnavailableMessage(), { id: VOICE_TOAST_ID, duration: 8000 });
         return;
       }
-
-      // A fresh attempt after the candidate fixed their mic or connection
       networkErrorsRef.current = 0;
       isMicOnRef.current = true;
       setIsMicOn(true);
@@ -1029,6 +969,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
   const finishInterview = async () => {
     if (submitLockRef.current) return;
     submitLockRef.current = true;
+    setFinishDialogOpen(false);
 
     setFinishError("");
     ignoreResultsRef.current = true;
@@ -1060,8 +1001,6 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
     }
   };
 
-  // Textarea edits. While live words are showing, the box displays
-  // `answer + interim`, so work out which part the candidate actually changed.
   const handleAnswerChange = (e) => {
     const value = e.target.value;
     const interim = interimRef.current;
@@ -1069,14 +1008,10 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
     if (interim) {
       for (const suffix of [` ${interim}`, interim]) {
         if (value.endsWith(suffix)) {
-          // Edit was in the finalised text: keep the live words as they are
           updateAnswer(value.slice(0, value.length - suffix.length));
           return;
         }
       }
-
-      // The edit touched the live words themselves: what is on screen is now
-      // the candidate's own text
       updateInterim("");
     }
 
@@ -1119,26 +1054,24 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
   const answerLength = displayAnswer.length;
   const counterTone =
     answerLength >= MAX_ANSWER_LENGTH
-      ? "text-red-600 dark:text-red-400 font-semibold"
+      ? "text-destructive font-semibold"
       : answerLength >= MAX_ANSWER_LENGTH * 0.9
-        ? "text-amber-600 dark:text-amber-400 font-semibold"
-        : "text-gray-400";
+        ? "text-primary font-semibold"
+        : "text-muted-foreground";
 
-  let voiceStatus;
+  let voiceStatusLabel = "Mic ready";
   if (!voiceSupported) {
-    voiceStatus = { label: "Voice Unavailable — Type Below", dot: "bg-gray-400", text: "text-gray-600 dark:text-gray-400", pulse: false };
+    voiceStatusLabel = "Voice unavailable — type your answer";
   } else if (isTranscribing) {
-    voiceStatus = { label: "Transcribing audio…", dot: "bg-amber-500", text: "text-amber-700 dark:text-amber-400", pulse: true };
+    voiceStatusLabel = "Transcribing audio…";
   } else if (isAIPlaying) {
-    voiceStatus = { label: "AI Speaking", dot: "bg-emerald-500", text: "text-emerald-700 dark:text-emerald-400", pulse: false };
+    voiceStatusLabel = "AI speaking — mic paused";
   } else if (!isMicOn) {
-    voiceStatus = { label: "Mic Muted", dot: "bg-gray-400", text: "text-gray-600 dark:text-gray-400", pulse: false };
+    voiceStatusLabel = "Microphone muted";
   } else if (isListening && voiceMode === "recorder") {
-    voiceStatus = { label: "Recording — Tap Mic or Submit to Transcribe", dot: "bg-rose-500", text: "text-rose-700 dark:text-rose-400", pulse: true };
+    voiceStatusLabel = "Recording — tap mic or Submit to transcribe";
   } else if (isListening) {
-    voiceStatus = { label: "Listening", dot: "bg-emerald-500", text: "text-emerald-700 dark:text-emerald-400", pulse: true };
-  } else {
-    voiceStatus = { label: "Mic Ready", dot: "bg-emerald-500", text: "text-gray-600 dark:text-gray-400", pulse: false };
+    voiceStatusLabel = "Listening — speak clearly";
   }
 
   const handleAnswerKeyDown = (e) => {
@@ -1148,17 +1081,19 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
     }
   };
 
-  const difficultyClass =
-    DIFFICULTY_STYLES[currentQuestion?.difficulty] ||
-    "bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-200 dark:border-gray-700";
   const progressPercent = Math.round(((currentIndex + 1) / totalQuestions) * 100);
+  const difficultyValue = currentQuestion?.difficulty?.toLowerCase();
+  const validDifficulty =
+    difficultyValue === "easy" || difficultyValue === "medium" || difficultyValue === "hard"
+      ? difficultyValue
+      : null;
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-emerald-50 via-white to-teal-100 dark:from-gray-950 dark:via-gray-900 dark:to-emerald-950/50 flex items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-[1400px] min-h-[80vh] bg-white dark:bg-gray-900 rounded-2xl shadow-md border border-gray-200 dark:border-gray-700 flex flex-col lg:flex-row overflow-hidden">
-        {/* Left Section */}
-        <div className="w-full lg:w-[35%] bg-white dark:bg-gray-900 flex flex-col items-center p-6 space-y-6 border-b lg:border-b-0 lg:border-r border-gray-200 dark:border-gray-700">
-          <div className="w-full max-w-md aspect-video bg-black dark:bg-gray-700 rounded-2xl overflow-hidden shadow-xl">
+    <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="grid gap-6 lg:grid-cols-[340px_1fr] lg:items-start">
+        {/* Left column: AI interviewer & session telemetry */}
+        <aside className="space-y-4">
+          <div className="aspect-video w-full overflow-hidden border border-border bg-black">
             <video
               src={videoSource}
               key={videoSource}
@@ -1167,319 +1102,352 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
               loop
               playsInline
               preload="auto"
-              className="w-full h-full object-cover"
+              className="h-full w-full object-cover"
             />
           </div>
 
           {subtitle && (
-            <div className="w-full max-w-md rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-900 px-4 py-3">
-              <p className="text-center text-gray-700 dark:text-gray-300 text-sm font-medium leading-relaxed">
-                {subtitle}
-              </p>
+            <div className="border border-border bg-card p-3.5 text-xs leading-relaxed text-foreground">
+              {subtitle}
             </div>
           )}
 
-          <div className="w-full max-w-md bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-700 rounded-2xl shadow-md p-6 space-y-5">
-            <div className="flex justify-between items-center gap-2">
-              <span className="text-sm text-gray-500 dark:text-gray-400">Interview Status</span>
-              <div className="flex items-center gap-2">
-                {isAIPlaying ? (
-                  <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2.5 py-1 rounded-full">
-                    AI Speaking…
-                  </span>
-                ) : isListening ? (
-                  <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-900/40 px-2.5 py-1 rounded-full">
-                    Listening…
-                  </span>
-                ) : isAnswerPhase ? (
-                  <span className="text-xs font-medium text-gray-600 dark:text-gray-400 bg-gray-100 dark:bg-gray-800 px-2.5 py-1 rounded-full">
-                    Your Turn
-                  </span>
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 border-b border-border pb-4">
+              <CardTitle>Session status</CardTitle>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-xs"
+                data-silent=""
+                onClick={toggleVoiceMute}
+                aria-label={isVoiceMuted ? "Unmute AI voice" : "Mute AI voice"}
+                title={isVoiceMuted ? "Unmute AI voice" : "Mute AI voice"}
+              >
+                {isVoiceMuted ? (
+                  <VolumeX className="size-3.5" aria-hidden="true" />
                 ) : (
-                  <span className="text-xs font-medium text-gray-500 dark:text-gray-400">Preparing…</span>
+                  <Volume2 className="size-3.5" aria-hidden="true" />
                 )}
-                <button
-                  type="button"
-                  onClick={toggleVoiceMute}
-                  aria-label={isVoiceMuted ? "Unmute AI voice" : "Mute AI voice"}
-                  title={isVoiceMuted ? "Unmute AI voice" : "Mute AI voice"}
-                  className="p-2 rounded-lg border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800 transition cursor-pointer"
-                >
-                  {isVoiceMuted ? <FaVolumeMute size={14} /> : <FaVolumeUp size={14} />}
-                </button>
+              </Button>
+            </CardHeader>
+
+            <CardContent className="space-y-5 pt-4">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs text-muted-foreground">State</span>
+                {isAIPlaying ? (
+                  <Badge variant="outline">AI speaking</Badge>
+                ) : isListening ? (
+                  <LiveDot label={voiceMode === "recorder" ? "Recording" : "Listening"} />
+                ) : isAnswerPhase ? (
+                  <Badge variant="default">Your turn</Badge>
+                ) : (
+                  <Badge variant="secondary">Preparing</Badge>
+                )}
               </div>
-            </div>
 
-            <div className="h-px bg-gray-200 dark:bg-gray-700" />
-
-            <div className="flex justify-center">
               <Timer timeLeft={timeLeft} totalTime={currentQuestion?.timeLimit || 60} />
-            </div>
 
-            <div className="h-px bg-gray-200 dark:bg-gray-700" />
-
-            <div className="grid grid-cols-2 gap-6 text-center">
-              <div>
-                <span className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 block">
-                  {currentIndex + 1}
-                </span>
-                <span className="text-xs text-gray-400">Current Question</span>
+              <div className="grid grid-cols-2 gap-4 border-t border-border pt-4 text-center">
+                <div>
+                  <span className="font-mono text-2xl font-semibold tabular-nums text-foreground block">
+                    {currentIndex + 1}
+                  </span>
+                  <span className="text-[0.6875rem] font-semibold tracking-wider text-muted-foreground uppercase">
+                    Current
+                  </span>
+                </div>
+                <div>
+                  <span className="font-mono text-2xl font-semibold tabular-nums text-foreground block">
+                    {totalQuestions}
+                  </span>
+                  <span className="text-[0.6875rem] font-semibold tracking-wider text-muted-foreground uppercase">
+                    Total
+                  </span>
+                </div>
               </div>
-              <div>
-                <span className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 block">
-                  {totalQuestions}
-                </span>
-                <span className="text-xs text-gray-400">Total Questions</span>
-              </div>
-            </div>
-          </div>
-        </div>
+            </CardContent>
+          </Card>
+        </aside>
 
-        {/* Right Section */}
-        <div className="flex-1 flex flex-col p-4 sm:p-6 md:p-8 relative">
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-            <div>
-              <h2 className="text-xl sm:text-2xl font-bold text-emerald-600 dark:text-emerald-400">
-                AI Smart Interview
-              </h2>
-              {interviewData?.role && (
-                <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-                  {interviewData.role} · {interviewData.mode || "Interview"}
-                </p>
-              )}
+        {/* Right column: Question, Answer workspace, Evaluation */}
+        <section className="space-y-5">
+          {/* Header & Progress */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="font-montserrat text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+                {interviewData?.role || "AI Mock Interview"}
+              </h1>
+              {interviewData?.mode && <Chip>{interviewData.mode}</Chip>}
             </div>
 
             {(isIntroPhase || isAIPlaying) && (
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
+                data-silent=""
                 onClick={handleSkipIntroOrSpeech}
-                className="text-xs font-medium px-3 py-1.5 rounded-full border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition cursor-pointer"
               >
-                {isIntroPhase ? "Skip Intro" : "Start Answering Now"}
-              </button>
+                <SkipForward className="size-3.5" aria-hidden="true" />
+                {isIntroPhase ? "Skip intro" : "Start answering now"}
+              </Button>
             )}
           </div>
 
-          <div className="w-full h-1.5 bg-gray-100 dark:bg-gray-800 rounded-full overflow-hidden mb-5">
-            <div
-              className="h-full bg-emerald-500 transition-all duration-300"
-              style={{ width: `${progressPercent}%` }}
-            />
-          </div>
+          <Progress value={progressPercent} className="h-1.5" />
 
-          <div className="relative mb-6 bg-gray-50 dark:bg-gray-800/60 p-4 sm:p-6 rounded-2xl border border-gray-200 dark:border-gray-700 shadow-sm">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 font-medium">
+          {/* Prominent Question Card */}
+          <Card className="bg-card">
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3">
+              <span className="font-mono text-xs font-semibold tracking-widest text-primary uppercase">
                 Question {currentIndex + 1} of {totalQuestions}
+              </span>
+              {validDifficulty && <Level level={validDifficulty} />}
+            </CardHeader>
+            <CardContent>
+              <p className="font-montserrat text-base font-semibold leading-relaxed text-foreground sm:text-lg">
+                {isIntroPhase
+                  ? "Welcome! Preparing your first question…"
+                  : currentQuestion?.question || "Waiting for question…"}
               </p>
-              {currentQuestion?.difficulty && (
-                <span
-                  className={`text-xs font-semibold capitalize px-2.5 py-0.5 rounded-full border ${difficultyClass}`}
-                >
-                  {currentQuestion.difficulty}
-                </span>
-              )}
-            </div>
+            </CardContent>
+          </Card>
 
-            <div className="text-base sm:text-lg font-semibold text-gray-800 dark:text-gray-100 leading-relaxed">
-              {isIntroPhase
-                ? "Welcome! Preparing your first question…"
-                : currentQuestion?.question || "Waiting for question..."}
-            </div>
-          </div>
-
-          <label htmlFor="candidate-answer" className="sr-only">
-            Your answer
-          </label>
-          <textarea
-            id="candidate-answer"
-            value={displayAnswer}
-            onChange={handleAnswerChange}
-            disabled={Boolean(evaluation) || isSubmitting}
-            onKeyDown={handleAnswerKeyDown}
-            maxLength={MAX_ANSWER_LENGTH}
-            aria-label="Your answer"
-            aria-describedby="answer-hint answer-counter"
-            placeholder={
-              isIntroPhase
-                ? "Interview starting shortly…"
-                : "Type your answer here or use the microphone button below..."
-            }
-            className="flex-1 min-h-40 bg-gray-100 dark:bg-gray-800 p-4 sm:p-6 rounded-2xl resize-none outline-none border border-gray-200 dark:border-gray-700 focus-visible:ring-2 focus-visible:ring-emerald-500 transition text-gray-800 dark:text-gray-100 disabled:opacity-70"
-          />
-
-          <div className="mt-2 flex items-center justify-between gap-3 min-h-6 text-xs">
-            <span
-              role="status"
-              className={`inline-flex items-center gap-2 min-w-0 font-medium ${voiceStatus.text}`}
-            >
-              <span
-                aria-hidden="true"
-                className={`h-2 w-2 shrink-0 rounded-full ${voiceStatus.dot} ${voiceStatus.pulse ? "animate-pulse" : ""}`}
-              />
-              <span className="truncate">
-                {micPermissionError || voiceStatus.label}
-              </span>
-            </span>
-            <span className="shrink-0 tabular-nums">
-              <span id="answer-hint" className="hidden sm:inline text-gray-400 mr-3">
-                Ctrl+Enter to submit
-              </span>
-              <span id="answer-counter" className={counterTone}>
-                {answerLength} / {MAX_ANSWER_LENGTH}
-              </span>
-            </span>
-          </div>
-
+          {/* Answer Input OR Evaluation */}
           {!evaluation ? (
-            <div className="flex flex-wrap items-center gap-3 sm:gap-4 mt-5">
-              <motion.button
-                type="button"
-                onClick={toggleMic}
-                disabled={!speechRecognitionSupported || isSubmitting || isTranscribing}
-                whileTap={{ scale: 0.9 }}
-                aria-label={isMicOn ? "Mute microphone" : "Turn microphone on"}
-                aria-pressed={isMicOn}
-                className={`w-12 h-12 sm:w-14 sm:h-14 shrink-0 flex items-center justify-center rounded-full shadow-lg transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${FOCUS_RING} ${
-                  isListening
-                    ? voiceMode === "recorder"
-                      ? "bg-rose-600"
-                      : "bg-emerald-600"
-                    : "bg-black dark:bg-gray-700"
-                } text-white`}
-              >
-                {isMicOn && speechRecognitionSupported ? (
-                  <FaMicrophone size={20} />
-                ) : (
-                  <FaMicrophoneSlash size={20} />
-                )}
-              </motion.button>
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label
+                    htmlFor="candidate-answer"
+                    className="text-xs font-semibold tracking-wider text-foreground uppercase"
+                  >
+                    Your answer
+                  </label>
+                  <span className="text-xs text-muted-foreground">
+                    {isListening
+                      ? "Speak now or edit text directly"
+                      : "Type your response or enable the microphone"}
+                  </span>
+                </div>
 
-              <motion.button
-                type="button"
-                onClick={() => submitAnswer(false)}
-                disabled={!canSubmit}
-                whileTap={{ scale: 0.95 }}
-                className="px-5 py-2.5 rounded-full bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 transition disabled:bg-gray-200 disabled:text-gray-500 dark:disabled:bg-gray-800 dark:disabled:text-gray-400 disabled:cursor-not-allowed cursor-pointer"
-              >
-                {isTranscribing
-                  ? "Transcribing..."
-                  : isSubmitting
-                    ? "Evaluating..."
-                    : "Submit Answer"}
-              </motion.button>
+                <Textarea
+                  id="candidate-answer"
+                  data-silent=""
+                  value={displayAnswer}
+                  onChange={handleAnswerChange}
+                  disabled={Boolean(evaluation) || isSubmitting}
+                  onKeyDown={handleAnswerKeyDown}
+                  maxLength={MAX_ANSWER_LENGTH}
+                  aria-label="Your answer"
+                  aria-describedby="answer-hint answer-counter"
+                  placeholder={
+                    isIntroPhase
+                      ? "Interview starting shortly…"
+                      : "Type your answer here or use the microphone below…"
+                  }
+                  className="min-h-44 border border-border bg-card p-4 text-sm leading-relaxed focus-visible:border-primary"
+                />
 
-              <button
-                type="button"
-                onClick={() => submitAnswer(true)}
-                disabled={isSubmitting || isAIPlaying || !isAnswerPhase}
-                className="px-4 py-2.5 rounded-full border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 text-sm font-medium hover:bg-gray-100 dark:hover:bg-gray-800 transition disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-              >
-                Skip Question
-              </button>
+                <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <span
+                    role="status"
+                    className="inline-flex items-center gap-2 min-w-0 font-medium text-muted-foreground"
+                  >
+                    {isListening ? (
+                      <LiveDot label={micPermissionError || voiceStatusLabel} />
+                    ) : (
+                      <span className="truncate">{micPermissionError || voiceStatusLabel}</span>
+                    )}
+                  </span>
 
-              {onFinish && (
-                <motion.button
+                  <span className="shrink-0 font-mono tabular-nums">
+                    <span id="answer-hint" className="hidden sm:inline text-muted-foreground mr-3">
+                      Ctrl+Enter to submit
+                    </span>
+                    <span id="answer-counter" className={counterTone}>
+                      {answerLength} / {MAX_ANSWER_LENGTH}
+                    </span>
+                  </span>
+                </div>
+              </div>
+
+              {/* Action Controls */}
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <Button
                   type="button"
-                  onClick={finishInterview}
-                  disabled={isSubmitting}
-                  whileTap={{ scale: 0.95 }}
-                  className="ml-auto px-5 py-2.5 rounded-full bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 text-sm font-medium hover:bg-gray-300 dark:hover:bg-gray-600 transition disabled:opacity-50 cursor-pointer"
+                  data-silent=""
+                  variant={isListening ? "destructive" : "outline"}
+                  size="lg"
+                  onClick={toggleMic}
+                  disabled={!speechRecognitionSupported || isSubmitting || isTranscribing}
+                  aria-label={isMicOn ? "Mute microphone" : "Turn microphone on"}
+                  aria-pressed={isMicOn}
                 >
-                  {isSubmitting ? "Finishing..." : "Finish Early"}
-                </motion.button>
-              )}
+                  {isMicOn && speechRecognitionSupported ? (
+                    <Mic className="size-4" aria-hidden="true" />
+                  ) : (
+                    <MicOff className="size-4" aria-hidden="true" />
+                  )}
+                  {isListening ? "Stop mic" : isMicOn ? "Mic on" : "Mic off"}
+                </Button>
+
+                <Button
+                  type="button"
+                  data-silent=""
+                  size="lg"
+                  onClick={() => submitAnswer(false)}
+                  disabled={!canSubmit}
+                >
+                  {(isSubmitting || isTranscribing) && <Spinner className="size-4" />}
+                  {isTranscribing
+                    ? "Transcribing…"
+                    : isSubmitting
+                      ? "Evaluating…"
+                      : "Submit answer"}
+                </Button>
+
+                <Button
+                  type="button"
+                  data-silent=""
+                  variant="outline"
+                  size="lg"
+                  onClick={() => submitAnswer(true)}
+                  disabled={isSubmitting || isAIPlaying || !isAnswerPhase}
+                >
+                  Skip question
+                </Button>
+
+                {onFinish && (
+                  <AlertDialog open={finishDialogOpen} onOpenChange={setFinishDialogOpen}>
+                    <AlertDialogTrigger
+                      render={
+                        <Button
+                          type="button"
+                          data-silent=""
+                          variant="ghost"
+                          size="lg"
+                          disabled={isSubmitting}
+                          className="sm:ml-auto text-muted-foreground hover:text-destructive"
+                        />
+                      }
+                    >
+                      Finish early
+                    </AlertDialogTrigger>
+                    <AlertDialogContent>
+                      <AlertDialogHeader>
+                        <AlertDialogTitle>Finish interview early?</AlertDialogTitle>
+                        <AlertDialogDescription>
+                          Unanswered questions will be marked as unanswered and your final report
+                          will be generated from the responses submitted so far.
+                        </AlertDialogDescription>
+                      </AlertDialogHeader>
+                      <AlertDialogFooter>
+                        <AlertDialogCancel>Continue interview</AlertDialogCancel>
+                        <AlertDialogAction onClick={finishInterview}>
+                          {isSubmitting ? "Finishing…" : "Finish & view report"}
+                        </AlertDialogAction>
+                      </AlertDialogFooter>
+                    </AlertDialogContent>
+                  </AlertDialog>
+                )}
+              </div>
 
               {submissionError && (
-                <div
-                  className="w-full rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 p-3 text-sm text-red-800 dark:text-red-300"
-                  role="alert"
-                >
-                  {submissionError}{" "}
-                  <button
-                    type="button"
-                    onClick={() => submitAnswer(!displayAnswer.trim())}
-                    disabled={isSubmitting}
-                    className="ml-2 font-semibold underline cursor-pointer"
-                  >
-                    Retry
-                  </button>
-                </div>
+                <Alert variant="destructive" role="alert">
+                  <AlertCircle className="size-4" aria-hidden="true" />
+                  <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+                    <span>{submissionError}</span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={() => submitAnswer(!displayAnswer.trim())}
+                      disabled={isSubmitting}
+                    >
+                      Retry
+                    </Button>
+                  </AlertDescription>
+                </Alert>
               )}
 
               {finishError && (
-                <div
-                  className="w-full rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 p-3 text-sm text-red-800 dark:text-red-300"
-                  role="alert"
-                >
-                  {finishError}{" "}
-                  <button
-                    type="button"
-                    onClick={finishInterview}
-                    disabled={isSubmitting}
-                    className="ml-2 font-semibold underline cursor-pointer"
-                  >
-                    Retry Finish
-                  </button>
-                </div>
+                <Alert variant="destructive" role="alert">
+                  <AlertCircle className="size-4" aria-hidden="true" />
+                  <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
+                    <span>{finishError}</span>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="xs"
+                      onClick={finishInterview}
+                      disabled={isSubmitting}
+                    >
+                      Retry finish
+                    </Button>
+                  </AlertDescription>
+                </Alert>
               )}
             </div>
           ) : (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              className="mt-5 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 p-5 rounded-2xl shadow-sm space-y-3"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="text-emerald-800 dark:text-emerald-300 font-semibold">AI Evaluation</p>
+            <Card className="ring-1 ring-primary/40">
+              <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
+                <CardTitle>AI evaluation</CardTitle>
                 {evaluation.score != null && (
-                  <span className="rounded-full bg-emerald-600 px-3 py-0.5 text-xs font-semibold text-white">
+                  <Badge variant="default" className="font-mono tabular-nums">
                     Score: {evaluation.score}/10
-                  </span>
+                  </Badge>
                 )}
-              </div>
-              <p className="text-emerald-800 dark:text-emerald-300 text-sm leading-relaxed">
-                {evaluation.feedback}
-              </p>
-              {evaluation.strengths?.length > 0 && (
-                <p className="text-xs text-emerald-900 dark:text-emerald-200">
-                  <strong>Strengths:</strong> {evaluation.strengths.join(" · ")}
-                </p>
-              )}
-              {evaluation.suggestions?.length > 0 && (
-                <p className="text-xs text-emerald-900 dark:text-emerald-200">
-                  <strong>Tip:</strong> {evaluation.suggestions[0]}
-                </p>
-              )}
+              </CardHeader>
+              <CardContent className="space-y-4 pt-5">
+                <p className="text-sm leading-relaxed text-foreground">{evaluation.feedback}</p>
 
-              {finishError && (
-                <div
-                  className="rounded-xl border border-red-200 dark:border-red-900 bg-red-50 dark:bg-red-950/30 p-3 text-sm text-red-800"
-                  role="alert"
+                {evaluation.strengths?.length > 0 && (
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    <span className="font-semibold text-foreground">Strengths: </span>
+                    {evaluation.strengths.join(" · ")}
+                  </p>
+                )}
+
+                {evaluation.suggestions?.length > 0 && (
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    <span className="font-semibold text-foreground">Tip: </span>
+                    {evaluation.suggestions[0]}
+                  </p>
+                )}
+
+                {finishError && (
+                  <Alert variant="destructive" role="alert">
+                    <AlertCircle className="size-4" aria-hidden="true" />
+                    <AlertDescription>{finishError}</AlertDescription>
+                  </Alert>
+                )}
+
+                <Button
+                  type="button"
+                  size="lg"
+                  onClick={handleNext}
+                  disabled={isAdvancing || isSubmitting}
+                  aria-busy={isAdvancing || isSubmitting}
+                  className="w-full"
                 >
-                  {finishError}
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={handleNext}
-                disabled={isAdvancing || isSubmitting}
-                aria-busy={isAdvancing || isSubmitting}
-                className={`w-full min-h-11 bg-gradient-to-r from-emerald-600 to-teal-500 text-white py-3 rounded-xl shadow-md hover:opacity-90 transition flex items-center justify-center gap-2 font-medium disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer ${FOCUS_RING}`}
-              >
-                {isSubmitting
-                  ? "Generating Report..."
-                  : isAdvancing
-                    ? "Loading..."
-                    : currentIndex + 1 >= questions.length
-                      ? "Finish & View Report"
-                      : "Next Question"}
-                {!isSubmitting && !isAdvancing && <BsArrowRight size={18} aria-hidden="true" />}
-              </button>
-            </motion.div>
+                  {(isSubmitting || isAdvancing) && <Spinner className="size-4" />}
+                  {isSubmitting
+                    ? "Generating report…"
+                    : isAdvancing
+                      ? "Loading…"
+                      : currentIndex + 1 >= questions.length
+                        ? "Finish & view report"
+                        : "Next question"}
+                  {!isSubmitting && !isAdvancing && (
+                    <ArrowRight className="size-4" aria-hidden="true" />
+                  )}
+                </Button>
+              </CardContent>
+            </Card>
           )}
-        </div>
+        </section>
       </div>
     </div>
   );

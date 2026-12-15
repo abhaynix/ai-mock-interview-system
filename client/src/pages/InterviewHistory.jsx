@@ -1,7 +1,15 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { ArrowRight, Download, Plus } from "lucide-react";
 import api from "../api";
 import { exportAllInterviewsPdf, exportInterviewPdf } from "../utils/exportPdf";
+import { PageHeader } from "@/components/shared/PageHeader";
+import { EmptyState, ErrorState, LoadingState } from "@/components/shared/StateBlocks";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Chip } from "@/components/ui/chip";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 
 const formatMode = (mode) => {
   if (mode === "HR") return "Behavioral";
@@ -15,7 +23,7 @@ export default function InterviewHistory() {
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [error, setError] = useState("");
-  const [exportingId, setExportingId] = useState(null); // interview id, or "all"
+  const [exportingId, setExportingId] = useState(null);
   const [exportError, setExportError] = useState("");
 
   useEffect(() => {
@@ -60,8 +68,6 @@ export default function InterviewHistory() {
     }
   };
 
-  // The list is paginated and carries no answers, so gather every completed
-  // interview's full report first, a few requests at a time.
   const handleExportAll = async () => {
     if (exportingId) return;
     setExportingId("all");
@@ -106,133 +112,149 @@ export default function InterviewHistory() {
   };
 
   return (
-    <main className="mx-auto max-w-5xl px-5 py-10 sm:px-8 space-y-6">
-      <header className="flex flex-wrap items-end justify-between gap-4 rounded-3xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-6 sm:p-8 shadow-xs">
-        <div>
-          <p className="text-sm font-medium text-emerald-700 dark:text-emerald-400">Your practice</p>
-          <h1 className="mt-2 text-2xl sm:text-3xl font-semibold text-gray-900 dark:text-gray-100">
-            Interview history
-          </h1>
-        </div>
-        <div className="flex flex-wrap gap-3">
-        <button
-          type="button"
-          onClick={handleExportAll}
-          disabled={Boolean(exportingId) || !result?.total}
-          aria-busy={exportingId === "all"}
-          className="rounded-xl border border-emerald-700 dark:border-emerald-500 px-4 py-2 text-sm font-medium text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40 transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-        >
-          {exportingId === "all" ? "Preparing PDF..." : "Export All (PDF)"}
-        </button>
-        <Link
-          to="/interview"
-          onClick={() => sessionStorage.removeItem("activeInterviewId")}
-          className="rounded-xl bg-emerald-700 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-800 transition"
-        >
-          New interview
-        </Link>
-        </div>
-        {exportError && (
-          <p role="alert" className="w-full text-sm text-red-600 dark:text-red-400">
-            {exportError}
-          </p>
-        )}
-      </header>
-
-      <section className="rounded-3xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-6 sm:p-8 shadow-xs">
-        {error ? (
-          <p className="py-6 text-red-700 dark:text-red-400" role="alert">
-            {error}
-          </p>
-        ) : loading || !result ? (
-          <p className="py-6 text-gray-600 dark:text-gray-400">Loading your interviews…</p>
-        ) : result.items.length ? (
+    <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-10 space-y-6">
+      <PageHeader
+        kicker="Your practice"
+        title="Interview history"
+        description="Review past sessions, resume incomplete interviews, or export reports to PDF."
+        actions={
           <>
-            <ul className="divide-y divide-gray-200 dark:divide-gray-700 border-b border-gray-200 dark:border-gray-700">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleExportAll}
+              disabled={Boolean(exportingId) || !result?.total}
+              aria-busy={exportingId === "all"}
+            >
+              <Download className="size-3.5" aria-hidden="true" />
+              {exportingId === "all" ? "Preparing PDF…" : "Export all (PDF)"}
+            </Button>
+            <Button
+              render={
+                <Link
+                  to="/interview"
+                  onClick={() => sessionStorage.removeItem("activeInterviewId")}
+                />
+              }
+            >
+              <Plus className="size-3.5" aria-hidden="true" />
+              New interview
+            </Button>
+          </>
+        }
+      />
+
+      {exportError && (
+        <Alert variant="destructive" role="alert">
+          <AlertDescription>{exportError}</AlertDescription>
+        </Alert>
+      )}
+
+      {error ? (
+        <ErrorState message={error} />
+      ) : loading || !result ? (
+        <LoadingState label="Loading your interviews…" />
+      ) : result.items.length ? (
+        <Card>
+          <CardContent className="p-0">
+            <ul className="divide-y divide-border">
               {result.items.map((item) => (
                 <li
                   key={item._id}
-                  className="flex flex-wrap items-center justify-between gap-4 py-5"
+                  className="flex flex-wrap items-center justify-between gap-4 px-6 py-5 transition-colors hover:bg-muted/30"
                 >
-                  <div>
-                    <p className="font-medium text-gray-900 dark:text-gray-100">
-                      {item.role} · {formatMode(item.mode)}
-                    </p>
-                    <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium text-foreground">{item.role}</span>
+                      <Chip>{formatMode(item.mode)}</Chip>
+                    </div>
+                    <p className="font-mono text-xs text-muted-foreground">
                       {new Date(item.createdAt).toLocaleString()} ·{" "}
                       <span className="capitalize">{item.status}</span>
                     </p>
                   </div>
-                  <div className="flex items-center gap-4">
-                    <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Badge
+                      variant={item.status === "complete" ? "outline" : "secondary"}
+                      className="font-mono tabular-nums"
+                    >
                       {item.status === "complete"
                         ? `${Number(item.finalScore).toFixed(1)}/10`
                         : "In progress"}
-                    </span>
+                    </Badge>
+
                     {item.status === "complete" && (
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="xs"
                         onClick={() => handleExportOne(item._id)}
                         disabled={Boolean(exportingId)}
                         aria-label={`Download PDF for ${item.role} interview`}
-                        className="text-sm font-medium text-gray-600 dark:text-gray-300 hover:underline cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                       >
-                        {exportingId === item._id ? "Preparing…" : "Export PDF"}
-                      </button>
+                        <Download className="size-3" aria-hidden="true" />
+                        {exportingId === item._id ? "Preparing…" : "PDF"}
+                      </Button>
                     )}
+
                     {item.status === "complete" ? (
-                      <Link
-                        to={`/report/${item._id}`}
-                        className="text-sm font-medium text-emerald-700 dark:text-emerald-400 hover:underline"
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        render={<Link to={`/report/${item._id}`} />}
                       >
                         View report
-                      </Link>
+                        <ArrowRight className="size-3" aria-hidden="true" />
+                      </Button>
                     ) : (
-                      <button
+                      <Button
                         type="button"
+                        size="xs"
                         onClick={() => handleResume(item._id)}
-                        className="text-sm font-medium text-emerald-700 dark:text-emerald-400 hover:underline cursor-pointer"
                       >
                         Resume
-                      </button>
+                      </Button>
                     )}
                   </div>
                 </li>
               ))}
             </ul>
-            <div className="mt-5 flex items-center justify-between">
-              <span className="text-sm text-gray-600 dark:text-gray-400">
+
+            <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border px-6 py-4">
+              <span className="font-mono text-xs text-muted-foreground tabular-nums">
                 Page {result.page} of {Math.max(1, result.pages)} ({result.total} total)
               </span>
               <div className="flex gap-2">
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   disabled={page <= 1 || loading}
                   onClick={() => handlePageChange(page - 1)}
-                  className="rounded-lg border border-gray-300 dark:border-gray-600 px-3 py-2 text-sm disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                 >
                   Previous
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   disabled={page >= result.pages || loading}
                   onClick={() => handlePageChange(page + 1)}
-                  className="rounded-lg border border-gray-300 dark:border-gray-600 px-3 py-2 text-sm disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
                 >
                   Next
-                </button>
+                </Button>
               </div>
             </div>
-          </>
-        ) : (
-          <p className="py-6 text-gray-600 dark:text-gray-400">
-            No interviews yet.{" "}
-            <Link to="/interview" className="text-emerald-700 dark:text-emerald-400 underline">
-              Start one now.
-            </Link>
-          </p>
-        )}
-      </section>
-    </main>
+          </CardContent>
+        </Card>
+      ) : (
+        <EmptyState
+          title="No interviews yet"
+          description="Start your first mock interview to build your practice history."
+          action={<Button render={<Link to="/interview" />}>Start one now</Button>}
+        />
+      )}
+    </div>
   );
 }

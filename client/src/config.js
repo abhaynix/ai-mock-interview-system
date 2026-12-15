@@ -85,8 +85,8 @@ const config = {
   },
 
   app: {
-    name: readVar("VITE_BRAND_NAME") || "InterviewIQ_AI",
-    brandName: readVar("VITE_BRAND_NAME") || "InterviewIQ.AI",
+    name: readVar("VITE_BRAND_NAME") || "PrepVisor",
+    brandName: readVar("VITE_BRAND_NAME") || "PrepVisor",
     supportEmail: readVar("VITE_SUPPORT_EMAIL") || "support@abhay.runs-on.dev",
     defaultCredits: 100,
   },

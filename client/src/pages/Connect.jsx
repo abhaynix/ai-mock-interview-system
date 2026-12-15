@@ -2,6 +2,7 @@ import { Mail, MapPin, Clock, Bug, CreditCard, Shield, ExternalLink, Globe } fro
 import { BsGithub } from "react-icons/bs";
 import LegalPageLayout, { LegalSection } from "../components/LegalPageLayout";
 import { appConfig } from "../config";
+import { Button } from "@/components/ui/button";
 
 const GITHUB_REPO_URL = "https://github.com/abhaynix/ai-mock-interview-system";
 const GITHUB_PROFILE_URL = "https://github.com/abhaynix";
@@ -44,43 +45,36 @@ export default function Connect() {
       summary={`Get in touch with the ${brand} team for billing support, technical help, privacy requests, or project collaboration.`}
       activePath="/connect"
     >
-      <dl className="grid gap-6 sm:grid-cols-[1.45fr_1fr_0.85fr] border-b border-gray-200 dark:border-gray-700 pb-6">
+      <dl className="grid gap-6 sm:grid-cols-[1.45fr_1fr_0.85fr] border-b border-border pb-6">
         <div className="min-w-0">
-          <dt className="flex items-center gap-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">
-            <Mail className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+          <dt className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+            <Mail className="size-3.5 text-primary" aria-hidden="true" />
             Support Email
           </dt>
-          <dd className="mt-1.5 text-sm font-semibold text-gray-900 dark:text-gray-100 break-words">
-            <a
-              href={`mailto:${supportEmail}`}
-              className="text-emerald-700 dark:text-emerald-400 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-sm"
-            >
+          <dd className="mt-1.5 text-sm font-semibold text-foreground break-words">
+            <a href={`mailto:${supportEmail}`} className="text-link hover:underline">
               {supportEmail}
             </a>
           </dd>
         </div>
 
         <div>
-          <dt className="flex items-center gap-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">
-            <Clock className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+          <dt className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+            <Clock className="size-3.5 text-primary" aria-hidden="true" />
             Response Window
           </dt>
-          <dd className="mt-1.5 text-sm font-semibold text-gray-900 dark:text-gray-100">
+          <dd className="mt-1.5 text-sm font-semibold text-foreground">
             24–48 business hours
           </dd>
-          <dd className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
-            Mon–Fri, 10 AM – 6 PM IST
-          </dd>
+          <dd className="mt-0.5 text-xs text-muted-foreground">Mon–Fri, 10 AM – 6 PM IST</dd>
         </div>
 
         <div>
-          <dt className="flex items-center gap-1.5 text-xs font-medium text-gray-500 dark:text-gray-400">
-            <MapPin className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" aria-hidden="true" />
+          <dt className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+            <MapPin className="size-3.5 text-primary" aria-hidden="true" />
             Location
           </dt>
-          <dd className="mt-1.5 text-sm font-semibold text-gray-900 dark:text-gray-100">
-            Maharashtra, India
-          </dd>
+          <dd className="mt-1.5 text-sm font-semibold text-foreground">Maharashtra, India</dd>
         </div>
       </dl>
 
@@ -89,26 +83,23 @@ export default function Connect() {
           {quickTopics.map((topic) => (
             <div
               key={topic.title}
-              className="flex flex-col justify-between rounded-2xl border border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800/40 p-4"
+              className="flex flex-col justify-between border border-border bg-muted/30 p-4"
             >
               <div>
-                <topic.icon
-                  className="h-4 w-4 text-emerald-600 dark:text-emerald-400"
-                  aria-hidden="true"
-                />
-                <h3 className="mt-2.5 text-sm font-semibold text-gray-900 dark:text-gray-100">
+                <topic.icon className="size-4 text-primary" aria-hidden="true" />
+                <h3 className="mt-2.5 text-xs font-semibold tracking-wider text-foreground uppercase">
                   {topic.title}
                 </h3>
-                <p className="mt-1.5 text-xs leading-relaxed text-gray-600 dark:text-gray-400">
+                <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">
                   {topic.description}
                 </p>
               </div>
               <a
                 href={`mailto:${supportEmail}?subject=${encodeURIComponent(topic.subject)}`}
-                className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 rounded-sm"
+                className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-link hover:underline"
               >
                 {topic.cta}
-                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                <ExternalLink className="size-3" aria-hidden="true" />
               </a>
             </div>
           ))}
@@ -120,31 +111,28 @@ export default function Connect() {
           Explore the open-source repository, file GitHub issues, or connect with the creator:
         </p>
         <div className="flex flex-wrap gap-3 pt-1">
-          <a
-            href={GITHUB_REPO_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-4 py-2 text-sm font-medium text-gray-900 dark:text-gray-100 hover:border-emerald-500 dark:hover:border-emerald-500 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          <Button
+            variant="outline"
+            render={
+              <a href={GITHUB_REPO_URL} target="_blank" rel="noopener noreferrer" />
+            }
           >
-            <BsGithub size={16} aria-hidden="true" />
+            <BsGithub className="size-3.5" aria-hidden="true" />
             GitHub Repository
-          </a>
-          <a
-            href={GITHUB_PROFILE_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-4 py-2 text-sm font-medium text-gray-900 dark:text-gray-100 hover:border-emerald-500 dark:hover:border-emerald-500 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+          </Button>
+          <Button
+            variant="outline"
+            render={
+              <a href={GITHUB_PROFILE_URL} target="_blank" rel="noopener noreferrer" />
+            }
           >
-            <Globe className="h-4 w-4" aria-hidden="true" />
+            <Globe className="size-3.5" aria-hidden="true" />
             Developer Portfolio
-          </a>
-          <a
-            href={`mailto:${supportEmail}`}
-            className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 px-4 py-2 text-sm font-medium text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-900"
-          >
-            <Mail className="h-4 w-4" aria-hidden="true" />
+          </Button>
+          <Button render={<a href={`mailto:${supportEmail}`} />}>
+            <Mail className="size-3.5" aria-hidden="true" />
             Email Support
-          </a>
+          </Button>
         </div>
       </LegalSection>
     </LegalPageLayout>

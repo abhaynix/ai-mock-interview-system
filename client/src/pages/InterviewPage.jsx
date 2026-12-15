@@ -3,8 +3,15 @@ import api from "../api";
 import Step1SetUp from "../components/Step1SetUp";
 import Step2Interview from "../components/Step2Interview";
 import Step3Report from "../components/Step3Report";
+import { LoadingState } from "@/components/shared/StateBlocks";
 
 const ACTIVE_INTERVIEW_KEY = "activeInterviewId";
+
+const INTERVIEW_STEPS = [
+  { id: 1, label: "Setup" },
+  { id: 2, label: "Interview" },
+  { id: 3, label: "Report" },
+];
 
 function InterviewPage() {
   const [step, setStep] = useState(1);
@@ -81,14 +88,58 @@ function InterviewPage() {
 
   if (restoring) {
     return (
-      <div className="min-h-screen bg-gray-50 dark:bg-gray-800/60 flex items-center justify-center text-gray-600 dark:text-gray-400">
-        Restoring your active interview session…
+      <div className="mx-auto w-full max-w-5xl px-4 py-16 sm:px-6">
+        <LoadingState label="Restoring your active interview session…" />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-800/60">
+    <div className="flex-1 bg-background">
+      {/* Compact step indicator */}
+      <div className="border-b border-border bg-card">
+        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+          <ol
+            aria-label="Interview progress"
+            className="flex items-center gap-4 sm:gap-8"
+          >
+            {INTERVIEW_STEPS.map((item) => {
+              const isCurrent = step === item.id;
+              const isDone = step > item.id;
+              return (
+                <li
+                  key={item.id}
+                  aria-current={isCurrent ? "step" : undefined}
+                  className={`flex items-center gap-2 text-xs font-semibold tracking-widest uppercase ${
+                    isCurrent
+                      ? "text-foreground"
+                      : isDone
+                        ? "text-primary"
+                        : "text-muted-foreground"
+                  }`}
+                >
+                  <span
+                    className={`flex size-5 items-center justify-center font-mono text-[0.6875rem] ${
+                      isCurrent
+                        ? "bg-primary text-primary-foreground"
+                        : isDone
+                          ? "border border-primary text-primary"
+                          : "border border-border text-muted-foreground"
+                    }`}
+                  >
+                    {item.id}
+                  </span>
+                  <span>{item.label}</span>
+                </li>
+              );
+            })}
+          </ol>
+          <span className="hidden sm:inline font-mono text-xs text-muted-foreground">
+            Step {step} of 3
+          </span>
+        </div>
+      </div>
+
       {step === 1 && <Step1SetUp onStart={handleStart} />}
 
       {step === 2 && (
