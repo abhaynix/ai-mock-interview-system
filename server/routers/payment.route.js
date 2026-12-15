@@ -9,8 +9,8 @@ import { sessionLimiter } from "../middleware/rateLimiter.js";
 
 const paymentRouter = express.Router();
 
-paymentRouter.get("/packs", getPaymentPacks);
-paymentRouter.post("/create-order", isAuth, sessionLimiter, createPaymentOrder);
-paymentRouter.post("/verify", isAuth, sessionLimiter, verifyPayment);
+paymentRouter.get("/packs", sessionLimiter, getPaymentPacks);
+paymentRouter.post("/create-order", sessionLimiter, isAuth, createPaymentOrder);
+paymentRouter.post("/verify", sessionLimiter, isAuth, verifyPayment);
 
 export default paymentRouter;

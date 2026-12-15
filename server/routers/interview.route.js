@@ -31,8 +31,8 @@ interviewRouter.post(
 interviewRouter.post("/submit-answer", isAuth, sessionLimiter, submitAnswer);
 interviewRouter.post(
   "/transcribe",
-  isAuth,
   sessionLimiter,
+  isAuth,
   audioUpload.single("audio"),
   transcribeAudioAnswer,
 );

@@ -31,16 +31,42 @@ jest.unstable_mockModule('firebase-admin/auth', () => ({
 const { googleAuth, refreshAuth, logOut, getMe } = await import('../controllers/auth.controller.js');
 const { getCurrentUser } = await import('../controllers/user.controller.js');
 const { default: isAuth, optionalAuth } = await import('../middleware/isAuth.js');
+const {
+  doubleCsrfProtection,
+  generateCsrfToken,
+  invalidCsrfTokenError,
+} = await import('../middleware/csrf.js');
 
 const app = express();
 app.use(cookieParser());
+app.use(doubleCsrfProtection);
 app.use(express.json());
 
+app.get('/api/csrf-token', (req, res) => {
+  res.status(200).json({ csrfToken: generateCsrfToken(req, res) });
+});
 app.post('/api/auth/google', googleAuth);
 app.post('/api/auth/refresh', refreshAuth);
 app.post('/api/auth/logout', optionalAuth, logOut);
 app.get('/api/auth/me', isAuth, getMe);
 app.get('/api/user/current-user', isAuth, getCurrentUser);
+app.use((err, _req, res, next) => {
+  if (err === invalidCsrfTokenError || err.code === 'EBADCSRFTOKEN') {
+    return res.status(403).json({ message: 'Invalid CSRF token.' });
+  }
+  return next(err);
+});
+
+async function csrfHeaders(cookies = []) {
+  const csrfRes = await request(app).get('/api/csrf-token').set('Cookie', cookies);
+  const csrfCookie = (csrfRes.headers['set-cookie'] || [])
+    .map((c) => c.split(';')[0])
+    .find((c) => c.includes('x-csrf-token='));
+  return {
+    Cookie: [...cookies, ...(csrfCookie ? [csrfCookie] : [])],
+    'x-csrf-token': csrfRes.body.csrfToken,
+  };
+}
 
 const hashToken = (t) => crypto.createHash('sha256').update(t).digest('hex');
 
@@ -69,11 +95,17 @@ beforeEach(() => {
 describe('Authentication & Session Lifecycle Hardening (PostgreSQL/Prisma)', () => {
   describe('POST /api/auth/google', () => {
     it('should reject missing or invalid idToken with 401', async () => {
-      const missingRes = await request(app).post('/api/auth/google').send({});
+      const missingRes = await request(app)
+        .post('/api/auth/google')
+        .set(await csrfHeaders())
+        .send({});
       expect(missingRes.status).toBe(401);
 
       mockVerifyIdToken.mockRejectedValue(new Error('Invalid Firebase token'));
-      const invalidRes = await request(app).post('/api/auth/google').send({ idToken: 'bad-token' });
+      const invalidRes = await request(app)
+        .post('/api/auth/google')
+        .set(await csrfHeaders())
+        .send({ idToken: 'bad-token' });
       expect(invalidRes.status).toBe(401);
     });
 
@@ -84,7 +116,10 @@ describe('Authentication & Session Lifecycle Hardening (PostgreSQL/Prisma)', () 
         uid: 'uid-unverified',
       });
 
-      const res = await request(app).post('/api/auth/google').send({ idToken: 'valid-token' });
+      const res = await request(app)
+        .post('/api/auth/google')
+        .set(await csrfHeaders())
+        .send({ idToken: 'valid-token' });
       expect(res.status).toBe(401);
     });
 
@@ -108,6 +143,7 @@ describe('Authentication & Session Lifecycle Hardening (PostgreSQL/Prisma)', () 
 
       const response = await request(app)
         .post('/api/auth/google')
+        .set(await csrfHeaders())
         .send({ idToken: 'valid-token' });
 
       expect(response.status).toBe(403);
@@ -125,6 +161,7 @@ describe('Authentication & Session Lifecycle Hardening (PostgreSQL/Prisma)', () 
 
       const response = await request(app)
         .post('/api/auth/google')
+        .set(await csrfHeaders())
         .send({
           idToken: 'valid-token',
           name: 'Attacker Name',
@@ -256,7 +293,7 @@ describe('Authentication & Session Lifecycle Hardening (PostgreSQL/Prisma)', () 
 
       const response = await request(app)
         .post('/api/auth/refresh')
-        .set('Cookie', [`refreshToken=${oldRefresh}`]);
+        .set(await csrfHeaders([`refreshToken=${oldRefresh}`]));
 
       expect(response.status).toBe(200);
       expect(response.body.name).toBe('Active User');
@@ -269,7 +306,7 @@ describe('Authentication & Session Lifecycle Hardening (PostgreSQL/Prisma)', () 
       // Reusing old refresh token must fail and revoke all active refresh tokens
       const reuseRes = await request(app)
         .post('/api/auth/refresh')
-        .set('Cookie', [`refreshToken=${oldRefresh}`]);
+        .set(await csrfHeaders([`refreshToken=${oldRefresh}`]));
       expect(reuseRes.status).toBe(401);
 
       const allTokens = await mockPrisma.refreshToken.findMany({ where: { userId: user.id } });
@@ -298,7 +335,7 @@ describe('Authentication & Session Lifecycle Hardening (PostgreSQL/Prisma)', () 
 
       const response = await request(app)
         .post('/api/auth/refresh')
-        .set('Cookie', [`refreshToken=${refreshToken}`]);
+        .set(await csrfHeaders([`refreshToken=${refreshToken}`]));
 
       expect(response.status).toBe(401);
       const cookies = response.headers['set-cookie'] || [];
@@ -322,7 +359,7 @@ describe('Authentication & Session Lifecycle Hardening (PostgreSQL/Prisma)', () 
 
       const response = await request(app)
         .post('/api/auth/refresh')
-        .set('Cookie', [`refreshToken=${accessToken}`]);
+        .set(await csrfHeaders([`refreshToken=${accessToken}`]));
 
       expect(response.status).toBe(401);
     });
@@ -354,7 +391,7 @@ describe('Authentication & Session Lifecycle Hardening (PostgreSQL/Prisma)', () 
 
       const response = await request(app)
         .post('/api/auth/logout')
-        .set('Cookie', [`token=${accessToken}; refreshToken=${refreshToken}`]);
+        .set(await csrfHeaders([`token=${accessToken}`, `refreshToken=${refreshToken}`]));
 
       expect(response.status).toBe(200);
       const cookies = response.headers['set-cookie'] || [];

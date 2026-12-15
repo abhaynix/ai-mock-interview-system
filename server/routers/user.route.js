@@ -5,7 +5,7 @@ import { sessionLimiter } from "../middleware/rateLimiter.js";
 
 const userRouter = express.Router();
 
-userRouter.get("/current-user", isAuth, sessionLimiter, getCurrentUser);
-userRouter.post("/referral-code", isAuth, sessionLimiter, generateOrGetReferralCode);
+userRouter.get("/current-user", sessionLimiter, isAuth, getCurrentUser);
+userRouter.post("/referral-code", sessionLimiter, isAuth, generateOrGetReferralCode);
 
 export default userRouter;

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { Toaster } from "sonner";
-import api from "./api";
+import api, { ensureCsrfToken } from "./api";
 import Home from "./pages/Home";
 import Auth from "./pages/Auth";
 import NavBar from "./components/NavBar";
@@ -49,6 +49,7 @@ function App() {
       }
     };
 
+    ensureCsrfToken().catch(() => {});
     getUser();
   }, [dispatch]);
 
