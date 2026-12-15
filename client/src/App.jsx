@@ -31,6 +31,7 @@ function App() {
 
   useEffect(() => {
     const getUser = async () => {
+      await ensureCsrfToken().catch(() => {});
       try {
         const { data } = await api.get("/api/auth/session");
         if (data?.authenticated && data?.user) {
@@ -49,7 +50,6 @@ function App() {
       }
     };
 
-    ensureCsrfToken().catch(() => {});
     getUser();
   }, [dispatch]);
 
