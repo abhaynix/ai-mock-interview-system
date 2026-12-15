@@ -216,4 +216,33 @@ describe('openRouter Service (askAi) resilience', () => {
     expect(error.upstreamMessage).toContain('[redacted]');
     expect(JSON.stringify(error, Object.getOwnPropertyNames(error))).not.toContain(key);
   });
+
+  it('falls back to GEMINI_FALLBACK_MODELS when the primary model fails with 503', async () => {
+    process.env.GEMINI_MODEL = 'gemini-3.5-flash-lite';
+    process.env.GEMINI_FALLBACK_MODELS = 'gemini-3.1-flash-lite, gemini-3-flash-preview';
+
+    mockPost
+      .mockRejectedValueOnce(httpError(503, 'high demand'))
+      .mockRejectedValueOnce(httpError(503, 'high demand'))
+      .mockRejectedValueOnce(httpError(503, 'high demand'))
+      .mockResolvedValueOnce(okResponse);
+
+    await expect(askAi([{ role: 'user', content: 'hi' }])).resolves.toBe('ok');
+    expect(mockPost).toHaveBeenCalledTimes(4);
+    expect(mockPost.mock.calls[0][0]).toContain('gemini-3.5-flash-lite:generateContent');
+    expect(mockPost.mock.calls[3][0]).toContain('gemini-3.1-flash-lite:generateContent');
+  });
+
+  it('falls back immediately on 404 retired model when fallback models are configured', async () => {
+    process.env.GEMINI_MODEL = 'gemini-2.5-flash-lite';
+    process.env.GEMINI_FALLBACK_MODELS = 'gemini-3.1-flash-lite';
+
+    mockPost
+      .mockRejectedValueOnce(httpError(404, 'model not found'))
+      .mockResolvedValueOnce(okResponse);
+
+    await expect(askAi([{ role: 'user', content: 'hi' }])).resolves.toBe('ok');
+    expect(mockPost).toHaveBeenCalledTimes(2);
+    expect(mockPost.mock.calls[1][0]).toContain('gemini-3.1-flash-lite:generateContent');
+  });
 });

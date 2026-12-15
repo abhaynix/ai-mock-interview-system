@@ -12,4 +12,3 @@ coverage/
 .idea/
 .github/
 .eslintrc*
-vite.config.*.js

@@ -1,7 +1,17 @@
-# Production-oriented stack: API (Neon PostgreSQL via Prisma) + static frontend (Nginx).
+# Production stack for InterviewIQ.AI.
 #
-#   cp .env.example .env     # then fill in real values
+#   cp .env.example .env      # fill in every value
 #   docker compose up -d --build
+#
+# The `web` service is Caddy. It:
+#   - terminates TLS (automatic Let's Encrypt HTTPS when SITE_ADDRESS is a domain)
+#   - serves the built React SPA from /srv
+#   - reverse-proxies /api/* to the private `backend` service
+#
+# Only Caddy publishes ports (80/443). The API is reachable only on the Docker
+# network, so users cannot bypass TLS or the proxy.
+
+name: interviewiq
 
 services:
   backend:
@@ -9,30 +19,51 @@ services:
       context: ./server
       dockerfile: Dockerfile
     restart: unless-stopped
+    init: true
     env_file:
       - .env
     environment:
       NODE_ENV: production
       PORT: "8000"
-      CLIENT_URL: ${CLIENT_URL:-http://localhost:3000}
-      OTEL_EXPORTER_OTLP_ENDPOINT: http://otelcol:4318
+      # Same-origin deployment: the browser calls Caddy, which proxies /api.
+      # PUBLIC_URL must be the exact public origin, without a trailing slash.
+      CLIENT_URL: ${PUBLIC_URL:?Set PUBLIC_URL in .env, e.g. https://interview.example.com}
+      # Same site => Lax cookies work and avoid third-party-cookie blocking.
+      # Set to "none" only if the SPA and API are on different sites.
+      COOKIE_SAME_SITE: ${COOKIE_SAME_SITE:-lax}
+      GEMINI_FALLBACK_MODELS: ${GEMINI_FALLBACK_MODELS:-gemini-3.1-flash-lite,gemini-flash-lite-latest,gemini-3-flash-preview}
+      # OpenTelemetry is enabled only when DASH0_OTLP_ENDPOINT is configured.
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${DASH0_OTLP_ENDPOINT:+http://otelcol:4318}
       OTEL_SERVICE_NAME: ai-mock-interview-api
       # Only the collector needs the Dash0 token
       DASH0_AUTH_TOKEN: ""
-    ports:
-      - "${BACKEND_PORT:-8000}:8000"
+    expose:
+      - "8000"
     networks:
       - interview-network
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
       interval: 15s
-      timeout: 5s
-      retries: 3
-      start_period: 20s
+      timeout: 10s
+      retries: 5
+      # Neon may need a few seconds to wake up on the first request.
+      start_period: 60s
+    stop_grace_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
-  # No published ports: only containers on this network can send to it
+  # Optional Dash0 collector: enable via `docker compose --profile observability up -d`
   otelcol:
     image: otel/opentelemetry-collector-contrib:0.154.0
+    profiles:
+      - observability
     restart: unless-stopped
     environment:
       # The fallback keeps the collector running (exports just fail) when unset
@@ -45,34 +76,56 @@ services:
     networks:
       - interview-network
 
-  frontend:
+  web:
     build:
       context: ./client
       dockerfile: Dockerfile
-      # VITE_* values are baked into the bundle at build time. The API URL is
-      # what the BROWSER calls, so it must be reachable from the user's machine.
+      # Vite inlines VITE_* values into the bundle at build time. The API URL is
+      # what the BROWSER calls, so it must be the public HTTPS origin.
       args:
-        VITE_SERVER_URL: ${VITE_SERVER_URL:-http://localhost:8000}
+        VITE_SERVER_URL: ${PUBLIC_URL:?Set PUBLIC_URL in .env, e.g. https://interview.example.com}
         VITE_FIREBASE_API_KEY: ${VITE_FIREBASE_API_KEY:-}
         VITE_FIREBASE_AUTH_DOMAIN: ${VITE_FIREBASE_AUTH_DOMAIN:-}
         VITE_FIREBASE_PROJECT_ID: ${VITE_FIREBASE_PROJECT_ID:-}
         VITE_FIREBASE_STORAGE_BUCKET: ${VITE_FIREBASE_STORAGE_BUCKET:-}
         VITE_FIREBASE_MESSAGING_SENDER_ID: ${VITE_FIREBASE_MESSAGING_SENDER_ID:-}
         VITE_FIREBASE_APP_ID: ${VITE_FIREBASE_APP_ID:-}
+        VITE_BRAND_NAME: ${VITE_BRAND_NAME:-}
+        VITE_SUPPORT_EMAIL: ${VITE_SUPPORT_EMAIL:-}
     restart: unless-stopped
+    environment:
+      # Use the bare domain (interview.example.com) for automatic HTTPS, or
+      # ":80" for plain HTTP (local/testing only).
+      SITE_ADDRESS: ${SITE_ADDRESS:-:80}
     ports:
-      - "${FRONTEND_PORT:-3000}:8080"
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+      - "${HTTPS_PORT:-443}:443/udp"
+    volumes:
+      # Persist ACME certificates/account keys and Caddy's runtime config.
+      - caddy_data:/data
+      - caddy_config:/config
     depends_on:
       backend:
         condition: service_healthy
     networks:
       - interview-network
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:8080/"]
+      # Caddy's local admin API answers only after the config loaded successfully.
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1:2019/config/"]
       interval: 15s
       timeout: 5s
       retries: 3
       start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  caddy_data:
+  caddy_config:
 
 networks:
   interview-network:

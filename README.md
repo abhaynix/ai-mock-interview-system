@@ -148,13 +148,45 @@ Lets an AI assistant query your telemetry. The URL is per region: `https://api.<
 
 ## Production Deployment & Docker
 
-1. Run Prisma migrations against the Neon direct URL:
-   ```bash
-   cd server && npx prisma migrate deploy
-   ```
-2. Set `NODE_ENV=production` on the backend (`Secure` + `SameSite=None` cookies by default, or `COOKIE_SAME_SITE=lax` for same-site deployments; `trust proxy` enabled), `CLIENT_URL` to your HTTPS frontend origin(s), and `DATABASE_URL` to your Neon pooled connection string (`?sslmode=require`).
-3. Build the frontend with `VITE_SERVER_URL` pointing to your HTTPS backend origin (`cd client && npm run build`).
-4. Docker support is provided via `docker-compose.yml`, `server/Dockerfile`, and `client/Dockerfile` (Nginx with SPA fallback).
+The production stack is a single-origin deployment behind **Caddy**:
+
+- `web` (Caddy) terminates HTTPS, serves the built Vite SPA, and proxies `/api/*`
+  to `backend` over the private Docker network.
+- `backend` (Express + Prisma) is not published to the host; it runs
+  `prisma migrate deploy` on startup.
+- TLS certificates persist in the `caddy_data` volume.
+
+### Deploy in four steps
+
+```bash
+# 1. Clone and configure
+cp .env.example .env
+# Edit .env: PUBLIC_URL, SITE_ADDRESS, DATABASE_URL, DIRECT_URL,
+# JWT secrets, GEMINI_API_KEY, Firebase Admin + Firebase web config.
+
+# 2. Point DNS at the server (A/AAAA record) and open ports 80 + 443.
+#    Add the domain to Firebase Console -> Authentication -> Authorized domains.
+
+# 3. Build and start
+docker compose up -d --build
+
+# 4. Verify
+docker compose ps
+curl -fsS https://YOUR_DOMAIN/api/health
+docker compose logs -f web backend
+```
+
+Caddy obtains a Let's Encrypt certificate automatically when `SITE_ADDRESS` is a
+real domain. For a local plain-HTTP run, set `PUBLIC_URL=http://localhost:8080`,
+`SITE_ADDRESS=:80`, `HTTP_PORT=8080`, `HTTPS_PORT=8443`, then use:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d --build
+```
+
+See [`DEPLOYMENT.md`](./DEPLOYMENT.md) for the full guide, updates, backups and
+troubleshooting. Docker support lives in `docker-compose.yml`, `server/Dockerfile`
+and `client/Dockerfile` (Caddy serves the SPA with history fallback).
 
 
 ## CI/CD (GitHub Actions)
@@ -164,7 +196,7 @@ Lets an AI assistant query your telemetry. The URL is per region: `https://api.<
 - `test-server`: `npm ci && npm test` in `server/`
 - `test-client`: `npm ci && npm run lint && npm run build` in `client/`
 - `validate-compose`: copies `.env.example` to `.env` and runs `docker compose config -q`
-- `deploy`: only on a push to `main` (or a manual run on `main`) after all three pass. It SSHes into the VPS, runs `git fetch origin main && git reset --hard origin/main`, then `docker compose up -d --build --remove-orphans` (built natively on the ARM64 host), waits up to 60 s for `/api/health` to return 200, and prunes dangling images. Deploys are serialized with `concurrency: deploy-production`.
+- `deploy`: only on a push to `main` (or a manual run on `main`) after all three pass. It SSHes into the VPS, runs `git fetch origin main && git reset --hard origin/main`, then `docker compose up -d --build --remove-orphans` (built natively on the ARM64 host), waits up to 60 s for the `backend` `/api/health` check to return 200, and prunes dangling images. Deploys are serialized with `concurrency: deploy-production`.
 
 ### One-time setup
 

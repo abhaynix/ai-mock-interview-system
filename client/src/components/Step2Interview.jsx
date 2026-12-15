@@ -26,6 +26,34 @@ const getSpeechRecognition = () => {
   return window.SpeechRecognition || window.webkitSpeechRecognition || null;
 };
 
+const getMediaRecorderSupported = () => {
+  if (typeof window === "undefined") return false;
+  if (window.isSecureContext === false) return false;
+
+  return (
+    Boolean(navigator?.mediaDevices?.getUserMedia) &&
+    typeof window.MediaRecorder !== "undefined"
+  );
+};
+
+const pickAudioMimeType = () => {
+  if (
+    typeof window === "undefined" ||
+    typeof window.MediaRecorder?.isTypeSupported !== "function"
+  ) {
+    return "";
+  }
+  for (const type of [
+    "audio/webm;codecs=opus",
+    "audio/webm",
+    "audio/mp4",
+    "audio/ogg;codecs=opus",
+  ]) {
+    if (window.MediaRecorder.isTypeSupported(type)) return type;
+  }
+  return "";
+};
+
 // Why voice input is unavailable, phrased for the candidate (who can always
 // fall back to typing in the answer box).
 const getVoiceUnavailableMessage = () =>
@@ -36,11 +64,11 @@ const getVoiceUnavailableMessage = () =>
 // Errors after which retrying would only loop: the user (or browser) has said no
 const FATAL_RECOGNITION_ERRORS = [
   "not-allowed",
-  "service-not-allowed",
   "audio-capture",
 ];
 const MAX_NETWORK_ERRORS = 3;
 const RESTART_DELAY_MS = 150;
+const NETWORK_RETRY_BASE_MS = 800;
 const VOICE_TOAST_ID = "voice-input";
 
 // Mirrors the server's limit on /api/interview/submit-answer
@@ -70,7 +98,9 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
   const [interimTranscript, setInterimTranscript] = useState("");
   const [evaluation, setEvaluation] = useState(null);
   const [isIntroPhase, setIsIntroPhase] = useState(safeInitialIndex === 0);
-  const [isMicOn, setIsMicOn] = useState(() => Boolean(getSpeechRecognition()));
+  const [isMicOn, setIsMicOn] = useState(
+    () => Boolean(getSpeechRecognition() || getMediaRecorderSupported()),
+  );
   const [micPermissionError, setMicPermissionError] = useState("");
   const [isAIPlaying, setIsAIPlaying] = useState(false);
   const [isVoiceMuted, setIsVoiceMuted] = useState(false);
@@ -80,6 +110,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
     () => typeof window === "undefined" || !window.speechSynthesis,
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
   const [submissionError, setSubmissionError] = useState("");
   const [finishError, setFinishError] = useState("");
   const [voiceGender, setVoiceGender] = useState("female");
@@ -91,12 +122,26 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
   );
   const [isAdvancing, setIsAdvancing] = useState(false);
   const advanceLockRef = useRef(false);
-  const [voiceSupported] = useState(() => Boolean(getSpeechRecognition()));
+  const [voiceSupported] = useState(
+    () => Boolean(getSpeechRecognition() || getMediaRecorderSupported()),
+  );
+  const [voiceMode, setVoiceMode] = useState(() =>
+    getSpeechRecognition() ? "speech" : "recorder",
+  );
 
   const recognitionRef = useRef(null);
   const videoRef = useRef(null);
   const isAIPlayingRef = useRef(false);
-  const isMicOnRef = useRef(Boolean(getSpeechRecognition()));
+  const isMicOnRef = useRef(
+    Boolean(getSpeechRecognition() || getMediaRecorderSupported()),
+  );
+  const voiceModeRef = useRef(getSpeechRecognition() ? "speech" : "recorder");
+  const mediaRecorderRef = useRef(null);
+  const mediaStreamRef = useRef(null);
+  const audioChunksRef = useRef([]);
+  const recorderMimeRef = useRef("");
+  const recorderStopPromiseRef = useRef(null);
+  const isMountedRef = useRef(true);
   const isVoiceMutedRef = useRef(false);
   const speechTokenRef = useRef(0);
   const suppressRestartRef = useRef(false);
@@ -124,7 +169,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
   }, [isSubmitting, evaluation]);
 
   const currentQuestion = questions[currentIndex] || null;
-  const speechRecognitionSupported = Boolean(getSpeechRecognition());
+  const speechRecognitionSupported = voiceSupported;
   const videoSource = voiceGender === "male" ? maleVideo : femaleVideo;
 
   // What the candidate sees: finalised text plus the words still being spoken
@@ -157,34 +202,188 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
     updateInterim("");
   }, [updateAnswer, updateInterim]);
 
-  const stopMic = useCallback(() => {
-    if (recognitionRef.current) {
-      // A deliberate stop must not be undone by the auto-restart in onend
-      suppressRestartRef.current = true;
-
-      if (restartTimerRef.current) {
-        clearTimeout(restartTimerRef.current);
-        restartTimerRef.current = null;
-      }
-
-      try {
-        recognitionRef.current.stop();
-      } catch {
-        // Recognition may already be stopped
-      }
-      setIsListening(false);
+  const releaseMediaStream = useCallback(() => {
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
     }
   }, []);
 
-  const startMic = useCallback(() => {
+  const stopRecorder = useCallback(
+    async ({ transcribe = true } = {}) => {
+      const recorder = mediaRecorderRef.current;
+      if (!recorder) {
+        releaseMediaStream();
+        return answerRef.current;
+      }
+
+      const stopPromise = recorderStopPromiseRef.current;
+      if (recorder.state === "recording" || recorder.state === "paused") {
+        try {
+          recorder.stop();
+        } catch {
+          // Recorder may already be inactive
+        }
+      }
+
+      if (stopPromise) {
+        await stopPromise;
+      }
+
+      mediaRecorderRef.current = null;
+      recorderStopPromiseRef.current = null;
+      releaseMediaStream();
+      setIsListening(false);
+
+      const chunks = audioChunksRef.current;
+      audioChunksRef.current = [];
+
+      if (!transcribe || !chunks.length || !isMountedRef.current) {
+        return answerRef.current;
+      }
+
+      const mimeType = recorderMimeRef.current || "audio/webm";
+      const blob = new Blob(chunks, { type: mimeType });
+      if (blob.size < 256) {
+        return answerRef.current;
+      }
+
+      const ext = mimeType.includes("mp4")
+        ? "m4a"
+        : mimeType.includes("ogg")
+          ? "ogg"
+          : "webm";
+
+      setIsTranscribing(true);
+      try {
+        const formData = new FormData();
+        formData.append("audio", blob, `answer.${ext}`);
+        const { data } = await api.post("/api/interview/transcribe", formData, {
+          headers: { "Content-Type": "multipart/form-data" },
+        });
+        const transcript = typeof data?.transcript === "string" ? data.transcript.trim() : "";
+        if (transcript && !ignoreResultsRef.current && isMountedRef.current) {
+          const next = joinText(answerRef.current, transcript);
+          updateAnswer(next);
+          return next;
+        }
+      } catch (error) {
+        if (isMountedRef.current) {
+          toast.error(
+            error.response?.data?.message ||
+              "Could not transcribe audio. You can type your answer in the box.",
+            { id: VOICE_TOAST_ID, duration: 6000 },
+          );
+        }
+      } finally {
+        if (isMountedRef.current) {
+          setIsTranscribing(false);
+        }
+      }
+
+      return answerRef.current;
+    },
+    [releaseMediaStream, updateAnswer],
+  );
+
+  const startRecorder = useCallback(async () => {
     if (
-      recognitionRef.current &&
-      !isAIPlayingRef.current &&
-      isMicOnRef.current &&
-      isAnswerPhaseRef.current
+      !getMediaRecorderSupported() ||
+      mediaRecorderRef.current?.state === "recording" ||
+      isAIPlayingRef.current ||
+      !isMicOnRef.current ||
+      !isAnswerPhaseRef.current
     ) {
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      if (
+        !isMountedRef.current ||
+        isAIPlayingRef.current ||
+        !isMicOnRef.current ||
+        !isAnswerPhaseRef.current
+      ) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+
+      mediaStreamRef.current = stream;
+      const mimeType = pickAudioMimeType();
+      recorderMimeRef.current = mimeType;
+      const recorder = mimeType
+        ? new window.MediaRecorder(stream, { mimeType })
+        : new window.MediaRecorder(stream);
+
+      audioChunksRef.current = [];
+      recorder.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) {
+          audioChunksRef.current.push(event.data);
+        }
+      };
+      recorderStopPromiseRef.current = new Promise((resolve) => {
+        recorder.onstop = () => resolve();
+      });
+
+      mediaRecorderRef.current = recorder;
+      recorder.start(500);
+      setMicPermissionError("");
+      setIsListening(true);
+    } catch (error) {
+      const isNotFound =
+        error?.name === "NotFoundError" || error?.name === "DevicesNotFoundError";
+      const message = isNotFound
+        ? "No microphone was found, so voice input isn't available. You can type your answer in the box."
+        : "Microphone access is blocked, so voice input isn't available. You can type your answer in the box.";
+      isMicOnRef.current = false;
+      setIsMicOn(false);
+      setIsListening(false);
+      setMicPermissionError(message);
+      toast.info(message, { id: VOICE_TOAST_ID, duration: 8000 });
+    }
+  }, []);
+
+  const stopMic = useCallback(
+    ({ transcribe = false } = {}) => {
+      if (voiceModeRef.current === "recorder") {
+        return stopRecorder({ transcribe });
+      }
+      if (recognitionRef.current) {
+        // A deliberate stop must not be undone by the auto-restart in onend
+        suppressRestartRef.current = true;
+
+        if (restartTimerRef.current) {
+          clearTimeout(restartTimerRef.current);
+          restartTimerRef.current = null;
+        }
+
+        try {
+          recognitionRef.current.stop();
+        } catch {
+          // Recognition may already be stopped
+        }
+        setIsListening(false);
+      }
+      return Promise.resolve(answerRef.current);
+    },
+    [stopRecorder],
+  );
+
+  const startMic = useCallback(() => {
+    if (isAIPlayingRef.current || !isMicOnRef.current || !isAnswerPhaseRef.current) {
+      return;
+    }
+
+    ignoreResultsRef.current = false;
+
+    if (voiceModeRef.current === "recorder") {
+      void startRecorder();
+      return;
+    }
+
+    if (recognitionRef.current) {
       suppressRestartRef.current = false;
-      ignoreResultsRef.current = false;
 
       try {
         recognitionRef.current.start();
@@ -196,7 +395,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
         }
       }
     }
-  }, []);
+  }, [startRecorder]);
 
   const cancelSpeech = useCallback(() => {
     speechTokenRef.current += 1;
@@ -364,16 +563,28 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
     };
   }, []);
 
-  // Speech recognition setup
+  // Speech recognition setup (falls back to MediaRecorder + AI transcription when blocked/unsupported)
   useEffect(() => {
+    isMountedRef.current = true;
     const SpeechRecognition = getSpeechRecognition();
 
     if (!SpeechRecognition) {
+      if (getMediaRecorderSupported()) {
+        voiceModeRef.current = "recorder";
+        return () => {
+          isMountedRef.current = false;
+          void stopRecorder({ transcribe: false });
+          toast.dismiss(VOICE_TOAST_ID);
+        };
+      }
+
       toast.info(
         getVoiceUnavailableMessage(),
         { id: VOICE_TOAST_ID, duration: 8000 }
       );
-      return undefined;
+      return () => {
+        isMountedRef.current = false;
+      };
     }
 
     const recognition = new SpeechRecognition();
@@ -400,6 +611,38 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
       isAnswerPhaseRef.current &&
       !isSubmittingRef.current &&
       !evaluationRef.current;
+
+    const switchToRecorderFallback = () => {
+      if (!getMediaRecorderSupported()) {
+        return false;
+      }
+
+      suppressRestartRef.current = true;
+      if (restartTimerRef.current) {
+        clearTimeout(restartTimerRef.current);
+        restartTimerRef.current = null;
+      }
+      try {
+        recognition.abort();
+      } catch {
+        // Already stopped
+      }
+
+      voiceModeRef.current = "recorder";
+      setVoiceMode("recorder");
+      setMicPermissionError("");
+      setIsListening(false);
+
+      toast.info(
+        "Live speech service lost connection — switched to audio recording. Speak, then tap mic or Submit to transcribe.",
+        { id: VOICE_TOAST_ID, duration: 7000 },
+      );
+
+      if (isMicOnRef.current && !isAIPlayingRef.current && isAnswerPhaseRef.current) {
+        void startRecorder();
+      }
+      return true;
+    };
 
     recognition.onstart = () => {
       setIsListening(true);
@@ -458,13 +701,24 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
         return;
       }
 
+      if (error === "service-not-allowed") {
+        if (!switchToRecorderFallback()) {
+          disableVoiceInput(
+            "Speech recognition service isn't allowed here. You can type your answer in the box."
+          );
+        }
+        return;
+      }
+
       if (error === "network") {
         networkErrorsRef.current += 1;
 
         if (networkErrorsRef.current >= MAX_NETWORK_ERRORS) {
-          disableVoiceInput(
-            "Voice input keeps losing its connection. You can type your answer in the box."
-          );
+          if (!switchToRecorderFallback()) {
+            disableVoiceInput(
+              "Voice input keeps losing its connection. You can type your answer in the box."
+            );
+          }
           return;
         }
       }
@@ -485,13 +739,18 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
         restartTimerRef.current = null;
       }
 
-      if (!canRestart()) return;
+      if (voiceModeRef.current !== "speech" || !canRestart()) return;
+
+      const delay =
+        networkErrorsRef.current > 0
+          ? NETWORK_RETRY_BASE_MS * 2 ** (networkErrorsRef.current - 1)
+          : RESTART_DELAY_MS;
 
       restartTimerRef.current = setTimeout(() => {
         restartTimerRef.current = null;
 
         // Things may have changed during the delay
-        if (!canRestart()) return;
+        if (voiceModeRef.current !== "speech" || !canRestart()) return;
 
         try {
           recognition.start();
@@ -501,12 +760,13 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
             console.warn("Speech recognition could not restart:", error);
           }
         }
-      }, RESTART_DELAY_MS);
+      }, delay);
     };
 
     recognitionRef.current = recognition;
 
     return () => {
+      isMountedRef.current = false;
       suppressRestartRef.current = true;
 
       if (restartTimerRef.current) {
@@ -526,6 +786,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
         // Recognition may already be stopped
       }
       recognitionRef.current = null;
+      void stopRecorder({ transcribe: false });
       toast.dismiss(VOICE_TOAST_ID);
     };
     // The handlers only touch refs, state setters and module-level helpers
@@ -598,16 +859,34 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
     async (allowEmpty = false) => {
       if (submitLockRef.current || !currentQuestion) return;
 
+      submitLockRef.current = true;
+      let transcribedAnswer = answerRef.current;
+
+      if (voiceModeRef.current === "recorder" && mediaRecorderRef.current?.state === "recording") {
+        transcribedAnswer = await stopMic({ transcribe: true });
+      }
+
       // Flush words that were still being recognised (a click mid-sentence, or
       // the timer running out) into the answer that gets sent.
       const pendingSpeech = interimRef.current.trim();
       const finalAnswer = pendingSpeech
-        ? joinText(answerRef.current, pendingSpeech)
-        : answerRef.current;
+        ? joinText(transcribedAnswer, pendingSpeech)
+        : transcribedAnswer;
 
-      if (!allowEmpty && !finalAnswer.trim()) return;
+      if (!allowEmpty && !finalAnswer.trim()) {
+        submitLockRef.current = false;
+        if (voiceModeRef.current === "recorder") {
+          toast.info(
+            "No speech was detected in that recording. Try speaking again or type your answer.",
+            { id: VOICE_TOAST_ID, duration: 5000 },
+          );
+          if (isMicOnRef.current && isAnswerPhaseRef.current) {
+            startMic();
+          }
+        }
+        return;
+      }
 
-      submitLockRef.current = true;
       ignoreResultsRef.current = true;
 
       if (pendingSpeech) {
@@ -616,7 +895,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
       }
 
       setAnswerPhase(false);
-      stopMic();
+      await stopMic({ transcribe: false });
       setIsSubmitting(true);
       setSubmissionError("");
 
@@ -649,7 +928,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
         submitLockRef.current = false;
       }
     },
-    [currentIndex, currentQuestion, interviewId, setAnswerPhase, stopMic, updateAnswer, updateInterim],
+    [currentIndex, currentQuestion, interviewId, setAnswerPhase, startMic, stopMic, updateAnswer, updateInterim],
   );
 
   // Question countdown timer (never resets on unrelated rerenders)
@@ -692,7 +971,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
     submitAnswer,
   ]);
 
-  const toggleMic = () => {
+  const toggleMic = async () => {
     if (!speechRecognitionSupported) {
       toast.info(
         getVoiceUnavailableMessage(),
@@ -701,12 +980,12 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
       return;
     }
     if (isMicOn) {
-      stopMic();
       isMicOnRef.current = false;
       setIsMicOn(false);
+      await stopMic({ transcribe: voiceModeRef.current === "recorder" });
     } else {
       setMicPermissionError("");
-      if (!recognitionRef.current) {
+      if (voiceModeRef.current === "speech" && !recognitionRef.current) {
         toast.info(
           getVoiceUnavailableMessage(),
           { id: VOICE_TOAST_ID, duration: 8000 }
@@ -831,9 +1110,11 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
 
   const canSubmit =
     !isSubmitting &&
+    !isTranscribing &&
     !isAIPlaying &&
     isAnswerPhase &&
-    Boolean((answer + " " + interimTranscript).trim());
+    (Boolean((answer + " " + interimTranscript).trim()) ||
+      (voiceMode === "recorder" && isListening));
 
   const answerLength = displayAnswer.length;
   const counterTone =
@@ -846,10 +1127,14 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
   let voiceStatus;
   if (!voiceSupported) {
     voiceStatus = { label: "Voice Unavailable — Type Below", dot: "bg-gray-400", text: "text-gray-600 dark:text-gray-400", pulse: false };
+  } else if (isTranscribing) {
+    voiceStatus = { label: "Transcribing audio…", dot: "bg-amber-500", text: "text-amber-700 dark:text-amber-400", pulse: true };
   } else if (isAIPlaying) {
     voiceStatus = { label: "AI Speaking", dot: "bg-emerald-500", text: "text-emerald-700 dark:text-emerald-400", pulse: false };
   } else if (!isMicOn) {
     voiceStatus = { label: "Mic Muted", dot: "bg-gray-400", text: "text-gray-600 dark:text-gray-400", pulse: false };
+  } else if (isListening && voiceMode === "recorder") {
+    voiceStatus = { label: "Recording — Tap Mic or Submit to Transcribe", dot: "bg-rose-500", text: "text-rose-700 dark:text-rose-400", pulse: true };
   } else if (isListening) {
     voiceStatus = { label: "Listening", dot: "bg-emerald-500", text: "text-emerald-700 dark:text-emerald-400", pulse: true };
   } else {
@@ -1051,12 +1336,16 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
               <motion.button
                 type="button"
                 onClick={toggleMic}
-                disabled={!speechRecognitionSupported || isSubmitting}
+                disabled={!speechRecognitionSupported || isSubmitting || isTranscribing}
                 whileTap={{ scale: 0.9 }}
                 aria-label={isMicOn ? "Mute microphone" : "Turn microphone on"}
                 aria-pressed={isMicOn}
                 className={`w-12 h-12 sm:w-14 sm:h-14 shrink-0 flex items-center justify-center rounded-full shadow-lg transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${FOCUS_RING} ${
-                  isListening ? "bg-emerald-600" : "bg-black dark:bg-gray-700"
+                  isListening
+                    ? voiceMode === "recorder"
+                      ? "bg-rose-600"
+                      : "bg-emerald-600"
+                    : "bg-black dark:bg-gray-700"
                 } text-white`}
               >
                 {isMicOn && speechRecognitionSupported ? (
@@ -1069,16 +1358,15 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
               <motion.button
                 type="button"
                 onClick={() => submitAnswer(false)}
-                disabled={
-                  isSubmitting ||
-                  isAIPlaying ||
-                  !isAnswerPhase ||
-                  !(answer + " " + interimTranscript).trim()
-                }
+                disabled={!canSubmit}
                 whileTap={{ scale: 0.95 }}
                 className="px-5 py-2.5 rounded-full bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-700 transition disabled:bg-gray-300 dark:disabled:bg-gray-700 dark:disabled:text-gray-400 disabled:cursor-not-allowed cursor-pointer"
               >
-                {isSubmitting ? "Evaluating..." : "Submit Answer"}
+                {isTranscribing
+                  ? "Transcribing..."
+                  : isSubmitting
+                    ? "Evaluating..."
+                    : "Submit Answer"}
               </motion.button>
 
               <button

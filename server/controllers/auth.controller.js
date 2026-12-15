@@ -342,6 +342,46 @@ export const logOut = async (req, res) => {
   }
 };
 
+export const getSession = async (req, res) => {
+  try {
+    if (req.userId) {
+      const user = await prisma.user.findUnique({
+        where: { id: req.userId },
+      });
+
+      if (user && user.isActive !== false) {
+        return res.status(200).json({
+          authenticated: true,
+          canRefresh: false,
+          user: serializeUser(user),
+        });
+      }
+
+      if (user) {
+        await prisma.refreshToken.updateMany({
+          where: { userId: user.id, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+      }
+      clearAuthCookies(res);
+      return res.status(200).json({
+        authenticated: false,
+        canRefresh: false,
+        user: null,
+      });
+    }
+
+    return res.status(200).json({
+      authenticated: false,
+      canRefresh: Boolean(req.cookies?.refreshToken),
+      user: null,
+    });
+  } catch (error) {
+    console.error("Get session error:", error.message);
+    return res.status(500).json({ message: "Failed to check session." });
+  }
+};
+
 export const getMe = async (req, res) => {
   try {
     const user = await prisma.user.findUnique({
