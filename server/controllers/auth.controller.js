@@ -26,10 +26,22 @@ import { computeProfileCompleteness, serializeProfile } from "../utils/profile.j
 import { clearPresence } from "../services/presence.service.js";
 
 const REFRESH_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const DEFAULT_ADMIN_EMAILS = "abhayyy.dev@gmail.com";
 
-export function getAdminEmailSet(raw = process.env.ADMIN_EMAILS) {
-  const source = typeof raw === "string" && raw.trim() ? raw : DEFAULT_ADMIN_EMAILS;
+function resolveConfiguredAdminEmails() {
+  if (typeof process.env.ADMIN_EMAILS === "string" && process.env.ADMIN_EMAILS.trim()) {
+    return process.env.ADMIN_EMAILS;
+  }
+  if (
+    typeof process.env.DEFAULT_ADMIN_EMAILS === "string" &&
+    process.env.DEFAULT_ADMIN_EMAILS.trim()
+  ) {
+    return process.env.DEFAULT_ADMIN_EMAILS;
+  }
+  return "";
+}
+
+export function getAdminEmailSet(raw = resolveConfiguredAdminEmails()) {
+  const source = typeof raw === "string" ? raw : "";
   return new Set(
     source
       .split(",")
@@ -38,7 +50,7 @@ export function getAdminEmailSet(raw = process.env.ADMIN_EMAILS) {
   );
 }
 
-export function isAdminEmail(email, raw = process.env.ADMIN_EMAILS) {
+export function isAdminEmail(email, raw = resolveConfiguredAdminEmails()) {
   if (typeof email !== "string") return false;
   const normalized = email.trim().toLowerCase();
   if (!normalized) return false;

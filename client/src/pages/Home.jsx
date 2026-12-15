@@ -1,104 +1,86 @@
 import { useState } from "react";
 import { useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
-import {
-  ArrowRight,
-  BarChart3,
-  CheckCircle2,
-  FileText,
-  Layers,
-  Mic,
-  SlidersHorizontal,
-  Terminal,
-  Upload,
-} from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import AuthModel from "../components/AuthModel";
 import { appConfig } from "../config";
-import { GrainBackground } from "@/components/backdrop";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Chip } from "@/components/ui/chip";
-import { Highlight } from "@/components/ui/highlight";
+import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 
-const STEPS = [
+const DISMISS_PROFILE_PROMPT_KEY = "dismissProfilePrompt";
+
+const WORKFLOW_ITEMS = [
   {
-    number: "01",
-    icon: SlidersHorizontal,
-    title: "Configure your session",
+    title: "Upload your PDF resume once",
     description:
-      "Upload a PDF resume to auto-fill role, experience, and skills, or enter your target role and topics manually.",
+      "We extract your target role, years of experience, skills, and projects into your saved profile without deducting credits, so future sessions pre-fill in one click.",
   },
   {
-    number: "02",
-    icon: Mic,
-    title: "Answer with voice or text",
+    title: "Answer 5 timed questions by voice or text",
     description:
-      "Respond to tailored questions under a per-question countdown with live speech-to-text or keyboard input.",
+      "Each session generates 5 questions (easy to hard) scoped to your stack, with a live countdown timer and browser speech-to-text.",
   },
   {
-    number: "03",
-    icon: BarChart3,
-    title: "Review your report",
+    title: "Inspect per-question scores and export PDF",
     description:
-      "Inspect per-question scores, strengths, areas to improve, and export a formatted PDF report.",
+      "Every response is graded on accuracy, relevance, completeness, communication, and confidence, paired with a suggested answer you can download as a PDF.",
   },
 ];
 
 const CAPABILITIES = [
   {
-    icon: CheckCircle2,
-    tag: "Evaluation",
-    title: "Structured AI scoring",
+    title: "Five-metric answer grading",
     description:
-      "Every answer is scored across technical accuracy, relevance, completeness, and communication.",
+      "Scores each response from 0 to 10 across technical accuracy, relevance, completeness, communication quality, and confidence—never a single vague number.",
   },
   {
-    icon: Upload,
-    tag: "Resume",
-    title: "PDF resume extraction",
+    title: "No repeat questions across sessions",
     description:
-      "Parse your target role, experience level, skills, and projects from a PDF resume to ground questions in your background.",
+      "When you reuse your saved resume profile, PrepVisor checks your last 15 asked questions and steers new prompts away from topics you already answered.",
   },
   {
-    icon: FileText,
-    tag: "Reports",
-    title: "One-click PDF export",
+    title: "Resume-grounded follow-ups",
     description:
-      "Download individual session reports or export your entire completed interview history to PDF.",
+      "At least two questions per session reference the specific projects and skills parsed from your PDF instead of generic textbook trivia.",
   },
   {
-    icon: Layers,
-    tag: "Analytics",
-    title: "Session history & trends",
+    title: "Complete history & PDF archive",
     description:
-      "Track completed interviews, average scores, and resume incomplete sessions anytime from your dashboard.",
+      "Resume incomplete sessions from where you left off, compare average scores over time, or export any report to PDF.",
   },
 ];
 
 const MODES = [
   {
     mode: "Technical",
-    title: "Technical interview",
+    title: "Technical round",
     description:
-      "Role-specific questions covering core fundamentals, problem-solving, debugging, and practical implementation.",
+      "Language fundamentals, debugging scenarios, and implementation trade-offs tailored to your listed stack.",
   },
   {
     mode: "Behavioral",
     title: "Behavioral (HR)",
     description:
-      "Situational and collaboration prompts that evaluate ownership, communication clarity, and past project decisions.",
+      "STAR-format prompts probing ownership, conflict resolution, and decisions from your past projects.",
   },
   {
     mode: "System Design",
     title: "System design",
     description:
-      "Architecture, scalability, and trade-off discussions scoped to your experience level.",
+      "Scalability, caching, data modeling, and architecture trade-offs calibrated to your experience level.",
   },
 ];
 
-const DISMISS_PROFILE_PROMPT_KEY = "dismissProfilePrompt";
+const SAMPLE_RUBRIC = [
+  { label: "Technical accuracy", score: 9 },
+  { label: "Relevance", score: 9 },
+  { label: "Completeness", score: 8 },
+  { label: "Communication", score: 8 },
+  { label: "Confidence", score: 8 },
+];
 
 function Home() {
   const { userData } = useSelector((state) => state.user);
@@ -144,19 +126,17 @@ function Home() {
   };
 
   return (
-    <div className="relative flex-1 overflow-x-hidden">
-      <GrainBackground fixed dim />
-
-      <div className="relative z-10 mx-auto max-w-6xl px-4 py-14 sm:px-6 md:py-20 space-y-20">
+    <div className="flex-1 bg-background">
+      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 md:py-16 space-y-20">
         {showProfilePrompt && (
-          <Card className="border-primary/40 bg-card/95">
+          <Card className="border-primary/40 bg-card">
             <CardContent className="flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
-                  <Badge variant="secondary" className="font-mono tabular-nums">
+                  <Badge variant="secondary" className="tabular-nums">
                     {userData?.profileCompleteness ?? 0}% complete
                   </Badge>
-                  <span className="font-mono text-[0.6875rem] font-semibold tracking-[0.14em] text-primary uppercase">
+                  <span className="text-xs font-medium text-primary">
                     Saved profile
                   </span>
                 </div>
@@ -184,67 +164,90 @@ function Home() {
           </Card>
         )}
 
-        {/* Hero */}
-        <section className="max-w-3xl space-y-6">
-          <Badge variant="outline" className="font-mono">
-            AI-powered mock interviews
-          </Badge>
+        {/* Hero: concrete positioning + live product preview */}
+        <section className="grid gap-10 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
+          <div className="space-y-6">
+            <h1 className="text-balance text-3xl font-semibold tracking-tight text-foreground sm:text-5xl sm:leading-[1.1]">
+              Rehearse 5 resume-grounded interview questions before your real panel.
+            </h1>
 
-          <h1 className="font-montserrat text-3xl font-semibold tracking-tight text-foreground sm:text-5xl sm:leading-[1.12]">
-            Practice interviews with{" "}
-            <Highlight>structured AI feedback</Highlight>
-          </h1>
+            <p className="max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
+              {appConfig.brandName} reads your PDF resume, runs a timed Technical, Behavioral, or
+              System Design round by voice or text, and grades every answer on a 5-point rubric.
+            </p>
 
-          <p className="max-w-2xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-            {appConfig.brandName} generates role-specific questions from your resume or target
-            role, captures voice or typed answers under real timing, and scores every response.
-          </p>
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <Button type="button" size="lg" onClick={handlePrimaryAction}>
+                {userData ? "Start 5-question interview" : "Start a mock interview"}
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </Button>
+              <Button type="button" variant="outline" size="lg" onClick={handleSecondaryAction}>
+                {userData ? "Open dashboard" : "Sign in with Google"}
+              </Button>
+            </div>
 
-          <div className="flex flex-wrap items-center gap-3 pt-2">
-            <Button type="button" size="lg" onClick={handlePrimaryAction}>
-              Start interview
-              <ArrowRight className="size-4" aria-hidden="true" />
-            </Button>
-            <Button type="button" variant="outline" size="lg" onClick={handleSecondaryAction}>
-              {userData ? "Open dashboard" : "Sign in"}
-            </Button>
+            <p className="text-xs text-muted-foreground tabular-nums">
+              100 free credits on signup · 50 credits per 5-question session · Exportable PDF reports
+            </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs text-muted-foreground">
-            <span className="font-mono">50 credits per session</span>
-            <span aria-hidden="true">·</span>
-            <span>Voice &amp; text answers</span>
-            <span aria-hidden="true">·</span>
-            <span>PDF report export</span>
-          </div>
+          {/* Product Preview: actual session & rubric structure */}
+          <Card aria-label="Sample interview session and scoring rubric" className="border-border bg-card">
+            <CardHeader className="space-y-3 border-b border-border pb-4">
+              <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+                <span className="font-medium text-foreground">Frontend Engineer · Technical</span>
+                <span className="tabular-nums">Question 2 of 5 · 1:30</span>
+              </div>
+              <p className="text-sm font-medium leading-snug text-foreground">
+                &ldquo;How do you diagnose and prevent unnecessary re-renders in a large React
+                application?&rdquo;
+              </p>
+            </CardHeader>
+            <CardContent className="space-y-4 pt-5">
+              <div className="flex items-baseline justify-between">
+                <span className="text-xs font-medium text-muted-foreground">
+                  Session evaluation preview
+                </span>
+                <span className="text-lg font-semibold tabular-nums text-primary">
+                  8.4 / 10
+                </span>
+              </div>
+              <div className="space-y-2.5">
+                {SAMPLE_RUBRIC.map((metric) => (
+                  <div key={metric.label} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-muted-foreground">{metric.label}</span>
+                      <span className="font-medium tabular-nums text-foreground">
+                        {metric.score}/10
+                      </span>
+                    </div>
+                    <Progress value={metric.score * 10} className="h-1.5" />
+                  </div>
+                ))}
+              </div>
+              <p className="border-t border-border pt-3 text-xs leading-relaxed text-muted-foreground">
+                Includes strengths, gaps, and a model answer for every question, saved to your
+                history and downloadable as a PDF.
+              </p>
+            </CardContent>
+          </Card>
         </section>
 
         <Separator />
 
         {/* Workflow */}
         <section aria-labelledby="workflow-heading" className="space-y-6">
-          <div className="space-y-2">
-            <p className="font-mono text-[0.6875rem] font-semibold tracking-[0.16em] text-primary uppercase">
-              How it works
-            </p>
-            <h2
-              id="workflow-heading"
-              className="font-montserrat text-2xl font-semibold tracking-tight text-foreground sm:text-3xl"
-            >
-              Three steps from setup to report
-            </h2>
-          </div>
+          <h2
+            id="workflow-heading"
+            className="text-balance text-2xl font-semibold tracking-tight text-foreground sm:text-3xl"
+          >
+            From PDF resume to graded report in three steps
+          </h2>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            {STEPS.map((item) => (
-              <Card key={item.number} className="bg-card/90">
-                <CardHeader className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs font-semibold tracking-widest text-primary">
-                      STEP {item.number}
-                    </span>
-                    <item.icon className="size-4 text-muted-foreground" aria-hidden="true" />
-                  </div>
+            {WORKFLOW_ITEMS.map((item) => (
+              <Card key={item.title} className="bg-card">
+                <CardHeader>
                   <CardTitle>{item.title}</CardTitle>
                 </CardHeader>
                 <CardContent>
@@ -259,26 +262,17 @@ function Home() {
 
         {/* Capabilities */}
         <section aria-labelledby="capabilities-heading" className="space-y-6">
-          <div className="space-y-2">
-            <p className="font-mono text-[0.6875rem] font-semibold tracking-[0.16em] text-primary uppercase">
-              Capabilities
-            </p>
-            <h2
-              id="capabilities-heading"
-              className="font-montserrat text-2xl font-semibold tracking-tight text-foreground sm:text-3xl"
-            >
-              Built for deliberate practice
-            </h2>
-          </div>
+          <h2
+            id="capabilities-heading"
+            className="text-balance text-2xl font-semibold tracking-tight text-foreground sm:text-3xl"
+          >
+            What each session checks
+          </h2>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             {CAPABILITIES.map((cap) => (
-              <Card key={cap.title} className="bg-card/90">
-                <CardHeader className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <Chip>{cap.tag}</Chip>
-                    <cap.icon className="size-4 text-primary" aria-hidden="true" />
-                  </div>
+              <Card key={cap.title} className="bg-card">
+                <CardHeader>
                   <CardTitle>{cap.title}</CardTitle>
                 </CardHeader>
                 <CardContent>
@@ -293,19 +287,14 @@ function Home() {
 
         {/* Modes */}
         <section aria-labelledby="modes-heading" className="space-y-6">
-          <div className="space-y-2">
-            <p className="font-mono text-[0.6875rem] font-semibold tracking-[0.16em] text-primary uppercase">
-              Interview modes
-            </p>
-            <h2
-              id="modes-heading"
-              className="font-montserrat text-2xl font-semibold tracking-tight text-foreground sm:text-3xl"
-            >
-              Practice the format you are preparing for
-            </h2>
-          </div>
+          <h2
+            id="modes-heading"
+            className="text-balance text-2xl font-semibold tracking-tight text-foreground sm:text-3xl"
+          >
+            Choose the round you are preparing for
+          </h2>
 
-          <div className="divide-y divide-border border border-border bg-card/90">
+          <div className="divide-y divide-border border border-border bg-card">
             {MODES.map((item) => (
               <div
                 key={item.mode}
@@ -313,10 +302,10 @@ function Home() {
               >
                 <div className="space-y-1.5">
                   <div className="flex items-center gap-2.5">
-                    <h3 className="text-xs font-semibold tracking-wider text-foreground uppercase">
+                    <h3 className="text-sm font-semibold text-foreground">
                       {item.title}
                     </h3>
-                    <Chip>{item.mode}</Chip>
+                    <Badge variant="outline">{item.mode}</Badge>
                   </div>
                   <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
                     {item.description}
@@ -329,7 +318,7 @@ function Home() {
                   onClick={handlePrimaryAction}
                   className="shrink-0 self-start sm:self-center"
                 >
-                  Practice
+                  Start {item.mode}
                 </Button>
               </div>
             ))}
@@ -340,16 +329,12 @@ function Home() {
         <section className="border border-border bg-card p-6 sm:p-10">
           <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-2">
-              <div className="flex items-center gap-2 text-xs font-semibold tracking-widest text-primary uppercase">
-                <Terminal className="size-3.5" aria-hidden="true" />
-                Ready when you are
-              </div>
-              <h2 className="font-montserrat text-xl font-semibold text-foreground sm:text-2xl">
-                Run a mock interview in under 10 minutes
+              <h2 className="text-balance text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+                Your first two mock interviews are on us
               </h2>
               <p className="max-w-xl text-sm text-muted-foreground">
-                New accounts start with free credits. Review your strengths, tighten weak answers,
-                and track progress over time.
+                Sign in to receive 100 free credits (enough for two full 5-question rounds), plus
+                +200 credits whenever a friend joins through your referral link.
               </p>
             </div>
             <Button
@@ -358,7 +343,7 @@ function Home() {
               onClick={handlePrimaryAction}
               className="shrink-0 self-start sm:self-center"
             >
-              {userData ? "Start new session" : "Get started"}
+              {userData ? "Start new session" : "Claim 100 free credits"}
               <ArrowRight className="size-4" aria-hidden="true" />
             </Button>
           </div>

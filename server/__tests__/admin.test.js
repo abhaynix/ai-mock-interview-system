@@ -66,7 +66,7 @@ beforeEach(() => {
   mockPrisma.__reset();
   resetPresenceStore();
   jest.clearAllMocks();
-  delete process.env.ADMIN_EMAILS;
+  process.env.ADMIN_EMAILS = "abhayyy.dev@gmail.com";
 });
 
 afterAll(() => {
