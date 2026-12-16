@@ -56,30 +56,31 @@ See [ARCHITECTURE.md](./ARCHITECTURE.md) for additional implementation detail.
 
 - Node.js **22 or newer** for the backend (the PDF.js version requires modern Node APIs); Node.js 20 or newer is sufficient for the frontend.
 - npm, PostgreSQL, and a database connection. Prisma migrations require a direct database URL; a pooled URL can be used for runtime connections.
-- A Google Gemini API key.
+- At least one supported AI provider key: Google Gemini, Groq, or OpenRouter. Gemini is required for server-side audio transcription.
 - A Firebase project with Google sign-in enabled, Firebase Admin service-account credentials for the server, and Firebase Web App configuration for the client.
 - For the production Compose deployment: Docker Engine with the Compose plugin, a DNS name, and inbound TCP ports 80 and 443.
 
 ## Local development
 
-1. Configure the backend environment:
+1. Configure the root environment file (the API loads it from the repository root):
 
    ```bash
-   cd server
    cp .env.example .env
    ```
 
-   Fill in `DATABASE_URL`, `DIRECT_URL`, `GEMINI_API_KEY`, `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, and `FIREBASE_PRIVATE_KEY`. Set `JWT_ACCESS_SECRET` to a unique secret (32 or more characters for production), and keep literal `\n` sequences in the quoted Firebase private key. Set `CLIENT_URL=http://localhost:5173`, `PORT=8000`, and `NODE_ENV=development` for the local client/server setup.
+   Fill in `DATABASE_URL`, `DIRECT_URL`, at least one AI key (`GEMINI_API_KEY`, `GROQ_API_KEY`, or `OPENROUTER_API_KEY`), `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, and `FIREBASE_PRIVATE_KEY`. Set `JWT_ACCESS_SECRET` to a unique secret (32 or more characters for production), and keep literal `\n` sequences in the quoted Firebase private key. The template sets `CLIENT_URL=http://localhost:5173`, `PORT=8000`, and `NODE_ENV=development`.
 
 2. Install backend dependencies and apply the checked-in migrations:
 
    ```bash
+   cd server
+   cp ../.env .env
    npm ci
    npm run prisma:migrate:deploy
    npm run dev
    ```
 
-   The API listens on port 8000 with the environment above. Keep this terminal running.
+   Keep this terminal running. The API listens on port 8000.
 
 3. In a second terminal, configure and start the frontend:
 
@@ -108,7 +109,7 @@ The Compose stack builds the API and frontend locally on the host architecture a
    chmod 600 .env
    ```
 
-   Edit `.env` before starting services. Set `PUBLIC_URL` to the public HTTPS origin and `SITE_ADDRESS` to its bare hostname. Configure the PostgreSQL URLs, JWT secrets, Gemini key, Firebase Admin credentials, and required Firebase Web App build settings. Add the hostname to Firebase Authentication's authorized domains.
+   Edit `.env` before starting services. Set `PUBLIC_URL` to the public HTTPS origin and `SITE_ADDRESS` to its bare hostname. Configure PostgreSQL URLs, JWT secrets, at least one AI provider key, Firebase Admin credentials, and required Firebase Web App build settings. Add the hostname to Firebase Authentication's authorized domains.
 
 2. Validate and start the stack:
 
@@ -132,22 +133,40 @@ Caddy obtains and renews TLS certificates for a real `SITE_ADDRESS`. HTTPS is re
 
 See [DEPLOYMENT.md](./DEPLOYMENT.md) for DNS, firewall, environment, and deployment workflow details.
 
+### Scaling and AI provider failover
+
+The Compose stack is configured for a two-core ARM64 / 12 GB host:
+
+- Valkey provides shared rate-limit, presence, and 24-hour resume-extraction cache state for the API replicas.
+- Two API replicas run behind Caddy. Caddy uses `least_conn` and active `/api/health` checks every 10 seconds (5-second timeout). Each replica has a 3 GiB container memory limit, a 2 GiB Node heap, and one PDF worker; Caddy is capped at 512 MiB, Valkey at 256 MiB, and the optional OpenTelemetry collector at 256 MiB.
+- Both replicas use separate Prisma pools. For Neon, add `connection_limit=10` to the pooled `DATABASE_URL` so the replicas use at most 20 pooled connections.
+- AI text requests rotate among configured Gemini, Groq, and OpenRouter keys. Providers returning 429 or 5xx are put in a 60-second cooldown before the next request. Groq defaults to `llama-3.3-70b-versatile`; OpenRouter defaults to `meta-llama/llama-3.3-70b-instruct:free`. Provider free-tier availability and quotas can change. Audio transcription uses Gemini.
+- `MAX_AI_CONCURRENT` (25) and `MAX_TRANSCRIBE_CONCURRENT` (5) limit outbound calls per API replica. Saturated calls return 503 with `Retry-After: 5` instead of queueing.
+- Resume extraction results are cached in Valkey by a SHA-256 digest of the extracted text for 24 hours. If Valkey is unavailable, analysis continues without using the cache.
+
 ## Environment variables
 
 The table includes variables read by the application, frontend build, or root Compose configuration. **Required** refers to a production deployment; values supplied by Compose are identified in the default column. Do not commit populated secret values.
 
 | Variable | Required | Default | Description |
 | --- | :---: | --- | --- |
-| `DATABASE_URL` | Yes | None | PostgreSQL connection string used by Prisma at runtime. |
+| `DATABASE_URL` | Yes | None | PostgreSQL connection string used by Prisma at runtime. With two replicas, add `connection_limit=10` to Neon's pooled URL. |
 | `DIRECT_URL` | Yes for migrations | None | Direct PostgreSQL URL used by Prisma migrations and required by the backend container startup script. |
 | `CLIENT_URL` | Yes (server) | None | Allowed browser origin(s), comma-separated. Compose sets it from `PUBLIC_URL`. |
 | `JWT_ACCESS_SECRET` | Yes | None | Access-token signing key; use a unique value of at least 32 characters in production. |
 | `JWT_REFRESH_SECRET` | No | Falls back to `JWT_SECRET` | Refresh-token signing key. Use a separate production secret. |
 | `JWT_SECRET` | No | None | Legacy signing-key fallback when the specific JWT secret is unset. |
-| `GEMINI_API_KEY` | Yes for AI | None | Google Gemini API key. |
+| `GEMINI_API_KEY` | One AI key required | None | Google Gemini API key. Optional for text operations if `GROQ_API_KEY` or `OPENROUTER_API_KEY` is configured; still needed for audio transcription. |
 | `GEMINI_MODEL` | No | `gemini-3.5-flash-lite` | Primary Gemini model. |
 | `GEMINI_FALLBACK_MODELS` | No | None in server; Compose supplies fallback models | Comma-separated fallback model names. |
-| `AI_TIMEOUT_MS` | No | 45000 | Gemini request timeout in milliseconds. |
+| `GROQ_API_KEY` | No | None | Enables Groq as an AI text provider. |
+| `GROQ_MODEL` | No | `llama-3.3-70b-versatile` | Groq model. |
+| `OPENROUTER_API_KEY` | No | None | Enables OpenRouter as an AI text provider. |
+| `OPENROUTER_MODEL` | No | `meta-llama/llama-3.3-70b-instruct:free` | OpenRouter model. |
+| `MAX_AI_CONCURRENT` | No | `25` | Maximum in-flight text-generation calls per API process; excess requests return 503. |
+| `MAX_TRANSCRIBE_CONCURRENT` | No | `5` | Maximum in-flight audio transcription calls per API process; excess requests return 503. |
+| `PDF_WORKERS` | No | `2` | Concurrent PDF parsing worker threads per API process (Compose sets `1`). |
+| `AI_TIMEOUT_MS` | No | 45000 | AI provider request timeout in milliseconds. |
 | `AI_REQUEST_TIMEOUT_MS` | No | 45000 | Legacy alias used if `AI_TIMEOUT_MS` is unset. |
 | `AI_RETRY_DELAY_MS` | No | 1000 | Base delay in milliseconds for retrying transient AI request failures. |
 | `AI_STUDIO_MOCK_AI` | No | Enabled automatically when local AI configuration is missing | Internal local fallback flag; set to `true` to use mock AI responses. |
@@ -162,7 +181,7 @@ The table includes variables read by the application, frontend build, or root Co
 | `RAZORPAY_KEY_ID` | No | None | Enables Razorpay payment integration when payment configuration is complete. |
 | `RAZORPAY_KEY_SECRET` | No | None | Razorpay API secret. |
 | `RAZORPAY_WEBHOOK_SECRET` | No | None | Razorpay webhook signature secret. |
-| `REDIS_URL` | No | None | Optional shared rate-limit store; without it, rate limits are held in memory per API instance. |
+| `REDIS_URL` | No | Set by Compose to `redis://valkey:6379` | Optional Redis-compatible shared state for rate limits, presence, and the resume cache. Without it, process-local fallbacks are used and resumes are not cached. |
 | `LOG_LEVEL` | No | `info` (`silent` in tests) | Pino log level. |
 | `SHUTDOWN_TIMEOUT_MS` | No | `10000` | Graceful-shutdown timeout. |
 | `STRICT_ENV` | No | `false` | Set to `true` to fail startup for invalid or missing configuration instead of using local fallback behavior. |
@@ -190,7 +209,7 @@ The table includes variables read by the application, frontend build, or root Co
 | `VERCEL_PROJECT_PRODUCTION_URL` | No | Set by Vercel | Used to infer `CLIENT_URL` when deploying on Vercel. |
 | `VERCEL_URL` | No | Set by Vercel | Fallback Vercel hostname used to infer `CLIENT_URL`. |
 
-`VITE_*` values are public and embedded in the built client bundle; never put server secrets in them. Root `.env.example`, `client/.env.example`, and `server/.env.example` contain the configuration templates for their respective environments.
+`VITE_*` values are public and embedded in the built client bundle; never put server secrets in them. The root `.env.example` is the production/Compose and server template; `client/.env.example` is for running the frontend package independently. Compose sets `REDIS_URL` for Valkey automatically.
 
 ## API overview and verification
 

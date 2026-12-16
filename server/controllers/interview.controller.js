@@ -3,6 +3,8 @@ import path from "path";
 import prisma from "../config/prisma.js";
 import { isValidUuid } from "../config/token.js";
 import { askAi, parseAiJson, transcribeAudio } from "../services/openRouter.service.js";
+import { applyRetryAfter } from "../utils/retryAfter.js";
+import { cacheResumeExtraction, getCachedResumeExtraction } from "../services/resumeCache.js";
 import { extractPdfText } from "../services/pdfText.js";
 
 const UPLOAD_ROOT = path.resolve(process.cwd(), "public");
@@ -258,13 +260,17 @@ export const analyzeResume = async (req, res) => {
       },
     ];
 
-    const aiResponse = await askAi(messages);
-    const parsed = parseAiJson(aiResponse);
+    let parsed = await getCachedResumeExtraction(resumeText);
+    if (!parsed) {
+      const aiResponse = await askAi(messages);
+      parsed = parseAiJson(aiResponse);
 
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-      return res.status(502).json({
-        message: "Resume analysis service returned an invalid response. Please try again.",
-      });
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+        return res.status(502).json({
+          message: "Resume analysis service returned an invalid response. Please try again.",
+        });
+      }
+      await cacheResumeExtraction(resumeText, parsed);
     }
 
     const analyzedRole = toCleanText(parsed.role);
@@ -314,6 +320,7 @@ export const analyzeResume = async (req, res) => {
     }
 
     if (error?.status === 503 || error?.status === 504 || error?.status === 502) {
+      applyRetryAfter(res, error);
       return res.status(error.status).json({
         message: "Resume analysis service is unavailable. Please try again.",
         ...(process.env.NODE_ENV !== "production" && {
@@ -727,6 +734,7 @@ export const generateQuestion = async (req, res) => {
       return res.status(429).json({ message: "AI quota exceeded. Please try again later." });
     }
     if (error?.status === 502 || error?.status === 503 || error?.status === 504) {
+      applyRetryAfter(res, error);
       return res.status(error.status).json({
         message: "AI service is currently unavailable. No credits were deducted.",
       });
@@ -984,6 +992,7 @@ export const submitAnswer = async (req, res) => {
       return res.status(429).json({ message: "AI quota exceeded. Please try again later." });
     }
     if (err?.status === 502 || err?.status === 503 || err?.status === 504) {
+      applyRetryAfter(res, err);
       return res.status(err.status).json({ message: "Evaluation service is temporarily unavailable. Please retry." });
     }
 
@@ -1281,6 +1290,7 @@ export const transcribeAudioAnswer = async (req, res) => {
         : status >= 500
           ? "Voice transcription service is unavailable. Please try again or type your answer."
           : error.message || "Failed to transcribe audio.";
+    applyRetryAfter(res, error);
     return res.status(status).json({ message });
   }
 };

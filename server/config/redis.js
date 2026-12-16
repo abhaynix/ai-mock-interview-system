@@ -1,5 +1,6 @@
-// Optional shared rate-limit store. Without REDIS_URL the limiters keep their
-// counters in memory, which is correct for a single API instance.
+// Shared Redis-compatible state for rate limits, presence and caching. Without
+// REDIS_URL these features use process memory and are suitable only for one API
+// instance; multi-replica deployments should configure a shared Redis/Valkey.
 import { createClient } from "redis";
 import { RedisStore } from "rate-limit-redis";
 import logger from "./logger.js";

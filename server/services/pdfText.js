@@ -9,8 +9,13 @@ const tracer = trace.getTracer("ai-mock-interview-api");
 
 const fail = (name, message) => Object.assign(new Error(message), { name });
 
+const defaultConcurrency = () => {
+  const parsed = Number.parseInt(process.env.PDF_WORKERS, 10);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : 2;
+};
+
 export function createPdfExtractor({
-  concurrency = 2,
+  concurrency = defaultConcurrency(),
   maxQueued = 20,
   timeoutMs = 20000,
   workerUrl = WORKER_URL,

@@ -1,9 +1,104 @@
+import https from "https";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import axios from "axios";
 import logger from "../config/logger.js";
 
 const DEFAULT_MODEL = "gemini-3.5-flash-lite";
-const REQUEST_TIMEOUT_MS = 45000;
+const DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile";
+const DEFAULT_OPENROUTER_MODEL = "meta-llama/llama-3.3-70b-instruct:free";
+const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
+const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
+const PROVIDER_COOLDOWN_MS = 60_000;
+const BUSY_RETRY_AFTER_SECONDS = 5;
+
+const aiHttpsAgent = new https.Agent({ keepAlive: true, maxSockets: 50 });
+
+const createSemaphore = (label, envName, fallback) => {
+  let active = 0;
+  const limit = () => {
+    const parsed = Number.parseInt(process.env[envName], 10);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+  };
+
+  return {
+    acquire() {
+      if (active >= limit()) {
+        const error = new Error(`${label} is busy. Please try again shortly.`);
+        error.status = 503;
+        error.retryAfterSeconds = BUSY_RETRY_AFTER_SECONDS;
+        error.headers = { "Retry-After": String(BUSY_RETRY_AFTER_SECONDS) };
+        throw error;
+      }
+      active++;
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        active--;
+      };
+    },
+  };
+};
+
+const aiSemaphore = createSemaphore("AI service", "MAX_AI_CONCURRENT", 25);
+const transcribeSemaphore = createSemaphore("Audio transcription", "MAX_TRANSCRIBE_CONCURRENT", 5);
+const providerCooldownUntil = new Map();
+let rotationCounter = 0;
+
+export const resetAiProviderState = () => {
+  providerCooldownUntil.clear();
+  rotationCounter = 0;
+};
+
+const configuredKey = (name) => {
+  const value = process.env[name];
+  return typeof value === "string" && value.trim() ? value.trim() : "";
+};
+
+const getProviderPool = () => {
+  const pool = [];
+  const geminiKey = configuredKey("GEMINI_API_KEY");
+  const groqKey = configuredKey("GROQ_API_KEY");
+  const openRouterKey = configuredKey("OPENROUTER_API_KEY");
+
+  if (geminiKey) pool.push({ name: "gemini", apiKey: geminiKey });
+  if (groqKey) {
+    pool.push({
+      name: "groq",
+      apiKey: groqKey,
+      url: GROQ_URL,
+      model: configuredKey("GROQ_MODEL") || DEFAULT_GROQ_MODEL,
+      jsonMode: true,
+    });
+  }
+  if (openRouterKey) {
+    pool.push({
+      name: "openrouter",
+      apiKey: openRouterKey,
+      url: OPENROUTER_URL,
+      model: configuredKey("OPENROUTER_MODEL") || DEFAULT_OPENROUTER_MODEL,
+      jsonMode: false,
+    });
+  }
+  return pool;
+};
+
+const orderProviders = (pool) => {
+  const now = Date.now();
+  const healthy = pool.filter((provider) => (providerCooldownUntil.get(provider.name) ?? 0) <= now);
+  const cooling = pool
+    .filter((provider) => (providerCooldownUntil.get(provider.name) ?? 0) > now)
+    .sort((a, b) => providerCooldownUntil.get(a.name) - providerCooldownUntil.get(b.name));
+
+  if (healthy.length < 2) return [...healthy, ...cooling];
+  const offset = rotationCounter++ % healthy.length;
+  return [...healthy.slice(offset), ...healthy.slice(0, offset), ...cooling];
+};
+
+const markProviderCoolingDown = (provider, status) => {
+  providerCooldownUntil.set(provider.name, Date.now() + PROVIDER_COOLDOWN_MS);
+  logger.warn({ provider: provider.name, status, cooldownMs: PROVIDER_COOLDOWN_MS }, "AI provider cooling down");
+};
 
 const getCandidateModels = () => {
   const primary = (process.env.GEMINI_MODEL || DEFAULT_MODEL).trim() || DEFAULT_MODEL;
@@ -31,7 +126,26 @@ const shouldTryNextModel = (cause) => {
   return isTransient(status) || status === 404;
 };
 
-const callGeminiModel = async ({ model, apiKey, systemText, contents, span }) => {
+const postWithRetry = async ({ request, model, provider, span, maxAttempts }) => {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await request();
+    } catch (requestError) {
+      const status = requestError.response?.status;
+      if (attempt >= maxAttempts || !isTransient(status)) throw requestError;
+
+      const delay = retryDelayMs(requestError, attempt);
+      logger.warn(
+        { provider, model, status, attempt, retryInMs: delay },
+        "transient AI error, retrying",
+      );
+      span?.setAttribute("ai.retry_count", attempt);
+      await sleep(delay);
+    }
+  }
+};
+
+const callGeminiModel = async ({ model, apiKey, systemText, contents, span, maxAttempts }) => {
   const request = () =>
     axios.post(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
@@ -49,30 +163,11 @@ const callGeminiModel = async ({ model, apiKey, systemText, contents, span }) =>
           "Content-Type": "application/json",
         },
         timeout: configuredTimeoutMs(),
+        httpsAgent: aiHttpsAgent,
       },
     );
 
-  let response;
-  for (let attempt = 1; ; attempt++) {
-    try {
-      response = await request();
-      break;
-    } catch (requestError) {
-      const status = requestError.response?.status;
-
-      if (attempt >= MAX_ATTEMPTS || !isTransient(status)) {
-        throw requestError;
-      }
-
-      const delay = retryDelayMs(requestError, attempt);
-      logger.warn(
-        { model, status, attempt, retryInMs: delay },
-        "transient AI error, retrying",
-      );
-      span?.setAttribute("ai.retry_count", attempt);
-      await sleep(delay);
-    }
-  }
+  const response = await postWithRetry({ request, model, provider: "gemini", span, maxAttempts });
 
   const candidate = response?.data?.candidates?.[0];
   if (candidate?.finishReason === "SAFETY" || candidate?.finishReason === "RECITATION") {
@@ -93,6 +188,50 @@ const callGeminiModel = async ({ model, apiKey, systemText, contents, span }) =>
     throw emptyError;
   }
 
+  return text;
+};
+
+const callChatProvider = async ({ provider, messages, span, maxAttempts }) => {
+  const request = () =>
+    axios.post(
+      provider.url,
+      {
+        model: provider.model,
+        messages: messages.map((message) => ({
+          role: message?.role === "system" || message?.role === "assistant" ? message.role : "user",
+          content: String(message?.content || ""),
+        })),
+        ...(provider.jsonMode ? { response_format: { type: "json_object" } } : {}),
+      },
+      {
+        headers: {
+          Authorization: `Bearer ${provider.apiKey}`,
+          "Content-Type": "application/json",
+        },
+        timeout: configuredTimeoutMs(),
+        httpsAgent: aiHttpsAgent,
+      },
+    );
+
+  const response = await postWithRetry({
+    request,
+    model: provider.model,
+    provider: provider.name,
+    span,
+    maxAttempts,
+  });
+  const choice = response?.data?.choices?.[0];
+  if (choice?.finish_reason === "content_filter") {
+    const error = new Error("AI response was blocked by safety filters.");
+    error.status = 502;
+    throw error;
+  }
+  const text = typeof choice?.message?.content === "string" ? choice.message.content.trim() : "";
+  if (!text) {
+    const error = new Error("AI returned an empty response.");
+    error.status = 502;
+    throw error;
+  }
   return text;
 };
 
@@ -145,13 +284,14 @@ const retryDelayMs = (error, attempt) => {
 // It should never contain the key, but make sure of it.
 const redactSecrets = (text) => {
   let safe = String(text ?? "");
-  const apiKey = process.env.GEMINI_API_KEY;
-
-  if (apiKey && apiKey.length >= 8) {
-    safe = safe.split(apiKey).join("[redacted]");
+  for (const name of ["GEMINI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY"]) {
+    const apiKey = configuredKey(name);
+    if (apiKey.length >= 8) safe = safe.split(apiKey).join("[redacted]");
   }
-  // Google API keys have a recognisable shape; catch ones that are not ours too
-  return safe.replace(/AIza[0-9A-Za-z_-]{20,}/g, "[redacted]");
+  return safe
+    .replace(/AIza[0-9A-Za-z_-]{20,}/g, "[redacted]")
+    .replace(/gsk_[0-9A-Za-z]{20,}/g, "[redacted]")
+    .replace(/sk-or-[0-9A-Za-z_-]{20,}/g, "[redacted]");
 };
 
 const buildMockAiResponse = (messages) => {
@@ -252,8 +392,40 @@ const buildMockAiResponse = (messages) => {
 
 const tracer = trace.getTracer("ai-mock-interview-api");
 
-const runWithGeminiModels = async ({ apiKey, systemText, contents, span }) => {
+const toUpstreamError = (cause, { provider, model }) => {
+  const isTimeout = isTimeoutError(cause);
+  const upstreamStatus = cause.response?.status;
+  const upstream = redactSecrets(cause.response?.data?.error?.message || cause.message);
+
+  logger.error(
+    { provider, model, status: upstreamStatus ?? null, code: cause.code, upstream },
+    "AI provider request failed",
+  );
+  const error = new Error(
+    isTimeout ? "AI service request timed out." : "AI service request failed.",
+  );
+  error.status =
+    upstreamStatus === 429
+      ? 429
+      : upstreamStatus === 503
+        ? 503
+        : isTimeout
+          ? 504
+          : upstreamStatus
+            ? 502
+            : 503;
+  error.upstreamStatus = upstreamStatus ?? null;
+  error.upstreamMessage = upstream;
+  return error;
+};
+
+const isBlockedOrEmpty = (error) =>
+  error?.message === "AI returned an empty response." ||
+  error?.message === "AI response was blocked by safety filters.";
+
+const runWithGeminiModels = async ({ apiKey, systemText, contents, span, failFast = false }) => {
   const models = getCandidateModels();
+  const maxAttempts = failFast ? 1 : MAX_ATTEMPTS;
   let lastCause = null;
   let lastModel = models[0];
 
@@ -262,11 +434,12 @@ const runWithGeminiModels = async ({ apiKey, systemText, contents, span }) => {
     lastModel = model;
     span?.setAttribute("ai.model", model);
     try {
-      return await callGeminiModel({ model, apiKey, systemText, contents, span });
+      return await callGeminiModel({ model, apiKey, systemText, contents, span, maxAttempts });
     } catch (cause) {
       lastCause = cause;
       const hasNext = i < models.length - 1;
-      if (hasNext && shouldTryNextModel(cause)) {
+      const handingOver = failFast && isTransient(cause.response?.status);
+      if (hasNext && !handingOver && shouldTryNextModel(cause)) {
         logger.warn(
           {
             failedModel: model,
@@ -281,71 +454,47 @@ const runWithGeminiModels = async ({ apiKey, systemText, contents, span }) => {
     }
   }
 
-  const cause = lastCause;
-  if (
-    cause.message === "AI returned an empty response." ||
-    cause.message === "AI response was blocked by safety filters."
-  ) {
-    throw cause;
-  }
-
-  const isTimeout = isTimeoutError(cause);
-  const upstreamStatus = cause.response?.status;
-  const upstream = redactSecrets(cause.response?.data?.error?.message || cause.message);
-
-  logger.error(
-    { model: lastModel, status: upstreamStatus ?? null, code: cause.code, upstream },
-    "Gemini request failed",
-  );
-
-  const error = new Error(
-    isTimeout ? "AI service request timed out." : "AI service request failed.",
-  );
-  error.status =
-    upstreamStatus === 429
-      ? 429
-      : upstreamStatus === 503
-        ? 503
-        : isTimeout
-          ? 504
-          : upstreamStatus
-            ? 502
-            : 503;
-  error.upstreamMessage = upstream;
-  throw error;
+  if (isBlockedOrEmpty(lastCause)) throw lastCause;
+  throw toUpstreamError(lastCause, { provider: "gemini", model: lastModel });
 };
 
-// Span attributes never carry prompts, answers, the key or upstream error text
-export const askAi = (messages) =>
-  tracer.startActiveSpan("gemini.askAi", async (span) => {
-    span.setAttribute("ai.retry_count", 0);
-    try {
-      const text = await callGemini(messages, span);
-      span.setStatus({ code: SpanStatusCode.OK });
-      return text;
-    } catch (error) {
-      if (error.status) span.setAttribute("ai.error.status", error.status);
-      span.setStatus({ code: SpanStatusCode.ERROR });
-      throw error;
-    } finally {
-      span.end();
-    }
-  });
+const shouldFailOver = (error) => {
+  if (isBlockedOrEmpty(error) || error.status === 504) return true;
+  const upstream = error.upstreamStatus;
+  if (isTransient(upstream) || upstream === 401 || upstream === 403 || upstream === 404) return true;
+  return !upstream && error.status === 503;
+};
 
-const callGemini = async (messages, span) => {
+const runProvider = async (provider, { messages, systemText, contents }, { span, failFast }) => {
+  span?.setAttribute("ai.provider", provider.name);
+  try {
+    if (provider.name === "gemini") {
+      return await runWithGeminiModels({ apiKey: provider.apiKey, systemText, contents, span, failFast });
+    }
+
+    span?.setAttribute("ai.model", provider.model);
+    try {
+      return await callChatProvider({
+        provider,
+        messages,
+        span,
+        maxAttempts: failFast ? 1 : MAX_ATTEMPTS,
+      });
+    } catch (cause) {
+      if (isBlockedOrEmpty(cause)) throw cause;
+      throw toUpstreamError(cause, { provider: provider.name, model: provider.model });
+    }
+  } catch (error) {
+    if (isTransient(error.upstreamStatus)) {
+      markProviderCoolingDown(provider, error.upstreamStatus);
+    }
+    throw error;
+  }
+};
+
+const callAi = async (messages, span) => {
   if (!Array.isArray(messages) || messages.length === 0) {
     throw new Error("Message array is empty.");
-  }
-
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    if (process.env.AI_STUDIO_MOCK_AI === "true") {
-      span.setAttribute("ai.model", "mock");
-      return buildMockAiResponse(messages);
-    }
-    const error = new Error("AI service is not configured.");
-    error.status = 503;
-    throw error;
   }
 
   const systemText = messages
@@ -365,10 +514,66 @@ const callGemini = async (messages, span) => {
     throw new Error("User message is required.");
   }
 
-  return runWithGeminiModels({ apiKey, systemText, contents, span });
+  const providers = getProviderPool();
+  if (providers.length === 0) {
+    if (process.env.AI_STUDIO_MOCK_AI === "true") {
+      span?.setAttribute("ai.provider", "mock");
+      span?.setAttribute("ai.model", "mock");
+      return buildMockAiResponse(messages);
+    }
+    const error = new Error("AI service is not configured.");
+    error.status = 503;
+    throw error;
+  }
+
+  const ordered = orderProviders(providers);
+  let lastError;
+  for (let index = 0; index < ordered.length; index++) {
+    const provider = ordered[index];
+    const hasNext = index < ordered.length - 1;
+    try {
+      return await runProvider(provider, { messages, systemText, contents }, { span, failFast: hasNext });
+    } catch (error) {
+      lastError = error;
+      if (hasNext && shouldFailOver(error)) {
+        logger.warn(
+          {
+            failedProvider: provider.name,
+            nextProvider: ordered[index + 1].name,
+            status: error.upstreamStatus ?? error.status ?? null,
+          },
+          "AI provider unavailable, failing over to next provider",
+        );
+        continue;
+      }
+      break;
+    }
+  }
+  throw lastError;
 };
 
-/** Transcribes a recorded interview answer audio buffer via Gemini. */
+export const askAi = async (messages) => {
+  const release = aiSemaphore.acquire();
+  try {
+    return await tracer.startActiveSpan("gemini.askAi", async (span) => {
+      span.setAttribute("ai.retry_count", 0);
+      try {
+        const text = await callAi(messages, span);
+        span.setStatus({ code: SpanStatusCode.OK });
+        return text;
+      } catch (error) {
+        if (error.status) span.setAttribute("ai.error.status", error.status);
+        span.setStatus({ code: SpanStatusCode.ERROR });
+        throw error;
+      } finally {
+        span.end();
+      }
+    });
+  } finally {
+    release();
+  }
+};
+
 export const transcribeAudio = async ({ buffer, mimeType }) => {
   if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
     const error = new Error("Audio recording is empty.");
@@ -376,7 +581,7 @@ export const transcribeAudio = async ({ buffer, mimeType }) => {
     throw error;
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = configuredKey("GEMINI_API_KEY");
   if (!apiKey) {
     if (process.env.AI_STUDIO_MOCK_AI === "true") {
       return "";
@@ -386,27 +591,35 @@ export const transcribeAudio = async ({ buffer, mimeType }) => {
     throw error;
   }
 
-  const cleanMimeType = (mimeType || "audio/webm").split(";")[0].trim().toLowerCase() || "audio/webm";
-  const raw = await runWithGeminiModels({
-    apiKey,
-    systemText:
-      'Transcribe the candidate\'s spoken interview answer accurately. Return strictly JSON: {"transcript": "string"}. If there is no intelligible speech, return {"transcript": ""}.',
-    contents: [
+  const release = transcribeSemaphore.acquire();
+  try {
+    const cleanMimeType =
+      (mimeType || "audio/webm").split(";")[0].trim().toLowerCase() || "audio/webm";
+    const raw = await runProvider(
+      { name: "gemini", apiKey },
       {
-        role: "user",
-        parts: [
-          { text: "Transcribe this spoken interview answer." },
+        systemText:
+          'Transcribe the candidate\'s spoken interview answer accurately. Return strictly JSON: {"transcript": "string"}. If there is no intelligible speech, return {"transcript": ""}.',
+        contents: [
           {
-            inlineData: {
-              mimeType: cleanMimeType,
-              data: buffer.toString("base64"),
-            },
+            role: "user",
+            parts: [
+              { text: "Transcribe this spoken interview answer." },
+              {
+                inlineData: {
+                  mimeType: cleanMimeType,
+                  data: buffer.toString("base64"),
+                },
+              },
+            ],
           },
         ],
       },
-    ],
-  });
-
-  const parsed = parseAiJson(raw);
-  return typeof parsed?.transcript === "string" ? parsed.transcript.trim() : "";
+      { failFast: false },
+    );
+    const parsed = parseAiJson(raw);
+    return typeof parsed?.transcript === "string" ? parsed.transcript.trim() : "";
+  } finally {
+    release();
+  }
 };

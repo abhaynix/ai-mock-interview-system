@@ -34,8 +34,14 @@ const isPlaceholder = (v) => typeof v === "string" && PLACEHOLDER_RE.test(v.trim
 const problems = validateEnv();
 const hasPlaceholderDb = isPlaceholder(process.env.DATABASE_URL);
 const hasPlaceholderGemini = isPlaceholder(process.env.GEMINI_API_KEY);
+const hasFallbackAiKey = Boolean(process.env.GROQ_API_KEY?.trim() || process.env.OPENROUTER_API_KEY?.trim());
+const hasUnusableGeminiPlaceholder = hasPlaceholderGemini && !hasFallbackAiKey;
 
-if (problems.length > 0 || hasPlaceholderDb || hasPlaceholderGemini) {
+if (hasPlaceholderGemini && hasFallbackAiKey) {
+  delete process.env.GEMINI_API_KEY;
+}
+
+if (problems.length > 0 || hasPlaceholderDb || hasUnusableGeminiPlaceholder) {
   if (process.env.STRICT_ENV === "true") {
     console.error(
       `\nInvalid environment configuration:\n${problems.map((p) => `  - ${p}`).join("\n")}\n\nSee .env.example for the full list of variables.\n`,
@@ -58,8 +64,10 @@ if (problems.length > 0 || hasPlaceholderDb || hasPlaceholderGemini) {
   if (!process.env.JWT_REFRESH_SECRET && !process.env.JWT_SECRET) {
     process.env.JWT_REFRESH_SECRET = crypto.randomBytes(32).toString("hex");
   }
-  if (!process.env.GEMINI_API_KEY || hasPlaceholderGemini) {
+  if (!process.env.GEMINI_API_KEY || hasUnusableGeminiPlaceholder) {
     delete process.env.GEMINI_API_KEY;
-    process.env.AI_STUDIO_MOCK_AI = "true";
+    if (!hasFallbackAiKey) {
+      process.env.AI_STUDIO_MOCK_AI = "true";
+    }
   }
 }

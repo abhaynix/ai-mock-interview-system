@@ -30,6 +30,30 @@ describe('Environment Initialization & Startup Validation', () => {
     expect(validateStartupConfig(validEnv())).toEqual({ valid: true, errors: [] });
   });
 
+  it.each(['GROQ_API_KEY', 'OPENROUTER_API_KEY'])(
+    'accepts %s when Gemini is not configured',
+    (providerKey) => {
+      const env = { ...validEnv(), GEMINI_API_KEY: '', [providerKey]: 'provider-key' };
+      expect(validateEnv(env)).toEqual([]);
+    },
+  );
+
+  it('accepts a placeholder Gemini key when another provider is configured in production', () => {
+    const env = {
+      ...validEnv(),
+      NODE_ENV: 'production',
+      JWT_ACCESS_SECRET: 'a'.repeat(32),
+      GEMINI_API_KEY: 'your-gemini-api-key',
+      GROQ_API_KEY: 'configured-groq-key',
+    };
+    expect(validateEnv(env)).toEqual([]);
+  });
+
+  it('still requires at least one configured AI provider', () => {
+    const env = { ...validEnv(), GEMINI_API_KEY: '' };
+    expect(validateEnv(env)).toContain('GEMINI_API_KEY is required but not set.');
+  });
+
   it.each(REQUIRED_ENV)('reports %s when it is missing', (name) => {
     const env = validEnv();
     delete env[name];
