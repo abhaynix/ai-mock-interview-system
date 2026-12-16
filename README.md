@@ -1,14 +1,44 @@
 # InterviewIQ.AI
 
+[![Live Demo](https://img.shields.io/badge/Live-Demo-0A7B63?logo=vercel&logoColor=white)](https://ai-mock-interview-system-taupe.vercel.app)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](./LICENSE)
 [![CI/CD](https://github.com/abhaynix/ai-mock-interview-system/actions/workflows/deploy.yml/badge.svg?branch=main)](https://github.com/abhaynix/ai-mock-interview-system/actions/workflows/deploy.yml)
 [![Node.js](https://img.shields.io/badge/Node.js-22%2B-339933?logo=node.js&logoColor=white)](#prerequisites)
 [![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)](#production-deployment)
 
-InterviewIQ.AI is an open-source AI mock-interview platform. Candidates can prepare with timed interviews, resume-aware questions, speech-enabled answers, and AI feedback, with account, credit, history, and reporting features.
+InterviewIQ.AI is an open-source mock-interview platform for resume-aware, timed voice or text interviews, structured AI feedback, and exportable reports. Sign in with Google; demo sign-in is available only when enabled by the deployment.
+
+## Why This Project Stands Out: Engineering and DevOps Highlights
+
+- **K3s delivery:** API HPA scales from 2 to 4 pods; a PodDisruptionBudget preserves one available pod during drains; NetworkPolicy restricts Valkey access to backend pods; Deployments use `maxSurge: 1` and `maxUnavailable: 0`.
+- **Two-core ARM64 tuning:** Caddy uses `zstd`/`gzip`, immutable hashed-asset caching, DNS-based `dynamic a` discovery, and `least_conn`. Each API replica uses one PDF worker; Compose caps it at 3 GiB container memory and a 2 GiB Node heap (K3s caps the backend pod at 2 GiB). Caddy and Valkey are capped at 512 MiB and 256 MiB.
+- **AI resilience:** Gemini, Groq, and OpenRouter text providers are selected with failover and a 60-second provider cooldown. Concurrency semaphores reject saturation with `503 Retry-After`; Valkey caches resume extraction by SHA-256 digest for 24 hours. Free-tier availability depends on each provider.
+- **Observability and security:** Optional OpenTelemetry export flows through the Collector to Dash0; Pino emits JSON logs. CSRF protection and route-level rate limits protect API requests. GitHub Actions tests, validates, builds `linux/arm64` images to GHCR, and deploys to K3s.
+
+## System Architecture
+
+```mermaid
+flowchart LR
+  Browser["Browser: React 19 + Web Speech API"] --> Caddy["Caddy: Auto-HTTPS + least_conn"]
+  Caddy --> Pods["K3s backend pods: HPA 2 to 4"]
+  Pods --> Valkey["Valkey"]
+  Pods --> Postgres["Neon PostgreSQL via Prisma"]
+  Pods --> LLM["Gemini / Groq / OpenRouter"]
+  Pods --> OTel["OpenTelemetry Collector"]
+  OTel --> Dash0["Dash0 (optional)"]
+```
+
+## How It Works
+
+**Candidate flow:** Sign in with Google, upload a resume once or use a saved profile, then start a timed voice or text interview. Browser speech recognition is used where available, with recorded-audio transcription as a fallback. Get per-answer AI feedback and a final report you can export to PDF; referral codes can earn credits.
+
+**Admin flow:** A Google account on the configured admin email allowlist receives admin access at sign-in. The dashboard shows recent user presence (including in-interview, profile-editing, and idle states), interview activity over the last 24 hours, 7 days, and 30 days, and tools for account, credit, and audit-log management.
 
 ## Contents
 
+- [Why This Project Stands Out](#why-this-project-stands-out-engineering-and-devops-highlights)
+- [System Architecture](#system-architecture)
+- [How It Works](#how-it-works)
 - [Features](#features)
 - [Technology and project structure](#technology-and-project-structure)
 - [Prerequisites](#prerequisites)
@@ -162,6 +192,9 @@ See [DEPLOYMENT.md](./DEPLOYMENT.md#k3s-deployment-cicd) and [k8s/README.md](./k
 
 The table includes variables read by the application, frontend build, or root Compose configuration. **Required** refers to a production deployment; values supplied by Compose are identified in the default column. Do not commit populated secret values.
 
+<details>
+<summary>Full Environment Variables Reference</summary>
+
 | Variable | Required | Default | Description |
 | --- | :---: | --- | --- |
 | `DATABASE_URL` | Yes | None | PostgreSQL connection string used by Prisma at runtime. With two replicas, add `connection_limit=10` to Neon's pooled URL. |
@@ -222,6 +255,8 @@ The table includes variables read by the application, frontend build, or root Co
 | `VERCEL` | No | Set by Vercel | Platform flag that changes frontend serving behavior. |
 | `VERCEL_PROJECT_PRODUCTION_URL` | No | Set by Vercel | Used to infer `CLIENT_URL` when deploying on Vercel. |
 | `VERCEL_URL` | No | Set by Vercel | Fallback Vercel hostname used to infer `CLIENT_URL`. |
+
+</details>
 
 `VITE_*` values are public and embedded in the built client bundle; never put server secrets in them. The root `.env.example` is the production/Compose and server template; `client/.env.example` is for running the frontend package independently. Compose sets `REDIS_URL` for Valkey automatically.
 

@@ -1,80 +1,74 @@
 # Architecture — InterviewIQ.AI
 
-## System Overview
+InterviewIQ.AI is a React 19/Vite single-page application backed by an Express API, Prisma, and PostgreSQL. Docker Compose supports host-based deployment; the production CI/CD path builds ARM64 images and deploys to a single-node K3s cluster.
+
+## Component and Data Flow
 
 ```mermaid
 flowchart LR
-  Browser[Browser / React SPA] -- HTTPS + JWT cookie --> API[Express API]
-  API --> AuthMW[isAuth middleware]
-  API --> CTRL[Controllers]
-  CTRL --> SVC[Services]
-  SVC --> Groq[(Groq llama-3.3-70b-versatile)]
-  CTRL --> DB[(MongoDB / Mongoose)]
-  API --> PDF[pdfjs-dist text extraction]
+  Browser["React 19 + Vite"] -->|"HTTPS, session cookie, CSRF token"| Caddy["Caddy edge"]
+  Caddy -->|"API proxy / least_conn"| Backend["Express API pods"]
+  Browser -->|"Google ID token"| Firebase["Firebase Authentication"]
+  Backend -->|"verify ID token"| FirebaseAdmin["Firebase Admin SDK"]
+  Backend --> Prisma["Prisma"]
+  Prisma --> Postgres["Neon PostgreSQL"]
+  Backend --> Valkey["Valkey: rate limits, presence, cache"]
+  Backend --> AI["Gemini / Groq / OpenRouter"]
+  Backend --> Collector["OpenTelemetry Collector"]
+  Collector --> Dash0["Dash0 (optional)"]
 ```
 
-Two independent packages (`client/`, `server/`) with no monorepo tooling. The client is a Vite SPA; the server is a stateless Express API authenticated via a JWT HttpOnly cookie.
+### Authentication and API protection
 
-## Request Flow — Resume Analysis
+The browser signs in with Google through Firebase and sends its ID token to the API. Firebase Admin verifies the token; the API issues an HttpOnly session cookie and uses it to authorize subsequent requests. Mutating API requests also carry a CSRF token issued by the API. Caddy serves the SPA and proxies `/api/*` on the same origin; the application additionally applies route-level rate limits.
 
-1. **Upload** — Client `POST`s a PDF (`multipart/form-data`, field `resume`) to `/api/resume/analyze` (also `/api/interview/resume`).
-2. **Extract** — `multer` saves the file; `analyzeResume` (`interview.controller.js`) reads it with `pdfjs-dist`, converts each page to plain text, and concatenates into `resumeText`.
-3. **AI structured parse** — `askAi` (`openRouter.service.js`) calls Groq `chat/completions` with a system prompt requesting strict JSON: `{role, experience, projects[], skills[]}`.
-4. **Respond** — The backend returns `{role, experience, projects, skills, resumeText}`; the client auto-fills the setup form and stores the result.
-5. **Generate questions** — Client `POST`s `{role, experience, mode, resumeText, skills, projects}` to `/api/interview/generate-question`; Groq returns 5 questions; an `Interview` is created and 50 credits are deducted.
+### Resume analysis: PDF workers and cache
 
-The interview session then calls `/api/interview/submit-answer` per question and `/api/interview/finish` to finalize.
+The client submits a text-based PDF. The backend extracts its text in a bounded `worker_threads` pool rather than parsing it on the Express event loop. AI-assisted extraction structures the resume data for profile setup. The resulting analysis is cached in Valkey for 24 hours under a SHA-256 digest of the extracted text. Valkey is an optimization, not the source of truth; cache failure degrades to a miss.
 
-## Backend Modules
+### Live interviews and AI failover
 
-- **Entry:** `server.js` — Express app, `helmet`, CORS (credentials, `CLIENT_URL`), `express.json({limit:"16kb"})`, `cookieParser`. Mounts routers under `/api`.
-- **Routers (`routers/`):** `auth.route.js`, `user.route.js`, `interview.route.js`, `resume.route.js`. (Directory is `routers/`, not `routes/`.)
-- **Controllers (`controllers/`):**
-  - `auth.controller.js` — `googleAuth` (issues 7-day `access` JWT cookie), `logOut`, `getMe`, and `refreshAuth` (defined but **not mounted**).
-  - `user.controller.js` — `getCurrentUser`.
-  - `interview.controller.js` — `analyzeResume` (PDF+Groq), `generateQuestion`, `submitAnswer`, `finishInterview`.
-- **Middleware (`middleware/`):**
-  - `isAuth.js` — validates the `token` cookie JWT; rejects non-`access` types with 401; binds `req.userId` / `req.userRole`. `optionalAuth` variant used by logout.
-  - `multer.js` — `upload.single("resume")` for PDF uploads.
-- **Services (`services/`):** `openRouter.service.js` — thin Groq client (`askAi`). PDF extraction is inline in `analyzeResume`, not a separate service.
-- **Config (`config/`):** `connectDB.js` (Mongoose), `token.js` (`genToken` 7d access; `genAccessToken` 15m / `genRefreshToken` 30d are currently unused).
-- **Models (`models/`):** `user.model.js`, `interview.model.js`.
+The API persists interview sessions, answers, scores, and reports in PostgreSQL through Prisma. Text generation and answer evaluation use the configured Gemini, Groq, and OpenRouter text providers. The service rotates across configured providers and cools down providers that return transient errors for 60 seconds. Audio transcription uses Gemini. Per-process semaphores bound concurrent AI and transcription requests; when saturated, the API responds with `503` and `Retry-After` rather than building an unbounded queue.
 
-## Frontend Modules
+### Admin presence and analytics
 
-- **Entry:** `main.jsx` wraps `<App>` in Redux `<Provider>` + `<BrowserRouter>`.
-- **State:** Redux Toolkit (`redux/store.js` with a single `user` reducer from `userSlice.js`). No async thunks; user is bootstrapped in `App.jsx` via `GET /api/user/current-user`.
-- **Routing (`App.jsx`):** only `/` (Home), `/auth` (Auth), `/interview` (InterviewPage), and a `*` 404. There are **no** `/dashboard`, `/profile`, or `/history` routes.
-- **Pages (`pages/`):** `Home.jsx`, `Auth.jsx`, `InterviewPage.jsx` (orchestrates the 3 steps), `InterviewReport.jsx` (defined but **not routed** — the report is shown via `Step3Report` inside `InterviewPage`).
-- **Components (`components/`):** `AuthModel.jsx` (auth popup, note the filename spelling "Model"), `NavBar.jsx`, `Footer.jsx`, `Step1SetUp.jsx` (config), `Step2Interview.jsx` (session), `Step3Report.jsx` (feedback).
-- **Utils:** `utils/firebase.js`.
+Authenticated clients send activity updates for states such as `in_interview`, `editing_profile`, `viewing_report`, and `idle`. Valkey shares short-lived presence between API replicas; the admin overview is refreshed every 15 seconds. The dashboard aggregates interview activity for rolling 24-hour, 7-day, and 30-day windows and provides account, credit-adjustment, and audit-log controls. PostgreSQL stores durable users, interviews, credits, and audit records.
 
-## AI Integration Layer
+## Production and Delivery
 
-Groq is called through the OpenAI-compatible `chat/completions` endpoint with `model: llama-3.3-70b-versatile`. There is **no native PDF input to Groq** — the model is text-only, so the pipeline is text-first (Path A):
+- **Edge:** Caddy serves the built Vite assets, provides automatic HTTPS for a configured hostname, compresses responses with zstd/gzip, and proxies API traffic using `least_conn`. Hashed assets receive immutable caching; application routes are not long-term cached.
+- **API and state:** Express runs behind Caddy. PostgreSQL is the durable database; Valkey is shared ephemeral state for rate limits, presence, and resume caching. K3s NetworkPolicy permits only backend pods to connect to Valkey.
+- **K3s scaling:** The backend baseline is two pods, with an HPA range of 2–4 at a 70% CPU target and a PodDisruptionBudget requiring one available pod. Backend and web Deployments roll out with `maxSurge: 1` and `maxUnavailable: 0`. Health probes gate readiness; the backend has a graceful termination window.
+- **Observability:** Pino writes structured JSON logs. When configured, the OpenTelemetry Collector receives application telemetry, adds host metrics, and exports traces, metrics, and logs to Dash0.
+- **CI/CD:** Pull requests run server tests, client lint/build, Compose validation, and Kubernetes manifest validation. Pushes to `main` build and publish `linux/arm64` images to GHCR, then deploy them to K3s and wait for rollouts; a failed rollout triggers an undo.
 
-- **Path A (implemented):** extract text with `pdfjs-dist` → send text to Groq. Lower token cost (only extracted text, not image tokens), higher accuracy on dense resume text, and more stable production behavior than vision-based parsing.
-- **Path B (not implemented):** vision/multimodal PDF processing. Skipped — higher token cost and lower fidelity for text-heavy documents on this model.
+The deployment guide describes a single-node K3s target. HPA can add backend pods within that node's available resources; it does not by itself provide multi-node or zone-level availability. Docker Compose is the alternative host deployment, configured for two API replicas on a two-core ARM64 host.
 
-The service file is named `openRouter.service.js` for historical reasons but uses Groq exclusively; no OpenRouter references remain.
+## Engineering Trade-offs and Scaling Decisions
 
-## Data Models (Mongoose)
+### Prefer browser-native speech recognition
 
-**User** (`user.model.js`): `name` (string, req), `email` (string, req, unique, lowercase, trim), `picture` (string), `firebaseUID` (string, unique, sparse), `credits` (Number, default 100, min 0), `role` (enum `user|admin|superadmin`, default `user`), `isActive` (Boolean, default true), `lastLoginAt` (Date), timestamps.
+Where supported, `SpeechRecognition` transcribes speech in the browser, keeping the common voice path off the API and avoiding a server-hosted speech model. If the browser lacks that API or live recognition fails, the client can record audio with `MediaRecorder` and submit it for Gemini transcription. Text entry remains available as another fallback.
 
-**Interview** (`interview.model.js`): `userId` (ObjectId ref User, req), `role` (String, req), `experience` (String, req), `mode` (String, req, enum **`["HR","Technical","SystemDesign"]`**), `resumeText` (String), `questions[]` (each: `question`, `difficulty`, `answer`, `timeLimit`, `feedback`, `score`, `correctAnswers`, `communication`, `confidence`), `finalScore` (Number, default 0), `status` (enum `Incomplete|complete`, default `Incomplete`), timestamps.
+### Discover API pods through `backend-headless`
 
-## Known Technical Debt / In-Progress
+Caddy's `dynamic a` upstream resolves DNS records and load-balances across individual backend pod addresses. The `backend-headless` Service returns addresses for ready pods instead of a ClusterIP virtual address, so Caddy can discover pod endpoints and stop routing to pods removed from readiness during rollout. Caddy refreshes this DNS set periodically; the pod's pre-stop delay allows that update before shutdown.
 
-- **Refresh-token rotation is dead code.** `refreshAuth` exists but is not mounted; `googleAuth` issues only a 7-day `access` cookie and never sets a `refreshToken`. Architecture docs that describe rotation are inaccurate.
-- **`express-rate-limit` is installed but unused.** No rate limiting is wired despite earlier docs claiming it.
-- **`mode` enum mismatch (real bug).** `Interview.mode` allows only `HR | Technical | SystemDesign`, but the frontend `MODES` send `"Behavioral"` and `"System Design"`. `generateQuestion` persists `mode` (interview.controller.js:184), so selecting Behavioral/System Design throws a Mongoose validation error (500).
-- **`InterviewReport.jsx` is unused** (report rendered via `Step3Report` inside `InterviewPage`).
-- **No tests present** despite `npm test` / `test:authcat` scripts.
-- **Unused dependencies:** `react-hook-form`, `zod`, `framer-motion` (alongside `motion`).
-- **Filename quirk:** auth modal component is `AuthModel.jsx` ("Model", not "Modal").
+### One PDF worker per API replica
 
-## Could-not-verify notes
+PDF.js parsing can consume CPU and block the event loop if performed on the request thread. The API moves parsing into worker threads and bounds the queue. With two API replicas on a two-core ARM64 host, `PDF_WORKERS=1` gives each replica one parsing worker instead of oversubscribing the host; worker memory limits and queue bounds also constrain upload bursts. The default outside the deployment configuration is two workers.
 
-- **Groq rate-limit figures** (30 RPM / 1,000 RPD / 12,000 TPM) are external Groq-tier policy, not encoded in the repo; confirm against current Groq documentation before relying on them.
-- **Node.js version** is stated as "18+" in the prior README but neither `package.json` sets an `engines` field, so this is a convention, not an enforced constraint.
+### Bound resources and external calls
+
+Container memory limits and Node heap caps keep the API, Caddy, Valkey, and optional collector within the host's budget. AI and transcription semaphores cap in-flight provider calls per API process and fail quickly with a retry hint when full. This favors predictable latency and resource use over accepting unlimited queued work. Valkey remains ephemeral, while PostgreSQL is authoritative for application records.
+
+## Related Files
+
+- [`docker-compose.yml`](./docker-compose.yml) — host deployment, Valkey, optional collector, resource caps.
+- [`client/Caddyfile`](./client/Caddyfile) — edge proxy, DNS upstream behavior, compression, and asset caching.
+- [`server/services/openRouter.service.js`](./server/services/openRouter.service.js) — provider selection, cooldown, and concurrency controls.
+- [`server/services/pdfText.js`](./server/services/pdfText.js) — bounded PDF worker pool.
+- [`server/services/resumeCache.js`](./server/services/resumeCache.js) — SHA-256 Valkey cache.
+- [`k8s/`](./k8s/) — K3s deployments, services, HPA, PDB, NetworkPolicy, and collector.
+- [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml) — CI, ARM64 image build, and K3s deployment.
+- [`DEPLOYMENT.md`](./DEPLOYMENT.md) — deployment setup and operations.
