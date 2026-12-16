@@ -1,34 +1,43 @@
-import https from "https";
+import https from "node:https";
 import { SpanStatusCode, trace } from "@opentelemetry/api";
 import axios from "axios";
 import logger from "../config/logger.js";
 
+// Multi-provider AI client. The pool is built per request from whichever API
+// keys are configured (Gemini, Groq, OpenRouter), so a Gemini-only setup works
+// exactly as before. File name is historical.
+
 const DEFAULT_MODEL = "gemini-3.5-flash-lite";
-const DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile";
-const DEFAULT_OPENROUTER_MODEL = "meta-llama/llama-3.3-70b-instruct:free";
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 const OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions";
+const DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile";
+const DEFAULT_OPENROUTER_MODEL = "meta-llama/llama-3.3-70b-instruct:free";
+
 const PROVIDER_COOLDOWN_MS = 60_000;
+const DEFAULT_MAX_AI_CONCURRENT = 25;
+const DEFAULT_MAX_TRANSCRIBE_CONCURRENT = 5;
 const BUSY_RETRY_AFTER_SECONDS = 5;
 
-const aiHttpsAgent = new https.Agent({ keepAlive: true, maxSockets: 50 });
+// One keep-alive pool for every outbound AI request, so bursts reuse TLS
+// connections instead of paying a handshake each time.
+export const aiHttpsAgent = new https.Agent({ keepAlive: true, maxSockets: 50 });
 
-const createSemaphore = (label, envName, fallback) => {
+const envValue = (name) => (process.env[name] ?? "").trim();
+
+const positiveInt = (value, fallback) => {
+  const parsed = Number.parseInt(value, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+};
+
+// ---------------------------------------------------------------------------
+// Concurrency caps. In-process and per replica: over the cap we fail fast with
+// 503 + Retry-After instead of queueing requests (memory, sockets, user wait).
+// ---------------------------------------------------------------------------
+const createSemaphore = (getLimit) => {
   let active = 0;
-  const limit = () => {
-    const parsed = Number.parseInt(process.env[envName], 10);
-    return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
-  };
-
   return {
-    acquire() {
-      if (active >= limit()) {
-        const error = new Error(`${label} is busy. Please try again shortly.`);
-        error.status = 503;
-        error.retryAfterSeconds = BUSY_RETRY_AFTER_SECONDS;
-        error.headers = { "Retry-After": String(BUSY_RETRY_AFTER_SECONDS) };
-        throw error;
-      }
+    tryAcquire() {
+      if (active >= getLimit()) return null;
       active++;
       let released = false;
       return () => {
@@ -40,64 +49,81 @@ const createSemaphore = (label, envName, fallback) => {
   };
 };
 
-const aiSemaphore = createSemaphore("AI service", "MAX_AI_CONCURRENT", 25);
-const transcribeSemaphore = createSemaphore("Audio transcription", "MAX_TRANSCRIBE_CONCURRENT", 5);
-const providerCooldownUntil = new Map();
-let rotationCounter = 0;
+const aiSemaphore = createSemaphore(() =>
+  positiveInt(process.env.MAX_AI_CONCURRENT, DEFAULT_MAX_AI_CONCURRENT),
+);
+const transcribeSemaphore = createSemaphore(() =>
+  positiveInt(process.env.MAX_TRANSCRIBE_CONCURRENT, DEFAULT_MAX_TRANSCRIBE_CONCURRENT),
+);
 
+const busyError = (service) => {
+  const error = new Error(`${service} is busy. Please retry shortly.`);
+  error.status = 503;
+  error.retryAfterSeconds = BUSY_RETRY_AFTER_SECONDS;
+  error.headers = { "Retry-After": String(BUSY_RETRY_AFTER_SECONDS) };
+  return error;
+};
+
+// ---------------------------------------------------------------------------
+// Provider health: a provider that answers 429 or 5xx sits out for 60s.
+// ---------------------------------------------------------------------------
+const cooldownUntil = new Map();
+let rotationCursor = 0;
+
+/** Clears cooldowns and the rotation cursor (used by tests). */
 export const resetAiProviderState = () => {
-  providerCooldownUntil.clear();
-  rotationCounter = 0;
+  cooldownUntil.clear();
+  rotationCursor = 0;
 };
 
-const configuredKey = (name) => {
-  const value = process.env[name];
-  return typeof value === "string" && value.trim() ? value.trim() : "";
-};
+const isCoolingDown = (name, now) => (cooldownUntil.get(name) ?? 0) > now;
+const markCooldown = (name) => cooldownUntil.set(name, Date.now() + PROVIDER_COOLDOWN_MS);
 
 const getProviderPool = () => {
   const pool = [];
-  const geminiKey = configuredKey("GEMINI_API_KEY");
-  const groqKey = configuredKey("GROQ_API_KEY");
-  const openRouterKey = configuredKey("OPENROUTER_API_KEY");
 
-  if (geminiKey) pool.push({ name: "gemini", apiKey: geminiKey });
+  const geminiKey = envValue("GEMINI_API_KEY");
+  if (geminiKey) pool.push({ name: "gemini", kind: "gemini", apiKey: geminiKey });
+
+  const groqKey = envValue("GROQ_API_KEY");
   if (groqKey) {
     pool.push({
       name: "groq",
+      kind: "openai",
       apiKey: groqKey,
       url: GROQ_URL,
-      model: configuredKey("GROQ_MODEL") || DEFAULT_GROQ_MODEL,
-      jsonMode: true,
+      model: envValue("GROQ_MODEL") || DEFAULT_GROQ_MODEL,
     });
   }
+
+  const openRouterKey = envValue("OPENROUTER_API_KEY");
   if (openRouterKey) {
     pool.push({
       name: "openrouter",
+      kind: "openai",
       apiKey: openRouterKey,
       url: OPENROUTER_URL,
-      model: configuredKey("OPENROUTER_MODEL") || DEFAULT_OPENROUTER_MODEL,
-      jsonMode: false,
+      model: envValue("OPENROUTER_MODEL") || DEFAULT_OPENROUTER_MODEL,
     });
   }
+
   return pool;
 };
 
+// Healthy providers first, rotated round-robin so load (and free-tier quota)
+// spreads evenly. Cooling-down providers go last, soonest-to-recover first:
+// they are tried only after every healthy one failed, so a request never fails
+// just because everything is cooling down, and a lone provider is never skipped.
 const orderProviders = (pool) => {
   const now = Date.now();
-  const healthy = pool.filter((provider) => (providerCooldownUntil.get(provider.name) ?? 0) <= now);
+  const healthy = pool.filter((provider) => !isCoolingDown(provider.name, now));
   const cooling = pool
-    .filter((provider) => (providerCooldownUntil.get(provider.name) ?? 0) > now)
-    .sort((a, b) => providerCooldownUntil.get(a.name) - providerCooldownUntil.get(b.name));
+    .filter((provider) => isCoolingDown(provider.name, now))
+    .sort((a, b) => cooldownUntil.get(a.name) - cooldownUntil.get(b.name));
 
-  if (healthy.length < 2) return [...healthy, ...cooling];
-  const offset = rotationCounter++ % healthy.length;
+  if (healthy.length === 0) return cooling;
+  const offset = rotationCursor++ % healthy.length;
   return [...healthy.slice(offset), ...healthy.slice(0, offset), ...cooling];
-};
-
-const markProviderCoolingDown = (provider, status) => {
-  providerCooldownUntil.set(provider.name, Date.now() + PROVIDER_COOLDOWN_MS);
-  logger.warn({ provider: provider.name, status, cooldownMs: PROVIDER_COOLDOWN_MS }, "AI provider cooling down");
 };
 
 const getCandidateModels = () => {
@@ -109,30 +135,56 @@ const getCandidateModels = () => {
   return [...new Set([primary, ...fallbacks])];
 };
 
+const EMPTY_MESSAGE = "AI returned an empty response.";
+const BLOCKED_MESSAGE = "AI response was blocked by safety filters.";
+
 const isTimeoutError = (cause) =>
   cause?.code === "ECONNABORTED" ||
   cause?.code === "ETIMEDOUT" ||
   /timeout/i.test(cause?.message || "");
 
+const isEmptyOrBlocked = (cause) =>
+  cause?.message === EMPTY_MESSAGE || cause?.message === BLOCKED_MESSAGE;
+
 const shouldTryNextModel = (cause) => {
-  if (
-    cause?.message === "AI returned an empty response." ||
-    cause?.message === "AI response was blocked by safety filters."
-  ) {
-    return true;
-  }
+  if (isEmptyOrBlocked(cause)) return true;
   if (isTimeoutError(cause)) return true;
   const status = cause?.response?.status;
   return isTransient(status) || status === 404;
 };
 
-const postWithRetry = async ({ request, model, provider, span, maxAttempts }) => {
+// Another provider can help unless the request itself is the problem
+// (400/413/422 would fail identically everywhere) or the failure is a code bug.
+const shouldFailOver = (cause) => {
+  if (isEmptyOrBlocked(cause) || isTimeoutError(cause)) return true;
+  const status = cause?.response?.status;
+  if (status) return ![400, 413, 422].includes(status);
+  return Boolean(cause?.code || cause?.isAxiosError);
+};
+
+const shouldCoolDown = (cause) => isTransient(cause?.response?.status);
+
+// Quota (429) and server-side (5xx) failures are usually momentary; anything
+// else (400 bad request, 401/403 bad key, ...) will fail again identically.
+const isTransient = (status) => status === 429 || (status >= 500 && status <= 599);
+
+const taggedError = (message) => {
+  const error = new Error(message);
+  error.status = 502;
+  return error;
+};
+
+// Shared retry loop: the first try plus retries on transient errors with backoff
+const postWithRetry = async ({ request, provider, model, span, maxAttempts }) => {
   for (let attempt = 1; ; attempt++) {
     try {
       return await request();
     } catch (requestError) {
       const status = requestError.response?.status;
-      if (attempt >= maxAttempts || !isTransient(status)) throw requestError;
+
+      if (attempt >= maxAttempts || !isTransient(status)) {
+        throw requestError;
+      }
 
       const delay = retryDelayMs(requestError, attempt);
       logger.warn(
@@ -146,34 +198,36 @@ const postWithRetry = async ({ request, model, provider, span, maxAttempts }) =>
 };
 
 const callGeminiModel = async ({ model, apiKey, systemText, contents, span, maxAttempts }) => {
-  const request = () =>
-    axios.post(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-      {
-        ...(systemText ? { systemInstruction: { parts: [{ text: systemText }] } } : {}),
-        contents,
-        generationConfig: {
-          responseMimeType: "application/json",
-          thinkingConfig: { thinkingLevel: "low" },
+  const response = await postWithRetry({
+    provider: "gemini",
+    model,
+    span,
+    maxAttempts,
+    request: () =>
+      axios.post(
+        `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
+        {
+          ...(systemText ? { systemInstruction: { parts: [{ text: systemText }] } } : {}),
+          contents,
+          generationConfig: {
+            responseMimeType: "application/json",
+            thinkingConfig: { thinkingLevel: "low" },
+          },
         },
-      },
-      {
-        headers: {
-          "x-goog-api-key": apiKey,
-          "Content-Type": "application/json",
+        {
+          headers: {
+            "x-goog-api-key": apiKey,
+            "Content-Type": "application/json",
+          },
+          timeout: configuredTimeoutMs(),
+          httpsAgent: aiHttpsAgent,
         },
-        timeout: configuredTimeoutMs(),
-        httpsAgent: aiHttpsAgent,
-      },
-    );
-
-  const response = await postWithRetry({ request, model, provider: "gemini", span, maxAttempts });
+      ),
+  });
 
   const candidate = response?.data?.candidates?.[0];
   if (candidate?.finishReason === "SAFETY" || candidate?.finishReason === "RECITATION") {
-    const blockedError = new Error("AI response was blocked by safety filters.");
-    blockedError.status = 502;
-    throw blockedError;
+    throw taggedError(BLOCKED_MESSAGE);
   }
 
   const text = (candidate?.content?.parts || [])
@@ -183,55 +237,67 @@ const callGeminiModel = async ({ model, apiKey, systemText, contents, span, maxA
     .trim();
 
   if (!text) {
-    const emptyError = new Error("AI returned an empty response.");
-    emptyError.status = 502;
-    throw emptyError;
+    throw taggedError(EMPTY_MESSAGE);
   }
 
   return text;
 };
 
-const callChatProvider = async ({ provider, messages, span, maxAttempts }) => {
-  const request = () =>
-    axios.post(
-      provider.url,
-      {
-        model: provider.model,
-        messages: messages.map((message) => ({
-          role: message?.role === "system" || message?.role === "assistant" ? message.role : "user",
-          content: String(message?.content || ""),
-        })),
-        ...(provider.jsonMode ? { response_format: { type: "json_object" } } : {}),
-      },
-      {
-        headers: {
-          Authorization: `Bearer ${provider.apiKey}`,
-          "Content-Type": "application/json",
-        },
-        timeout: configuredTimeoutMs(),
-        httpsAgent: aiHttpsAgent,
-      },
-    );
+// OpenRouter can report an upstream failure inside an HTTP 200 body
+const throwIfBodyError = (data) => {
+  if (!data?.error) return;
+  const code = Number(data.error.code ?? data.error.status);
+  const message = String(data.error.message || "upstream error");
+  throw Object.assign(new Error(message), {
+    response: {
+      status: Number.isInteger(code) && code >= 400 ? code : 502,
+      headers: {},
+      data: { error: { message } },
+    },
+  });
+};
 
+const callOpenAiCompatible = async ({ provider, messages, span, maxAttempts }) => {
   const response = await postWithRetry({
-    request,
-    model: provider.model,
     provider: provider.name,
+    model: provider.model,
     span,
     maxAttempts,
+    request: async () => {
+      const result = await axios.post(
+        provider.url,
+        {
+          model: provider.model,
+          messages: messages.map((message) => ({
+            role: message.role === "assistant" || message.role === "system" ? message.role : "user",
+            content: String(message.content || ""),
+          })),
+          response_format: { type: "json_object" },
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${provider.apiKey}`,
+            "Content-Type": "application/json",
+          },
+          timeout: configuredTimeoutMs(),
+          httpsAgent: aiHttpsAgent,
+        },
+      );
+      throwIfBodyError(result?.data);
+      return result;
+    },
   });
+
   const choice = response?.data?.choices?.[0];
   if (choice?.finish_reason === "content_filter") {
-    const error = new Error("AI response was blocked by safety filters.");
-    error.status = 502;
-    throw error;
+    throw taggedError(BLOCKED_MESSAGE);
   }
+
   const text = typeof choice?.message?.content === "string" ? choice.message.content.trim() : "";
   if (!text) {
-    const error = new Error("AI returned an empty response.");
-    error.status = 502;
-    throw error;
+    throw taggedError(EMPTY_MESSAGE);
   }
+
   return text;
 };
 
@@ -257,10 +323,6 @@ const DEFAULT_RETRY_DELAY_MS = 1000;
 const MAX_RETRY_AFTER_MS = 5000;
 const MAX_ATTEMPTS = 3; // the first try plus two retries
 
-// Quota (429) and server-side (5xx) failures are usually momentary; anything
-// else (400 bad request, 401/403 bad key, ...) will fail again identically.
-const isTransient = (status) => status === 429 || (status >= 500 && status <= 599);
-
 const positiveNumber = (value, fallback) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
@@ -281,17 +343,21 @@ const retryDelayMs = (error, attempt) => {
 };
 
 // Upstream error text goes into logs and (outside production) API responses.
-// It should never contain the key, but make sure of it.
+// It should never contain a key, but make sure of it.
 const redactSecrets = (text) => {
   let safe = String(text ?? "");
+
   for (const name of ["GEMINI_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY"]) {
-    const apiKey = configuredKey(name);
-    if (apiKey.length >= 8) safe = safe.split(apiKey).join("[redacted]");
+    const apiKey = process.env[name];
+    if (apiKey && apiKey.length >= 8) {
+      safe = safe.split(apiKey).join("[redacted]");
+    }
   }
+  // Provider keys have recognisable shapes; catch ones that are not ours too
   return safe
     .replace(/AIza[0-9A-Za-z_-]{20,}/g, "[redacted]")
     .replace(/gsk_[0-9A-Za-z]{20,}/g, "[redacted]")
-    .replace(/sk-or-[0-9A-Za-z_-]{20,}/g, "[redacted]");
+    .replace(/sk-or-v1-[0-9A-Za-z]{20,}/g, "[redacted]");
 };
 
 const buildMockAiResponse = (messages) => {
@@ -392,15 +458,83 @@ const buildMockAiResponse = (messages) => {
 
 const tracer = trace.getTracer("ai-mock-interview-api");
 
-const toUpstreamError = (cause, { provider, model }) => {
+// Runs one Gemini request across its model fallbacks (GEMINI_FALLBACK_MODELS).
+// Throws the raw cause; the caller decides on failover and error mapping.
+const runGeminiProvider = async ({ provider, systemText, contents, span, maxAttempts }) => {
+  const models = getCandidateModels();
+  let lastCause = null;
+
+  span?.setAttribute("ai.provider", provider.name);
+
+  for (let i = 0; i < models.length; i++) {
+    const model = models[i];
+    span?.setAttribute("ai.model", model);
+    try {
+      return await callGeminiModel({
+        model,
+        apiKey: provider.apiKey,
+        systemText,
+        contents,
+        span,
+        maxAttempts,
+      });
+    } catch (cause) {
+      cause.aiProvider = provider.name;
+      cause.aiModel = model;
+      lastCause = cause;
+      const hasNext = i < models.length - 1;
+      if (hasNext && shouldTryNextModel(cause)) {
+        logger.warn(
+          {
+            provider: provider.name,
+            failedModel: model,
+            nextModel: models[i + 1],
+            status: cause.response?.status ?? cause.status ?? null,
+          },
+          "Gemini model unavailable, falling back to next model",
+        );
+        continue;
+      }
+      break;
+    }
+  }
+
+  throw lastCause;
+};
+
+const runOpenAiProvider = async ({ provider, messages, span, maxAttempts }) => {
+  span?.setAttribute("ai.provider", provider.name);
+  span?.setAttribute("ai.model", provider.model);
+  try {
+    return await callOpenAiCompatible({ provider, messages, span, maxAttempts });
+  } catch (cause) {
+    cause.aiProvider = provider.name;
+    cause.aiModel = provider.model;
+    throw cause;
+  }
+};
+
+// Maps the last provider failure to the error callers see (caller throws it)
+const toServiceError = (cause) => {
+  if (isEmptyOrBlocked(cause)) {
+    return cause;
+  }
+
   const isTimeout = isTimeoutError(cause);
   const upstreamStatus = cause.response?.status;
   const upstream = redactSecrets(cause.response?.data?.error?.message || cause.message);
 
   logger.error(
-    { provider, model, status: upstreamStatus ?? null, code: cause.code, upstream },
-    "AI provider request failed",
+    {
+      provider: cause.aiProvider ?? null,
+      model: cause.aiModel ?? null,
+      status: upstreamStatus ?? null,
+      code: cause.code,
+      upstream,
+    },
+    "AI request failed",
   );
+
   const error = new Error(
     isTimeout ? "AI service request timed out." : "AI service request failed.",
   );
@@ -414,39 +548,40 @@ const toUpstreamError = (cause, { provider, model }) => {
           : upstreamStatus
             ? 502
             : 503;
-  error.upstreamStatus = upstreamStatus ?? null;
   error.upstreamMessage = upstream;
   return error;
 };
 
-const isBlockedOrEmpty = (error) =>
-  error?.message === "AI returned an empty response." ||
-  error?.message === "AI response was blocked by safety filters.";
-
-const runWithGeminiModels = async ({ apiKey, systemText, contents, span, failFast = false }) => {
-  const models = getCandidateModels();
-  const maxAttempts = failFast ? 1 : MAX_ATTEMPTS;
+// Tries the pool in rotation order. With one provider this is the old behaviour
+// (retries and model fallbacks). With several, a provider that fails gets one
+// attempt per model, then the request moves on instead of waiting on backoff.
+const runWithProviders = async ({ pool, messages, systemText, contents, span }) => {
+  const ordered = orderProviders(pool);
   let lastCause = null;
-  let lastModel = models[0];
 
-  for (let i = 0; i < models.length; i++) {
-    const model = models[i];
-    lastModel = model;
-    span?.setAttribute("ai.model", model);
+  for (let i = 0; i < ordered.length; i++) {
+    const provider = ordered[i];
+    const hasNext = i < ordered.length - 1;
+    const maxAttempts = hasNext ? 1 : MAX_ATTEMPTS;
+
     try {
-      return await callGeminiModel({ model, apiKey, systemText, contents, span, maxAttempts });
+      return provider.kind === "gemini"
+        ? await runGeminiProvider({ provider, systemText, contents, span, maxAttempts })
+        : await runOpenAiProvider({ provider, messages, span, maxAttempts });
     } catch (cause) {
       lastCause = cause;
-      const hasNext = i < models.length - 1;
-      const handingOver = failFast && isTransient(cause.response?.status);
-      if (hasNext && !handingOver && shouldTryNextModel(cause)) {
+      const coolDown = shouldCoolDown(cause);
+      if (coolDown) markCooldown(provider.name);
+
+      if (hasNext && shouldFailOver(cause)) {
         logger.warn(
           {
-            failedModel: model,
-            nextModel: models[i + 1],
+            provider: provider.name,
+            nextProvider: ordered[i + 1].name,
             status: cause.response?.status ?? cause.status ?? null,
+            cooldownMs: coolDown ? PROVIDER_COOLDOWN_MS : 0,
           },
-          "Gemini model unavailable, falling back to next model",
+          "AI provider unavailable, failing over to next provider",
         );
         continue;
       }
@@ -454,47 +589,41 @@ const runWithGeminiModels = async ({ apiKey, systemText, contents, span, failFas
     }
   }
 
-  if (isBlockedOrEmpty(lastCause)) throw lastCause;
-  throw toUpstreamError(lastCause, { provider: "gemini", model: lastModel });
+  throw toServiceError(lastCause);
 };
 
-const shouldFailOver = (error) => {
-  if (isBlockedOrEmpty(error) || error.status === 504) return true;
-  const upstream = error.upstreamStatus;
-  if (isTransient(upstream) || upstream === 401 || upstream === 403 || upstream === 404) return true;
-  return !upstream && error.status === 503;
-};
-
-const runProvider = async (provider, { messages, systemText, contents }, { span, failFast }) => {
-  span?.setAttribute("ai.provider", provider.name);
-  try {
-    if (provider.name === "gemini") {
-      return await runWithGeminiModels({ apiKey: provider.apiKey, systemText, contents, span, failFast });
-    }
-
-    span?.setAttribute("ai.model", provider.model);
+// Span attributes never carry prompts, answers, keys or upstream error text
+export const askAi = (messages) =>
+  tracer.startActiveSpan("gemini.askAi", async (span) => {
+    span.setAttribute("ai.retry_count", 0);
     try {
-      return await callChatProvider({
-        provider,
-        messages,
-        span,
-        maxAttempts: failFast ? 1 : MAX_ATTEMPTS,
-      });
-    } catch (cause) {
-      if (isBlockedOrEmpty(cause)) throw cause;
-      throw toUpstreamError(cause, { provider: provider.name, model: provider.model });
+      const text = await callProviders(messages, span);
+      span.setStatus({ code: SpanStatusCode.OK });
+      return text;
+    } catch (error) {
+      if (error.status) span.setAttribute("ai.error.status", error.status);
+      span.setStatus({ code: SpanStatusCode.ERROR });
+      throw error;
+    } finally {
+      span.end();
     }
-  } catch (error) {
-    if (isTransient(error.upstreamStatus)) {
-      markProviderCoolingDown(provider, error.upstreamStatus);
-    }
-    throw error;
-  }
-};
+  });
 
-const callAi = async (messages, span) => {
+const callProviders = async (messages, span) => {
   if (!Array.isArray(messages) || messages.length === 0) {
     throw new Error("Message array is empty.");
+  }
+
+  const pool = getProviderPool();
+  if (pool.length === 0) {
+    if (process.env.AI_STUDIO_MOCK_AI === "true") {
+      span.setAttribute("ai.provider", "mock");
+      span.setAttribute("ai.model", "mock");
+      return buildMockAiResponse(messages);
+    }
+    const error = new Error("AI service is not configured.");
+    error.status = 503;
+    throw error;
   }
 
   const systemText = messages
@@ -514,66 +643,23 @@ const callAi = async (messages, span) => {
     throw new Error("User message is required.");
   }
 
-  const providers = getProviderPool();
-  if (providers.length === 0) {
-    if (process.env.AI_STUDIO_MOCK_AI === "true") {
-      span?.setAttribute("ai.provider", "mock");
-      span?.setAttribute("ai.model", "mock");
-      return buildMockAiResponse(messages);
-    }
-    const error = new Error("AI service is not configured.");
-    error.status = 503;
-    throw error;
+  const release = aiSemaphore.tryAcquire();
+  if (!release) {
+    logger.warn("AI concurrency cap reached, rejecting request");
+    throw busyError("AI service");
   }
 
-  const ordered = orderProviders(providers);
-  let lastError;
-  for (let index = 0; index < ordered.length; index++) {
-    const provider = ordered[index];
-    const hasNext = index < ordered.length - 1;
-    try {
-      return await runProvider(provider, { messages, systemText, contents }, { span, failFast: hasNext });
-    } catch (error) {
-      lastError = error;
-      if (hasNext && shouldFailOver(error)) {
-        logger.warn(
-          {
-            failedProvider: provider.name,
-            nextProvider: ordered[index + 1].name,
-            status: error.upstreamStatus ?? error.status ?? null,
-          },
-          "AI provider unavailable, failing over to next provider",
-        );
-        continue;
-      }
-      break;
-    }
-  }
-  throw lastError;
-};
-
-export const askAi = async (messages) => {
-  const release = aiSemaphore.acquire();
   try {
-    return await tracer.startActiveSpan("gemini.askAi", async (span) => {
-      span.setAttribute("ai.retry_count", 0);
-      try {
-        const text = await callAi(messages, span);
-        span.setStatus({ code: SpanStatusCode.OK });
-        return text;
-      } catch (error) {
-        if (error.status) span.setAttribute("ai.error.status", error.status);
-        span.setStatus({ code: SpanStatusCode.ERROR });
-        throw error;
-      } finally {
-        span.end();
-      }
-    });
+    return await runWithProviders({ pool, messages, systemText, contents, span });
   } finally {
     release();
   }
 };
 
+/**
+ * Transcribes a recorded interview answer audio buffer via Gemini. Audio input
+ * is Gemini specific, so this path does not use the provider pool.
+ */
 export const transcribeAudio = async ({ buffer, mimeType }) => {
   if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
     const error = new Error("Audio recording is empty.");
@@ -581,7 +667,7 @@ export const transcribeAudio = async ({ buffer, mimeType }) => {
     throw error;
   }
 
-  const apiKey = configuredKey("GEMINI_API_KEY");
+  const apiKey = envValue("GEMINI_API_KEY");
   if (!apiKey) {
     if (process.env.AI_STUDIO_MOCK_AI === "true") {
       return "";
@@ -591,13 +677,18 @@ export const transcribeAudio = async ({ buffer, mimeType }) => {
     throw error;
   }
 
-  const release = transcribeSemaphore.acquire();
+  const release = transcribeSemaphore.tryAcquire();
+  if (!release) {
+    logger.warn("Transcription concurrency cap reached, rejecting request");
+    throw busyError("Transcription service");
+  }
+
   try {
-    const cleanMimeType =
-      (mimeType || "audio/webm").split(";")[0].trim().toLowerCase() || "audio/webm";
-    const raw = await runProvider(
-      { name: "gemini", apiKey },
-      {
+    const cleanMimeType = (mimeType || "audio/webm").split(";")[0].trim().toLowerCase() || "audio/webm";
+    let raw;
+    try {
+      raw = await runGeminiProvider({
+        provider: { name: "gemini", kind: "gemini", apiKey },
         systemText:
           'Transcribe the candidate\'s spoken interview answer accurately. Return strictly JSON: {"transcript": "string"}. If there is no intelligible speech, return {"transcript": ""}.',
         contents: [
@@ -614,9 +705,12 @@ export const transcribeAudio = async ({ buffer, mimeType }) => {
             ],
           },
         ],
-      },
-      { failFast: false },
-    );
+        maxAttempts: MAX_ATTEMPTS,
+      });
+    } catch (cause) {
+      throw toServiceError(cause);
+    }
+
     const parsed = parseAiJson(raw);
     return typeof parsed?.transcript === "string" ? parsed.transcript.trim() : "";
   } finally {
