@@ -18,10 +18,29 @@
 			max_size 6MB
 		}
 		reverse_proxy {
-			dynamic a backend 8000 {
+			# Resolve every API replica through DNS. BACKEND_UPSTREAM overrides the
+			# Compose service name (Kubernetes points it at the headless Service).
+			dynamic a {$BACKEND_UPSTREAM:backend} 8000 {
 				refresh 5s
+				dial_timeout 2s
 			}
 			lb_policy least_conn
+
+			# While a replica restarts, retry for up to 5s on another one. Only
+			# idempotent methods are retried: a resume upload or answer submission
+			# (POST) must never run twice.
+			lb_try_duration 5s
+			lb_retry_match {
+				method GET HEAD
+			}
+
+			# Passive checks stop sending traffic to a replica that keeps failing,
+			# between two active probes. No unhealthy_latency: resume analysis and
+			# AI scoring legitimately take several seconds.
+			fail_duration 30s
+			max_fails 2
+			unhealthy_status 5xx
+
 			health_uri /api/health
 			health_interval 10s
 			health_timeout 5s
