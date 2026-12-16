@@ -42,7 +42,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: backend
-          image: ghcr.io/abhaynix/ai-mock-interview-system/api:latest
+          image: ghcr.io/abhaynix/ai-mock-interview-backend:latest
           imagePullPolicy: Always
           ports:
             - name: http

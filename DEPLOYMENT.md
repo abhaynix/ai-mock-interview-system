@@ -2,6 +2,10 @@
 
 Production deployment uses **Docker Compose** and **Caddy** as the public edge.
 
+> Single-node **K3s** is the other supported target: see [`k8s/README.md`](k8s/README.md)
+> (install with `--disable traefik`, create `interviewiq-secrets`, `kubectl apply -f k8s/`).
+> The CI workflow deploys to K3s. Compose stays the way to run locally.
+
 ```
 Internet
    │  HTTPS :443 / HTTP :80
