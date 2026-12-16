@@ -1,0 +1,41 @@
+# Non-secret configuration for the API, Caddy and the collector. Credentials
+# live in the `interviewiq-secrets` Secret (see secret.example.yaml).
+#
+# Edit CLIENT_URL and SITE_ADDRESS before the first deploy:
+#   SITE_ADDRESS  bare domain  -> Caddy gets a Let's Encrypt certificate
+#                 ":80"        -> plain HTTP (testing only)
+#   CLIENT_URL    the exact public origin, no trailing slash
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: interviewiq-config
+  namespace: interviewiq
+  labels:
+    app.kubernetes.io/part-of: interviewiq
+data:
+  NODE_ENV: production
+  PORT: "8000"
+  CLIENT_URL: https://interview.example.com
+  # Same origin for SPA and API (Caddy proxies /api), so Lax cookies work.
+  COOKIE_SAME_SITE: lax
+  GEMINI_FALLBACK_MODELS: gemini-3.1-flash-lite,gemini-flash-lite-latest,gemini-3-flash-preview
+
+  # Shared state for rate limits, presence and the resume cache.
+  REDIS_URL: redis://valkey:6379
+  # Two replicas on a two-core node: one PDF worker per replica.
+  PDF_WORKERS: "1"
+  NODE_OPTIONS: --max-old-space-size=2048
+
+  # Caddy (web)
+  SITE_ADDRESS: interview.example.com
+  # Headless Service: Caddy resolves one A record per ready backend pod.
+  BACKEND_UPSTREAM: backend-headless
+
+  # Observability is off until you set OTEL_EXPORTER_OTLP_ENDPOINT. To send the
+  # API's traces to the in-cluster collector, uncomment the next line and put
+  # DASH0_OTLP_ENDPOINT and DASH0_AUTH_TOKEN in interviewiq-secrets.
+  OTEL_SERVICE_NAME: ai-mock-interview-api
+  # OTEL_EXPORTER_OTLP_ENDPOINT: http://otelcol:4318
+  # Fallback so the collector starts without Dash0 (its exports just fail), like
+  # the Compose `observability` profile. interviewiq-secrets overrides it.
+  DASH0_OTLP_ENDPOINT: http://localhost:9

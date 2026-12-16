@@ -155,3 +155,6 @@ env/
 # Windows
 *Zone.Identifier
 .neon
+
+# Filled-in Kubernetes Secret (see k8s/secret.example.yaml)
+k8s/secret.yaml

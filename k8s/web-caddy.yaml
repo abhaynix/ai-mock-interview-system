@@ -1,0 +1,130 @@
+# Caddy: terminates TLS, serves the built SPA and proxies /api/* to the backend
+# pods (client/Caddyfile). The image is built from client/Dockerfile.
+#
+# K3s must run with `--disable traefik` so this Service can own ports 80/443
+# through K3s's built-in ServiceLB.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: web-caddy-data
+  namespace: interviewiq
+  labels:
+    app: web
+    app.kubernetes.io/part-of: interviewiq
+spec:
+  # ACME account keys and certificates. Losing them means re-issuing
+  # certificates and risks Let's Encrypt rate limits.
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: interviewiq
+  labels:
+    app: web
+    app.kubernetes.io/part-of: interviewiq
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      # The new pod must be ready before the old one stops. On a single K3s node
+      # both pods can mount the same ReadWriteOnce volume, and Caddy locks its
+      # certificate storage, so they do not collide.
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+        app.kubernetes.io/part-of: interviewiq
+    spec:
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: web
+          image: ghcr.io/abhaynix/ai-mock-interview-system/web:latest
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 80
+            - name: https
+              containerPort: 443
+            - name: https-udp
+              containerPort: 443
+              protocol: UDP
+          envFrom:
+            - configMapRef:
+                name: interviewiq-config
+          # Same check as client/Dockerfile: Caddy's local admin API answers only
+          # after the configuration loaded. Port 80 is no use here, because with
+          # a domain configured it only answers with the HTTPS redirect.
+          readinessProbe:
+            exec:
+              command: ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            exec:
+              command: ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+            initialDelaySeconds: 10
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          volumeMounts:
+            - name: caddy-data
+              mountPath: /data
+            - name: caddy-config
+              mountPath: /config
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+      volumes:
+        - name: caddy-data
+          persistentVolumeClaim:
+            claimName: web-caddy-data
+        - name: caddy-config
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: interviewiq
+  labels:
+    app: web
+    app.kubernetes.io/part-of: interviewiq
+spec:
+  type: LoadBalancer
+  selector:
+    app: web
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+      protocol: TCP
+    - name: https
+      port: 443
+      targetPort: 443
+      protocol: TCP
+    # HTTP/3
+    - name: https-udp
+      port: 443
+      targetPort: 443
+      protocol: UDP

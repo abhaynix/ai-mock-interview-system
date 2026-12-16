@@ -1,0 +1,120 @@
+# The API. Two replicas behind Caddy; Caddy discovers them through the headless
+# Service below (`dynamic a backend-headless 8000`), so there is no ClusterIP
+# hop and each pod's readiness decides whether it receives traffic.
+#
+# The image is built and pushed by CI (see DEPLOYMENT.md). It starts with
+# `prisma migrate deploy`, which takes an advisory lock, so two pods starting
+# together do not migrate twice.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: interviewiq
+  labels:
+    app: backend
+    app.kubernetes.io/part-of: interviewiq
+spec:
+  replicas: 2
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      # Start the new pod first and never take a ready one away.
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: backend
+  template:
+    metadata:
+      labels:
+        app: backend
+        app.kubernetes.io/part-of: interviewiq
+    spec:
+      # preStop (10s) + graceful shutdown (10s, server/config/shutdown.js) + margin
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        # uid/gid of the `nodejs` user created in server/Dockerfile
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: backend
+          image: ghcr.io/abhaynix/ai-mock-interview-system/api:latest
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: interviewiq-config
+            - secretRef:
+                name: interviewiq-secrets
+          env:
+            # Only the collector needs the Dash0 token (same as docker-compose.yml).
+            - name: DASH0_AUTH_TOKEN
+              value: ""
+          # Startup runs `prisma migrate deploy` and may wake a sleeping Neon
+          # database: allow up to 150s before the pod is considered failed.
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: 8000
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 30
+          # /api/health answers 503 while the database is unreachable, so a pod
+          # that cannot serve is taken out of the Service but not restarted.
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: 8000
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          # Liveness only checks that the process accepts connections. Pointing
+          # it at /api/health would restart every pod during a database outage,
+          # which cannot fix the database.
+          livenessProbe:
+            tcpSocket:
+              port: 8000
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+          lifecycle:
+            preStop:
+              exec:
+                # Caddy re-resolves the headless Service every 5s. Keep serving
+                # until it has dropped this pod, then let SIGTERM drain requests.
+                command: ["sleep", "10"]
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: 800m
+              memory: 2Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend-headless
+  namespace: interviewiq
+  labels:
+    app: backend
+    app.kubernetes.io/part-of: interviewiq
+spec:
+  # No virtual IP: DNS returns the address of every ready backend pod.
+  clusterIP: None
+  selector:
+    app: backend
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
