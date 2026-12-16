@@ -1,4 +1,4 @@
-// End-to-end cache behaviour of the two resume endpoints against a fake Valkey:
+// End-to-end behaviour of the two resume endpoints against a fake Valkey:
 //   POST /api/resume/analyze         -> resume:v1:<sha256>
 //   POST /api/user/profile/resume    -> resume:v1:profile:<sha256>
 // plus the HTTP contract when the AI layer is saturated (503 + Retry-After).
@@ -234,5 +234,33 @@ describe("the two endpoints never share a cache entry for the same resume text",
     expect(mockAskAi).toHaveBeenCalledTimes(2); // profile was a miss despite the cached analysis
     expect([...store.keys()].sort()).toEqual([`resume:v1:${SHA}`, `resume:v1:profile:${SHA}`].sort());
     expect(profileRes.body.profile.education).toBe("B.Tech in Computer Science");
+  });
+});
+describe("saturated AI layer reaches the client as 503 + Retry-After", () => {
+  it("POST /api/resume/analyze", async () => {
+    mockAskAi.mockRejectedValue(saturated());
+
+    const res = await analyze();
+    expect(res.status).toBe(503);
+    expect(res.headers["retry-after"]).toBe("5");
+    expect(fakeValkey.set).not.toHaveBeenCalled();
+  });
+
+  it("POST /api/user/profile/resume", async () => {
+    mockAskAi.mockRejectedValue(saturated());
+
+    const res = await profile();
+    expect(res.status).toBe(503);
+    expect(res.headers["retry-after"]).toBe("5");
+  });
+
+  it("serves a cache hit even while the AI layer is saturated", async () => {
+    mockAskAi.mockResolvedValueOnce(ANALYZE_JSON);
+    expect((await analyze()).status).toBe(200);
+
+    mockAskAi.mockRejectedValue(saturated());
+    const res = await analyze();
+    expect(res.status).toBe(200);
+    expect(res.headers["retry-after"]).toBeUndefined();
   });
 });
