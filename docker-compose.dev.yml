@@ -14,6 +14,9 @@
 
 services:
   backend:
+    # A fixed host port cannot be shared by 2 replicas.
+    deploy:
+      replicas: 1
     environment:
       NODE_ENV: development
     ports:

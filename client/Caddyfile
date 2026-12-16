@@ -17,6 +17,11 @@
 		request_body {
 			max_size 6MB
 		}
+		# `backend` runs 2 replicas, so the service name resolves to 2 IPs.
+		# `dynamic a` turns each IP into its own upstream; a static
+		# `backend:8000` would be a single upstream and least_conn could not
+		# balance between replicas. Re-resolved every 5s so restarted
+		# replicas rejoin the pool.
 		reverse_proxy {
 			# Resolve every API replica through DNS. BACKEND_UPSTREAM overrides the
 			# Compose service name (Kubernetes points it at the headless Service).
@@ -30,6 +35,7 @@
 			# idempotent methods are retried: a resume upload or answer submission
 			# (POST) must never run twice.
 			lb_try_duration 5s
+			lb_try_interval 250ms
 			lb_retry_match {
 				method GET HEAD
 			}
@@ -41,6 +47,9 @@
 			max_fails 2
 			unhealthy_status 5xx
 
+			# Active checks. Caddy runs these only for static upstreams, so they
+			# are inert with `dynamic a`; kept in case the upstream list is ever
+			# made static.
 			health_uri /api/health
 			health_interval 10s
 			health_timeout 5s

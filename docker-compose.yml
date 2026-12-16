@@ -10,6 +10,11 @@
 #
 # Only Caddy publishes ports (80/443). The API is reachable only on the Docker
 # network, so users cannot bypass TLS or the proxy.
+#
+# Sized for a 2-core ARM64 / 12 GB host: 2 API replicas (one per core) behind
+# Caddy, plus Valkey for the shared rate-limit store and the resume cache.
+# Memory caps total about 7.3 GB (2 x 3g + 512m + 256m + 256m), leaving
+# headroom for the OS and the Docker daemon.
 
 name: interviewiq
 
@@ -32,10 +37,11 @@ services:
       # Set to "none" only if the SPA and API are on different sites.
       COOKIE_SAME_SITE: ${COOKIE_SAME_SITE:-lax}
       GEMINI_FALLBACK_MODELS: ${GEMINI_FALLBACK_MODELS:-gemini-3.1-flash-lite,gemini-flash-lite-latest,gemini-3-flash-preview}
-      # Shared Valkey (Redis-compatible) state for limits, presence and resume cache.
+      # Valkey is wire-compatible with Redis: rate-limit store + resume cache.
       REDIS_URL: redis://valkey:6379
-      # Two replicas on a two-core host: one PDF worker per replica.
+      # One PDF worker per replica: 2 replicas x 1 = 2 PDF threads on 2 cores.
       PDF_WORKERS: "1"
+      # Keep V8's heap under the 3g container cap (leaves room for buffers).
       NODE_OPTIONS: --max-old-space-size=2048
       # OpenTelemetry is enabled only when DASH0_OTLP_ENDPOINT is configured.
       OTEL_EXPORTER_OTLP_ENDPOINT: ${DASH0_OTLP_ENDPOINT:+http://otelcol:4318}
@@ -45,14 +51,16 @@ services:
     # No host port: Caddy routes to the API over the Docker network.
     expose:
       - "8000"
+    # No container_name and no host ports: Compose must be free to run 2
+    # replicas, and Caddy resolves `backend` to one IP per replica.
     deploy:
       replicas: 2
     mem_limit: 3g
+    networks:
+      - interview-network
     depends_on:
       valkey:
         condition: service_healthy
-    networks:
-      - interview-network
     healthcheck:
       test:
         - CMD
@@ -71,8 +79,21 @@ services:
         max-size: "10m"
         max-file: "3"
 
+  # Shared rate-limit counters and resume extraction cache. No persistence on
+  # purpose: both are disposable. maxmemory stays below mem_limit so Valkey
+  # evicts keys instead of being OOM-killed.
   valkey:
     image: valkey/valkey:8-alpine
+    command:
+      - valkey-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory
+      - 192mb
+      - --maxmemory-policy
+      - allkeys-lru
     restart: unless-stopped
     mem_limit: 256m
     networks:
@@ -83,6 +104,11 @@ services:
       timeout: 3s
       retries: 5
       start_period: 5s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   # Optional Dash0 collector: enable via `docker compose --profile observability up -d`
   otelcol:
