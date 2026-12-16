@@ -144,6 +144,20 @@ The Compose stack is configured for a two-core ARM64 / 12 GB host:
 - `MAX_AI_CONCURRENT` (25) and `MAX_TRANSCRIBE_CONCURRENT` (5) limit outbound calls per API replica. Saturated calls return 503 with `Retry-After: 5` instead of queueing.
 - Resume extraction results are cached in Valkey by a SHA-256 digest of the extracted text for 24 hours. If Valkey is unavailable, analysis continues without using the cache.
 
+### K3s and CI/CD
+
+For a single-node K3s host, the manifests in [`k8s/`](./k8s) run Caddy, the API (2 to 4 pods via a HorizontalPodAutoscaler at 70% CPU, with a PodDisruptionBudget), and Valkey (reachable only from backend pods through a NetworkPolicy). On every push to `main`, the GitHub Actions workflow runs the tests, validates the manifests, builds `linux/arm64` images, pushes them to GHCR and rolls them out with `kubectl apply`, `kubectl set image` and `kubectl rollout status`.
+
+```bash
+curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="server --disable traefik --write-kubeconfig-mode 644" sh -
+kubectl apply -f k8s/namespace.yaml
+kubectl -n interviewiq create secret generic interviewiq-secrets --from-env-file=.env   # credentials only; non-secret settings live in k8s/configmap.yaml
+kubectl apply -f k8s/
+kubectl get pods,hpa -n interviewiq
+```
+
+See [DEPLOYMENT.md](./DEPLOYMENT.md#k3s-deployment-cicd) and [k8s/README.md](./k8s/README.md) for the required repository secrets and private-image setup.
+
 ## Environment variables
 
 The table includes variables read by the application, frontend build, or root Compose configuration. **Required** refers to a production deployment; values supplied by Compose are identified in the default column. Do not commit populated secret values.

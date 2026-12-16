@@ -292,6 +292,33 @@ describe("k8s manifests", () => {
     });
   });
 
+  describe("CI/CD workflow", () => {
+    const workflow = parse(fs.readFileSync(path.join(repoRoot, ".github/workflows/deploy.yml"), "utf8"));
+
+    it("keeps the test jobs and adds validate-k8s", () => {
+      expect(Object.keys(workflow.jobs)).toEqual(
+        expect.arrayContaining(["test-server", "test-client", "validate-compose", "validate-k8s"]),
+      );
+    });
+
+    it("builds arm64 images named like the manifests and rolls them out", () => {
+      const text = fs.readFileSync(path.join(repoRoot, ".github/workflows/deploy.yml"), "utf8");
+      const images = {
+        backend: container(named("Deployment", "backend")).image,
+        web: container(named("Deployment", "web")).image,
+      };
+      expect(images.backend).toMatch(/\/ai-mock-interview-backend:/);
+      expect(images.web).toMatch(/\/ai-mock-interview-web:/);
+      expect(text).toContain("ai-mock-interview-backend:${{ github.sha }}");
+      expect(text).toContain("ai-mock-interview-web:${{ github.sha }}");
+      expect(text).toContain("platforms: linux/arm64");
+      expect(text).toMatch(/rollout status deployment\/backend --timeout=120s/);
+      expect(text).toMatch(/rollout status deployment\/web --timeout=120s/);
+      expect(text).toContain("set image deployment/backend");
+      expect(text).toContain("set image deployment/web");
+    });
+  });
+
   describe("every workload", () => {
     // Guard against vacuous passes: the loops below must have workloads to check.
     const workloads = () => {

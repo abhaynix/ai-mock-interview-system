@@ -55,31 +55,107 @@ jobs:
           cp .env.example .env
           docker compose config -q
 
-  deploy:
-    name: deploy (ARM64 VPS)
-    # Only after a push to main (or a manual run on main) with every CI job green
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
-    needs: [test-server, test-client, validate-compose]
+  validate-k8s:
     runs-on: ubuntu-latest
-    # Overlapping pushes deploy one after another instead of colliding on the
-    # VPS. Set on this job (not the workflow) so pull-request runs can never
-    # queue behind, or displace, a pending production deploy.
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install kubeconform
+        run: |
+          curl -fsSL https://github.com/yannh/kubeconform/releases/download/v0.6.7/kubeconform-linux-amd64.tar.gz \
+            | tar -xz kubeconform
+          sudo mv kubeconform /usr/local/bin/
+      - name: Validate k8s/ against the Kubernetes schemas
+        run: kubeconform -strict -summary k8s/
+      - name: Reject committed secrets
+        run: |
+          # Only the inert template may hold a Secret; the real one is created on the cluster.
+          bad=$(grep -lE '^kind: Secret' k8s/*.yaml | grep -v '^k8s/secret.example.yaml$' || true)
+          if [ -n "$bad" ]; then echo "Secret manifest outside secret.example.yaml: $bad" >&2; exit 1; fi
+          test ! -e k8s/secret.yaml
+
+  build-images:
+    name: build and push (linux/arm64)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test-server, test-client, validate-compose, validate-k8s]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lowercase the image owner
+        run: echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+      - uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push backend
+        uses: docker/build-push-action@v6
+        with:
+          context: server
+          platforms: linux/arm64
+          push: true
+          tags: |
+            ghcr.io/${{ env.OWNER }}/ai-mock-interview-backend:${{ github.sha }}
+            ghcr.io/${{ env.OWNER }}/ai-mock-interview-backend:latest
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+      - name: Build and push web
+        uses: docker/build-push-action@v6
+        with:
+          context: client
+          platforms: linux/arm64
+          push: true
+          build-args: |
+            VITE_SERVER_URL=${{ secrets.VITE_SERVER_URL }}
+            VITE_FIREBASE_API_KEY=${{ secrets.VITE_FIREBASE_API_KEY }}
+            VITE_FIREBASE_AUTH_DOMAIN=${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+            VITE_FIREBASE_PROJECT_ID=${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+            VITE_FIREBASE_STORAGE_BUCKET=${{ secrets.VITE_FIREBASE_STORAGE_BUCKET }}
+            VITE_FIREBASE_MESSAGING_SENDER_ID=${{ secrets.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+            VITE_FIREBASE_APP_ID=${{ secrets.VITE_FIREBASE_APP_ID }}
+            VITE_BRAND_NAME=${{ secrets.VITE_BRAND_NAME }}
+            VITE_SUPPORT_EMAIL=${{ secrets.VITE_SUPPORT_EMAIL }}
+          tags: |
+            ghcr.io/${{ env.OWNER }}/ai-mock-interview-web:${{ github.sha }}
+            ghcr.io/${{ env.OWNER }}/ai-mock-interview-web:latest
+          cache-from: type=gha,scope=web
+          cache-to: type=gha,mode=max,scope=web
+
+  deploy:
+    name: deploy (K3s on ARM64 VPS)
+    # Only after a push to main with every CI job green and the images pushed
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [build-images]
+    runs-on: ubuntu-latest
+    # Overlapping pushes deploy one after another. Set on this job (not the
+    # workflow) so pull-request runs can never queue behind a production deploy.
     concurrency:
       group: deploy-production
       cancel-in-progress: false
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
-      - name: Deploy over SSH
+      - name: Lowercase the image owner
+        run: echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+      - name: Roll out over SSH
         uses: appleboy/ssh-action@v1.2.2
         env:
           VPS_APP_DIR: ${{ secrets.VPS_APP_DIR }}
+          IMAGE_BACKEND: ghcr.io/${{ env.OWNER }}/ai-mock-interview-backend:${{ github.sha }}
+          IMAGE_WEB: ghcr.io/${{ env.OWNER }}/ai-mock-interview-web:${{ github.sha }}
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
           key: ${{ secrets.VPS_SSH_KEY }}
           port: ${{ secrets.VPS_PORT || 22 }}
-          envs: VPS_APP_DIR
-          command_timeout: 25m
+          envs: VPS_APP_DIR,IMAGE_BACKEND,IMAGE_WEB
+          command_timeout: 15m
           script: |
             set -euo pipefail
 
@@ -89,34 +165,25 @@ jobs:
             fi
             cd "$VPS_APP_DIR"
 
-            if [ ! -f .env ]; then
-              echo "ERROR: $VPS_APP_DIR/.env is missing. Create it from .env.example before deploying." >&2
-              exit 1
-            fi
+            export KUBECONFIG="${KUBECONFIG:-/etc/rancher/k3s/k3s.yaml}"
 
-            # Untracked files (.env) and Docker volumes are left alone
+            # The interviewiq-secrets Secret is created once by hand and never by CI.
+            kubectl -n interviewiq get secret interviewiq-secrets >/dev/null
+
             git fetch origin main
             git reset --hard origin/main
 
-            # Builds natively on the ARM64 host, so no QEMU emulation
-            docker compose up -d --build --remove-orphans
+            kubectl apply -f k8s/
 
-            # Backend is internal to the Docker network (Caddy proxies /api/*),
-            # so probe /api/health inside the backend container.
-            echo "Waiting up to 60s for backend /api/health ..."
-            for i in $(seq 1 30); do
-              if docker compose exec -T backend node -e "fetch('http://127.0.0.1:'+(process.env.PORT||8000)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" >/dev/null 2>&1; then
-                echo "Healthy (HTTP 200) after ~$((i * 2))s."
-                break
-              fi
-              if [ "$i" = "30" ]; then
-                echo "ERROR: backend health check did not pass within 60s." >&2
-                docker compose logs --tail=50 backend >&2
-                docker compose logs --tail=30 web >&2
-                exit 1
-              fi
-              sleep 2
-            done
+            # Pin both Deployments to the commit that was just built.
+            kubectl -n interviewiq set image deployment/backend backend="$IMAGE_BACKEND"
+            kubectl -n interviewiq set image deployment/web web="$IMAGE_WEB"
 
-            # Drop dangling images only; build cache stays for fast rebuilds
-            docker image prune -f
+            if ! kubectl -n interviewiq rollout status deployment/backend --timeout=120s \
+              || ! kubectl -n interviewiq rollout status deployment/web --timeout=120s; then
+              kubectl -n interviewiq get pods >&2
+              kubectl -n interviewiq rollout undo deployment/backend || true
+              kubectl -n interviewiq rollout undo deployment/web || true
+              exit 1
+            fi
+            kubectl -n interviewiq get pods,hpa

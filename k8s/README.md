@@ -39,9 +39,62 @@ kubectl apply -f k8s/
 kubectl -n interviewiq rollout status deploy/backend deploy/web deploy/valkey
 ```
 
-The `api` and `web` images (`ghcr.io/abhaynix/ai-mock-interview-system/{api,web}`)
-are built from `server/` and `client/`. The `web` image needs the same
-`VITE_*` build arguments as in Compose.
+CI builds `linux/arm64` images and pushes them to
+`ghcr.io/<owner>/ai-mock-interview-backend` and `ghcr.io/<owner>/ai-mock-interview-web`,
+tagged with the commit SHA and `latest`. The `web` image needs the same `VITE_*`
+build arguments as Compose (CI reads them from repository secrets).
+
+## Install K3s (once, on the VPS)
+
+```bash
+curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="server --disable traefik --write-kubeconfig-mode 644" sh -
+kubectl get nodes
+```
+
+`--disable traefik` frees ports 80/443 for the `web` Service (K3s ServiceLB).
+Stop Docker Compose first if it still holds those ports.
+
+## Create the Secret from `.env`
+
+`.env` is the Compose file (`KEY=value` lines). Keep only the credentials, not the
+non-secret settings the ConfigMap owns (`CLIENT_URL`, `REDIS_URL`, ...):
+
+```bash
+kubectl apply -f k8s/namespace.yaml
+kubectl -n interviewiq create secret generic interviewiq-secrets --from-env-file=.env
+```
+
+Re-run with `--dry-run=client -o yaml | kubectl apply -f -` to update it.
+Never commit `.env` or a filled-in Secret.
+
+## Private images
+
+GHCR packages inherit the repository's visibility. For a private repo either make
+the two packages public, or create a pull secret and add it to the ServiceAccount:
+
+```bash
+kubectl -n interviewiq create secret docker-registry ghcr-pull \
+  --docker-server=ghcr.io --docker-username=<user> --docker-password=<PAT with read:packages>
+kubectl -n interviewiq patch serviceaccount default -p '{"imagePullSecrets":[{"name":"ghcr-pull"}]}'
+```
+
+## CI/CD secrets
+
+`VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_APP_DIR` (a git checkout of the repo on
+the VPS), optional `VPS_PORT`, and the `VITE_*` build values (`VITE_SERVER_URL`,
+`VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`,
+`VITE_FIREBASE_APP_ID`, optional `VITE_FIREBASE_STORAGE_BUCKET`,
+`VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_BRAND_NAME`, `VITE_SUPPORT_EMAIL`).
+On every push to `main` the workflow applies `k8s/`, runs `kubectl set image` with
+the new SHA and waits on `rollout status` for `backend` and `web` (120s each); a
+failed rollout is undone.
+
+## Verify
+
+```bash
+kubectl get pods,hpa -n interviewiq
+curl -fsS https://<your-domain>/api/health
+```
 
 ## Checks
 
