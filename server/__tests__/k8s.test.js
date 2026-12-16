@@ -55,6 +55,9 @@ describe("k8s manifests", () => {
         "backend.yaml",
         "web-caddy.yaml",
         "otelcol.yaml",
+        "hpa.yaml",
+        "pdb.yaml",
+        "networkpolicy.yaml",
       ]),
     );
   });
@@ -255,6 +258,37 @@ describe("k8s manifests", () => {
       expect(configData().DASH0_OTLP_ENDPOINT).toBeTruthy();
       const refs = container(named("Deployment", "otelcol")).envFrom;
       expect(refs).toEqual(expect.arrayContaining([{ secretRef: { name: REAL_SECRET, optional: true } }]));
+    });
+  });
+
+  describe("availability and isolation", () => {
+    it("autoscales the backend from 2 to 4 pods at 70% CPU", () => {
+      const hpa = named("HorizontalPodAutoscaler", "backend");
+      expect(hpa.apiVersion).toBe("autoscaling/v2");
+      expect(hpa.spec.scaleTargetRef).toMatchObject({ kind: "Deployment", name: "backend" });
+      expect(hpa.spec.minReplicas).toBe(2);
+      expect(hpa.spec.maxReplicas).toBe(4);
+      expect(hpa.spec.metrics[0].resource).toMatchObject({
+        name: "cpu",
+        target: { type: "Utilization", averageUtilization: 70 },
+      });
+      // The HPA needs the CPU request to compute a percentage.
+      expect(container(named("Deployment", "backend")).resources.requests.cpu).toBeTruthy();
+    });
+
+    it("keeps one backend pod during voluntary disruptions", () => {
+      const pdb = named("PodDisruptionBudget", "backend");
+      expect(pdb.spec.minAvailable).toBe(1);
+      expect(pdb.spec.selector.matchLabels).toEqual({ app: "backend" });
+    });
+
+    it("lets only backend pods reach Valkey on 6379", () => {
+      const policy = named("NetworkPolicy", "valkey-allow-backend");
+      expect(policy.spec.podSelector.matchLabels).toEqual({ app: "valkey" });
+      expect(policy.spec.policyTypes).toEqual(["Ingress"]);
+      expect(policy.spec.ingress).toHaveLength(1);
+      expect(policy.spec.ingress[0].from).toEqual([{ podSelector: { matchLabels: { app: "backend" } } }]);
+      expect(policy.spec.ingress[0].ports).toEqual([{ protocol: "TCP", port: 6379 }]);
     });
   });
 

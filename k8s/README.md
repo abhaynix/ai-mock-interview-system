@@ -12,6 +12,9 @@ lives in the `interviewiq` namespace.
 | `valkey.yaml` | Valkey Deployment + Service |
 | `backend.yaml` | API Deployment (2 replicas) + `backend-headless` Service |
 | `web-caddy.yaml` | Caddy Deployment, `LoadBalancer` Service and 1Gi certificate volume |
+| `hpa.yaml` | HorizontalPodAutoscaler: backend 2 to 4 pods at 70% CPU |
+| `pdb.yaml` | PodDisruptionBudget: at least 1 backend pod during drains |
+| `networkpolicy.yaml` | only `app: backend` pods may reach Valkey on 6379 |
 | `otelcol.yaml` | optional OpenTelemetry Collector |
 
 ## Before the first apply
