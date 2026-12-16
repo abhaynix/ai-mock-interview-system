@@ -2,6 +2,10 @@
 
 Production deployment uses **Docker Compose** and **Caddy** as the public edge.
 
+> Single-node **K3s** is the other supported target: see [`k8s/README.md`](k8s/README.md)
+> (install with `--disable traefik`, create `interviewiq-secrets`, `kubectl apply -f k8s/`).
+> The CI workflow deploys to K3s. Compose stays the way to run locally.
+
 ```
 Internet
    │  HTTPS :443 / HTTP :80
@@ -223,6 +227,43 @@ To run migrations without starting the API:
 
 ```bash
 docker compose run --rm backend ./node_modules/.bin/prisma migrate deploy
+```
+
+### K3s deployment (CI/CD)
+
+On every push to `main`, `.github/workflows/deploy.yml` runs the server and
+client tests, validates Compose and `k8s/*.yaml` (kubeconform), builds
+`linux/arm64` images, pushes them to GHCR and rolls them out to a single-node
+K3s host. Pull requests only run the checks.
+
+One-time setup on the VPS (details in [`k8s/README.md`](k8s/README.md)):
+
+```bash
+curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="server --disable traefik --write-kubeconfig-mode 644" sh -
+kubectl apply -f k8s/namespace.yaml
+kubectl -n interviewiq create secret generic interviewiq-secrets --from-env-file=.env   # credentials only; non-secret settings live in k8s/configmap.yaml
+git clone <repo> "$VPS_APP_DIR"
+```
+
+`--disable traefik` frees ports 80/443 for Caddy; stop the Compose stack first if
+it is running. CI never creates or changes `interviewiq-secrets`.
+
+Repository secrets: `VPS_HOST`, `VPS_USER`, `VPS_SSH_KEY`, `VPS_APP_DIR`, optional
+`VPS_PORT`, and the `VITE_*` values baked into the web image (`VITE_SERVER_URL`,
+`VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`,
+`VITE_FIREBASE_APP_ID`).
+
+Each deploy runs `kubectl apply -f k8s/`, then `kubectl set image` for the
+`backend` and `web` Deployments with the commit SHA, then waits on
+`kubectl rollout status` (120s each). A failed rollout is undone automatically.
+The backend scales from 2 to 4 pods at 70% CPU (`hpa.yaml`), keeps at least one
+pod during node drains (`pdb.yaml`), and only backend pods can reach Valkey
+(`networkpolicy.yaml`). Verify with:
+
+```bash
+kubectl get pods,hpa -n interviewiq
+kubectl -n interviewiq rollout status deploy/backend deploy/web
+curl -fsS https://YOUR_DOMAIN/api/health
 ```
 
 ---

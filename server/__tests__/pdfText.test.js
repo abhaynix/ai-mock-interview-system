@@ -39,6 +39,46 @@ describe('PDF text extraction in a worker', () => {
     expect(results.map((r) => r.value ?? r.reason.name)).toEqual(['job 1', 'job 2', 'PdfBusyError']);
   });
 
+  describe('PDF_WORKERS', () => {
+    const original = process.env.PDF_WORKERS;
+    afterEach(() => {
+      if (original === undefined) delete process.env.PDF_WORKERS;
+      else process.env.PDF_WORKERS = original;
+    });
+
+    const settle = async (extract) =>
+      (await Promise.allSettled([1, 2, 3].map((n) => extract(makePdf(`job ${n}`))))).map(
+        (r) => r.value ?? r.reason.name,
+      );
+
+    it('sets the default concurrency (PDF_WORKERS=1 runs one parse, queues one, rejects the rest)', async () => {
+      process.env.PDF_WORKERS = '1';
+      expect(await settle(createPdfExtractor({ maxQueued: 1 }))).toEqual(['job 1', 'job 2', 'PdfBusyError']);
+    });
+
+    it('allows that many parses at once (PDF_WORKERS=3 with no queue)', async () => {
+      process.env.PDF_WORKERS = '3';
+      expect(await settle(createPdfExtractor({ maxQueued: 0 }))).toEqual(['job 1', 'job 2', 'job 3']);
+    });
+
+    it('falls back to 2 for a missing, zero or non-numeric value', async () => {
+      for (const value of [undefined, '0', 'abc']) {
+        if (value === undefined) delete process.env.PDF_WORKERS;
+        else process.env.PDF_WORKERS = value;
+        expect(await settle(createPdfExtractor({ maxQueued: 0 }))).toEqual(['job 1', 'job 2', 'PdfBusyError']);
+      }
+    });
+
+    it('lets an explicit concurrency option win over the environment', async () => {
+      process.env.PDF_WORKERS = '3';
+      expect(await settle(createPdfExtractor({ concurrency: 1, maxQueued: 0 }))).toEqual([
+        'job 1',
+        'PdfBusyError',
+        'PdfBusyError',
+      ]);
+    });
+  });
+
   it('terminates a parse that runs too long and frees the slot', async () => {
     const extract = createPdfExtractor({ concurrency: 1, timeoutMs: 1 });
 

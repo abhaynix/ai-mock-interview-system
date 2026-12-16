@@ -1,0 +1,25 @@
+# Only the API pods may reach Valkey (port 6379). Valkey has no password, so the
+# network is its only access control. K3s enforces NetworkPolicy with its
+# embedded controller; no extra CNI is needed.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: valkey-allow-backend
+  namespace: interviewiq
+  labels:
+    app: valkey
+    app.kubernetes.io/part-of: interviewiq
+spec:
+  podSelector:
+    matchLabels:
+      app: valkey
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: backend
+      ports:
+        - protocol: TCP
+          port: 6379

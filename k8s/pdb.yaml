@@ -1,0 +1,15 @@
+# A node drain (K3s upgrade, reboot) may evict only one API pod at a time, so
+# at least one replica keeps serving.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: backend
+  namespace: interviewiq
+  labels:
+    app: backend
+    app.kubernetes.io/part-of: interviewiq
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: backend
