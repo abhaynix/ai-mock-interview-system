@@ -1,0 +1,157 @@
+# Optional OpenTelemetry Collector: receives the API's OTLP data and forwards it
+# to Dash0. The API only sends to it once OTEL_EXPORTER_OTLP_ENDPOINT is set in
+# the ConfigMap (see configmap.yaml). Without Dash0 credentials the collector
+# still starts and its exports simply fail, like the Compose `observability`
+# profile.
+#
+# The config below is a copy of the repository's otelcol.yaml;
+# server/__tests__/k8s.test.js fails if the two drift apart.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otelcol-config
+  namespace: interviewiq
+  labels:
+    app: otelcol
+    app.kubernetes.io/part-of: interviewiq
+data:
+  config.yaml: |
+    # OpenTelemetry Collector: receives from the API, adds host metrics, sends to Dash0.
+    receivers:
+      otlp:
+        protocols:
+          grpc:
+            endpoint: 0.0.0.0:4317
+          http:
+            endpoint: 0.0.0.0:4318
+      hostmetrics:
+        collection_interval: 30s
+        root_path: /hostfs # the host's /proc and /sys, mounted by docker-compose
+        scrapers:
+          cpu:
+          memory:
+          load:
+          disk:
+
+    processors:
+      memory_limiter:
+        check_interval: 1s
+        limit_mib: 150
+        spike_limit_mib: 30
+      batch:
+
+    exporters:
+      otlphttp/dash0:
+        endpoint: ${env:DASH0_OTLP_ENDPOINT}
+        headers:
+          Authorization: "Bearer ${env:DASH0_AUTH_TOKEN}"
+
+    service:
+      pipelines:
+        traces:
+          receivers: [otlp]
+          processors: [memory_limiter, batch]
+          exporters: [otlphttp/dash0]
+        metrics:
+          receivers: [otlp, hostmetrics]
+          processors: [memory_limiter, batch]
+          exporters: [otlphttp/dash0]
+        logs:
+          receivers: [otlp]
+          processors: [memory_limiter, batch]
+          exporters: [otlphttp/dash0]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: otelcol
+  namespace: interviewiq
+  labels:
+    app: otelcol
+    app.kubernetes.io/part-of: interviewiq
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: otelcol
+  template:
+    metadata:
+      labels:
+        app: otelcol
+        app.kubernetes.io/part-of: interviewiq
+    spec:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: otelcol
+          # Same version as docker-compose.yml
+          image: otel/opentelemetry-collector-contrib:0.154.0
+          ports:
+            - name: otlp-grpc
+              containerPort: 4317
+            - name: otlp-http
+              containerPort: 4318
+          envFrom:
+            # Defaults first, then the (optional) Secret: the last source wins.
+            - configMapRef:
+                name: interviewiq-config
+            - secretRef:
+                name: interviewiq-secrets
+                optional: true
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: config
+              mountPath: /etc/otelcol-contrib/config.yaml
+              subPath: config.yaml
+              readOnly: true
+            # hostmetrics reads the node's /proc and /sys (root_path: /hostfs)
+            - name: host-proc
+              mountPath: /hostfs/proc
+              readOnly: true
+            - name: host-sys
+              mountPath: /hostfs/sys
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: otelcol-config
+        - name: host-proc
+          hostPath:
+            path: /proc
+        - name: host-sys
+          hostPath:
+            path: /sys
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: otelcol
+  namespace: interviewiq
+  labels:
+    app: otelcol
+    app.kubernetes.io/part-of: interviewiq
+spec:
+  type: ClusterIP
+  selector:
+    app: otelcol
+  ports:
+    - name: otlp-grpc
+      port: 4317
+      targetPort: 4317
+    - name: otlp-http
+      port: 4318
+      targetPort: 4318

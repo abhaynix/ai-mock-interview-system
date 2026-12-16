@@ -1,0 +1,86 @@
+# Valkey (Redis-compatible) shared by the API replicas: rate limits, presence
+# and the resume cache. Nothing here must survive a restart, so there is no
+# volume. The API keeps working when Valkey is down (limits pass, cache misses).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: valkey
+  namespace: interviewiq
+  labels:
+    app: valkey
+    app.kubernetes.io/part-of: interviewiq
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  selector:
+    matchLabels:
+      app: valkey
+  template:
+    metadata:
+      labels:
+        app: valkey
+        app.kubernetes.io/part-of: interviewiq
+    spec:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: valkey
+          image: valkey/valkey:8-alpine
+          args:
+            # Stay under the 256Mi limit instead of being OOM-killed. Only keys
+            # with a TTL (cache entries, rate-limit windows) may be evicted.
+            - --maxmemory
+            - 200mb
+            - --maxmemory-policy
+            - volatile-lru
+            - --save
+            - ""
+            - --appendonly
+            - "no"
+          ports:
+            - name: redis
+              containerPort: 6379
+          readinessProbe:
+            exec:
+              command: ["valkey-cli", "ping"]
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            exec:
+              command: ["valkey-cli", "ping"]
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            timeoutSeconds: 3
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: valkey
+  namespace: interviewiq
+  labels:
+    app: valkey
+    app.kubernetes.io/part-of: interviewiq
+spec:
+  type: ClusterIP
+  selector:
+    app: valkey
+  ports:
+    - name: redis
+      port: 6379
+      targetPort: 6379
