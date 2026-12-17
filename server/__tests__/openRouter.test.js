@@ -284,6 +284,15 @@ describe('multi-provider failover, cooldown and concurrency caps', () => {
       response: { status, headers: {}, data: { error: { message } } },
     });
   const urlOfCall = (index) => mockPost.mock.calls[index][0];
+  // Compare the parsed hostname rather than a substring, so a URL that merely
+  // contains the Gemini host somewhere (path, query, userinfo) is not matched.
+  const isGeminiUrl = (url) => {
+    try {
+      return new URL(url).hostname === GEMINI_URL;
+    } catch {
+      return false;
+    }
+  };
   const deferred = () => {
     let resolve;
     let reject;
@@ -456,7 +465,7 @@ describe('multi-provider failover, cooldown and concurrency caps', () => {
     });
 
     it('skips a provider for 60s after a 429, then brings it back into rotation', async () => {
-      const byUrl = (url) => (url.includes(GEMINI_URL) ? geminiOk() : chatOk());
+      const byUrl = (url) => (isGeminiUrl(url) ? geminiOk() : chatOk());
       mockPost.mockRejectedValueOnce(httpError(429)); // gemini, request 1
       mockPost.mockImplementation(async (url) => byUrl(url));
 
@@ -475,12 +484,12 @@ describe('multi-provider failover, cooldown and concurrency caps', () => {
       await ask();
       await ask();
       const afterCooldown = [urlOfCall(4), urlOfCall(5)];
-      expect(afterCooldown.some((url) => url.includes(GEMINI_URL))).toBe(true);
+      expect(afterCooldown.some(isGeminiUrl)).toBe(true);
       expect(afterCooldown.some((url) => url.includes(GROQ_URL))).toBe(true);
     });
 
     it('does not cool a provider down for a 400', async () => {
-      const byUrl = (url) => (url.includes(GEMINI_URL) ? geminiOk() : chatOk());
+      const byUrl = (url) => (isGeminiUrl(url) ? geminiOk() : chatOk());
       mockPost.mockRejectedValueOnce(httpError(400)); // gemini, request 1
       mockPost.mockImplementation(async (url) => byUrl(url));
 
@@ -491,7 +500,7 @@ describe('multi-provider failover, cooldown and concurrency caps', () => {
       const urls = mockPost.mock.calls.map(([url]) => url);
       expect(urls[0]).toContain(GEMINI_URL);
       // Gemini is used again straight away: a 400 is not a provider outage
-      expect(urls.slice(1).some((url) => url.includes(GEMINI_URL))).toBe(true);
+      expect(urls.slice(1).some(isGeminiUrl)).toBe(true);
     });
 
     it('still tries cooling providers as a last resort instead of failing at once', async () => {
