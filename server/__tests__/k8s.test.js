@@ -319,6 +319,36 @@ describe("k8s manifests", () => {
     });
   });
 
+  describe("deployment scripts", () => {
+    const pushScript = fs.readFileSync(path.join(repoRoot, "k8s/push-github-secrets.sh"), "utf8");
+    const setupScript = fs.readFileSync(path.join(repoRoot, "k8s/setup-k3s.sh"), "utf8");
+    const workflowText = fs.readFileSync(path.join(repoRoot, ".github/workflows/deploy.yml"), "utf8");
+
+    it("pushes VITE_SERVER_URL with a PUBLIC_URL fallback and warns on missing values", () => {
+      expect(pushScript).toContain("VITE_SERVER_URL");
+      expect(pushScript).toMatch(/ENV_VALUES\[PUBLIC_URL\]/);
+      expect(pushScript).toMatch(/missing required VITE_\* value/);
+      expect(pushScript).toContain("VITE_BRAND_NAME");
+      expect(pushScript).toContain("VITE_SUPPORT_EMAIL");
+    });
+
+    it("never applies the Secret template and preflights the web image and ports", () => {
+      expect(setupScript).toContain('[ "$(basename "$manifest")" = "secret.example.yaml" ] && continue');
+      expect(setupScript).toContain("ghcr.io/abhaynix/ai-mock-interview-web:latest");
+      expect(setupScript).toMatch(/docker manifest inspect/);
+      expect(setupScript).toMatch(/ss -tln/);
+      expect(setupScript).not.toContain('kubectl apply -f "$REPO_ROOT/k8s/"');
+    });
+
+    it("fails fast in CI with an actionable error and uses the exact web image name", () => {
+      expect(workflowText).toContain("Validate web build secrets");
+      expect(workflowText).toContain("bash k8s/push-github-secrets.sh .env");
+      expect(workflowText).toContain("ghcr.io/abhaynix/ai-mock-interview-web:${{ github.sha }}");
+      expect(workflowText).toContain("IMAGE_WEB: ghcr.io/abhaynix/ai-mock-interview-web:${{ github.sha }}");
+      expect(workflowText).not.toContain("kubectl apply -f k8s/");
+    });
+  });
+
   describe("every workload", () => {
     // Guard against vacuous passes: the loops below must have workloads to check.
     const workloads = () => {

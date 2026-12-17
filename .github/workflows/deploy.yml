@@ -84,8 +84,37 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v4
-      - name: Lowercase the image owner
-        run: echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+
+      # Fail before Buildx/npm ci: an empty VITE_* secret makes the Dockerfile
+      # check fail after ~2 minutes of dependency installation inside Buildx.
+      - name: Validate web build secrets
+        env:
+          VITE_SERVER_URL: ${{ secrets.VITE_SERVER_URL }}
+          VITE_FIREBASE_API_KEY: ${{ secrets.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ secrets.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ secrets.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
+        run: |
+          missing=""
+          for key in VITE_SERVER_URL VITE_FIREBASE_API_KEY VITE_FIREBASE_AUTH_DOMAIN \
+                     VITE_FIREBASE_PROJECT_ID VITE_FIREBASE_APP_ID; do
+            if [ -z "${!key:-}" ]; then
+              missing="$missing $key"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "ERROR: missing GitHub Actions secret(s):$missing" >&2
+            echo "client/Dockerfile requires these to build the web image." >&2
+            echo "Run: bash k8s/push-github-secrets.sh .env" >&2
+            echo "VITE_SERVER_URL falls back to PUBLIC_URL from .env in that script." >&2
+            exit 1
+          fi
+          echo "All required web build secrets are present."
+
+      # GHCR packages inherit the repository visibility. If this repo is
+      # private, either make the two packages public (GHCR -> package settings
+      # -> Change visibility) or create the ghcr-pull imagePullSecret described
+      # in k8s/README.md. Otherwise K3s shows ImagePullBackOff on deploy/web.
       - uses: docker/setup-qemu-action@v3
         with:
           platforms: arm64
@@ -102,8 +131,8 @@ jobs:
           platforms: linux/arm64
           push: true
           tags: |
-            ghcr.io/${{ env.OWNER }}/ai-mock-interview-backend:${{ github.sha }}
-            ghcr.io/${{ env.OWNER }}/ai-mock-interview-backend:latest
+            ghcr.io/abhaynix/ai-mock-interview-backend:${{ github.sha }}
+            ghcr.io/abhaynix/ai-mock-interview-backend:latest
           cache-from: type=gha,scope=backend
           cache-to: type=gha,mode=max,scope=backend
       - name: Build and push web
@@ -123,8 +152,8 @@ jobs:
             VITE_BRAND_NAME=${{ secrets.VITE_BRAND_NAME }}
             VITE_SUPPORT_EMAIL=${{ secrets.VITE_SUPPORT_EMAIL }}
           tags: |
-            ghcr.io/${{ env.OWNER }}/ai-mock-interview-web:${{ github.sha }}
-            ghcr.io/${{ env.OWNER }}/ai-mock-interview-web:latest
+            ghcr.io/abhaynix/ai-mock-interview-web:${{ github.sha }}
+            ghcr.io/abhaynix/ai-mock-interview-web:latest
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
 
@@ -141,14 +170,12 @@ jobs:
       cancel-in-progress: false
     timeout-minutes: 20
     steps:
-      - name: Lowercase the image owner
-        run: echo "OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
       - name: Roll out over SSH
         uses: appleboy/ssh-action@v1.2.2
         env:
           VPS_APP_DIR: ${{ secrets.VPS_APP_DIR }}
-          IMAGE_BACKEND: ghcr.io/${{ env.OWNER }}/ai-mock-interview-backend:${{ github.sha }}
-          IMAGE_WEB: ghcr.io/${{ env.OWNER }}/ai-mock-interview-web:${{ github.sha }}
+          IMAGE_BACKEND: ghcr.io/abhaynix/ai-mock-interview-backend:${{ github.sha }}
+          IMAGE_WEB: ghcr.io/abhaynix/ai-mock-interview-web:${{ github.sha }}
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USER }}
@@ -173,7 +200,15 @@ jobs:
             git fetch origin main
             git reset --hard origin/main
 
-            kubectl apply -f k8s/
+            # Never apply the inert Secret template: doing so creates a stray
+            # `interviewiq-secrets-example` Secret in the cluster.
+            for manifest in k8s/*.yaml; do
+              [ -f "$manifest" ] || continue
+              case "$(basename "$manifest")" in
+                secret.example.yaml) continue ;;
+              esac
+              kubectl apply -f "$manifest"
+            done
 
             # Pin both Deployments to the commit that was just built.
             kubectl -n interviewiq set image deployment/backend backend="$IMAGE_BACKEND"
