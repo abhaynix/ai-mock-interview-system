@@ -35,7 +35,7 @@ data:
   # API's traces to the in-cluster collector, uncomment the next line and put
   # DASH0_OTLP_ENDPOINT and DASH0_AUTH_TOKEN in interviewiq-secrets.
   OTEL_SERVICE_NAME: ai-mock-interview-api
-  # OTEL_EXPORTER_OTLP_ENDPOINT: http://otelcol:4318
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://otelcol:4318
   # Fallback so the collector starts without Dash0 (its exports just fail), like
   # the Compose `observability` profile. interviewiq-secrets overrides it.
   DASH0_OTLP_ENDPOINT: http://localhost:9
