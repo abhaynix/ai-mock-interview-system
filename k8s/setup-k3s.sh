@@ -9,7 +9,8 @@
 #
 # Options:
 #   --from-env          Create/update `interviewiq-secrets` from ./.env
-#   --apply             Apply k8s/ manifests after setup (requires secret)
+#   --apply             Apply k8s/ manifests except secret.example.yaml after
+#                       setup (requires the real interviewiq-secrets Secret)
 #   --skip-kubeconform  Skip installing kubeconform
 #   --help              Show this help message
 #
@@ -26,14 +27,59 @@ FROM_ENV=false
 APPLY_MANIFESTS=false
 INSTALL_KUBECONFORM=true
 KUBECONFORM_VERSION="0.6.7"
+WEB_IMAGE="ghcr.io/abhaynix/ai-mock-interview-web:latest"
+WEB_PREFLIGHT_OK=true
 
 usage() {
-  sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 log()  { printf '\n\033[1;34m[k3s-setup]\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[warn]\033[0m %s\n' "$*" >&2; }
 err()  { printf '\033[1;31m[error]\033[0m %s\n' "$*" >&2; exit 1; }
+
+# `kubectl apply -f k8s/` would also create `interviewiq-secrets-example`,
+# an inert template that has no business running in the cluster.
+apply_manifests() {
+  local manifest
+  for manifest in "$REPO_ROOT"/k8s/*.yaml; do
+    [ -e "$manifest" ] || continue
+    [ "$(basename "$manifest")" = "secret.example.yaml" ] && continue
+    kubectl apply -f "$manifest"
+  done
+}
+
+# Brief pre-flight check: Caddy needs 80/443 and K3s needs to pull the public
+# image. If either looks broken, warn and skip the `deploy/web` rollout wait
+# instead of blocking the whole setup on a pod that cannot start.
+preflight_web() {
+  log "Pre-flight check for web image and ports 80/443..."
+
+  if command -v ss >/dev/null 2>&1 && grep -qE ':(80|443)\b' <<<"$(ss -tln 2>/dev/null)"; then
+    warn "Ports 80 or 443 are currently in use; the Caddy Service needs them."
+    if command -v docker >/dev/null 2>&1 \
+      && grep -qE '(0\.0\.0\.0|:::|127\.0\.0\.1):(80|443)->' <<<"$(docker ps --format '{{.Ports}}' 2>/dev/null)"; then
+      warn "Docker Compose still publishes those ports. Stop it first:"
+      warn "  docker compose -p interviewiq down   # or: docker compose down"
+    else
+      warn "Stop nginx/apache or any other listener before deploying k8s/web-caddy.yaml."
+    fi
+    WEB_PREFLIGHT_OK=false
+  fi
+
+  if command -v docker >/dev/null 2>&1; then
+    if ! docker manifest inspect "$WEB_IMAGE" >/dev/null 2>&1; then
+      warn "Cannot pull/inspect $WEB_IMAGE."
+      warn "Make the GHCR package public, or set GHCR_USER and GHCR_TOKEN so"
+      warn "this script creates the ghcr-pull imagePullSecret for the web pod."
+      WEB_PREFLIGHT_OK=false
+    fi
+  else
+    warn "Docker is not available here, so $WEB_IMAGE cannot be pre-checked."
+    warn "If the GHCR package is private, set GHCR_USER and GHCR_TOKEN."
+    WEB_PREFLIGHT_OK=false
+  fi
+}
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -80,16 +126,11 @@ fs.inotify.max_user_instances = 512
 EOF
 sysctl --system >/dev/null 2>&1 || sysctl -p /etc/sysctl.d/99-k3s-interviewiq.conf >/dev/null
 
-# 3. Warn if ports 80/443 are already held (e.g. Docker Compose Caddy, nginx)
-if command -v ss >/dev/null 2>&1; then
-  if ss -tln | grep -qE ':(80|443)\b'; then
-    warn "Ports 80 or 443 are currently in use. Stop Docker Compose or any web server before deploying K3s web-caddy:"
-    warn "  docker compose down"
-  fi
-fi
+# 3. Warn if the web pod cannot start (ports held or GHCR image unavailable)
+preflight_web
 
 # 4. Open firewall ports if UFW is active
-if command -v ufw >/dev/null 2>&1 && ufw status | grep -q "Status: active"; then
+if command -v ufw >/dev/null 2>&1 && grep -q "Status: active" <<<"$(ufw status 2>/dev/null)"; then
   log "UFW is active; allowing HTTP (80), HTTPS (443), and K3s API (6443)..."
   ufw allow 80/tcp >/dev/null
   ufw allow 443/tcp >/dev/null
@@ -200,14 +241,26 @@ if [ "$APPLY_MANIFESTS" = true ]; then
   fi
   if command -v kubeconform >/dev/null 2>&1; then
     log "Validating manifests with kubeconform..."
-    kubeconform -strict -summary "$REPO_ROOT/k8s/"
+    manifests=()
+    for manifest in "$REPO_ROOT"/k8s/*.yaml; do
+      [ -e "$manifest" ] || continue
+      [ "$(basename "$manifest")" = "secret.example.yaml" ] && continue
+      manifests+=("$manifest")
+    done
+    kubeconform -strict -summary "${manifests[@]}"
   fi
-  log "Applying k8s/ manifests..."
-  kubectl apply -f "$REPO_ROOT/k8s/"
+  log "Applying k8s/ manifests (skipping secret.example.yaml)..."
+  apply_manifests
   log "Waiting for deployments to roll out..."
   kubectl -n interviewiq rollout status deployment/valkey --timeout=120s
   kubectl -n interviewiq rollout status deployment/backend --timeout=120s
-  kubectl -n interviewiq rollout status deployment/web --timeout=120s
+  if [ "$WEB_PREFLIGHT_OK" = true ]; then
+    kubectl -n interviewiq rollout status deployment/web --timeout=120s
+  else
+    warn "Skipping deploy/web rollout wait: pre-flight check did not pass."
+    warn "After fixing ports/GHCR access, wait manually with:"
+    warn "  kubectl -n interviewiq rollout status deploy/web --timeout=120s"
+  fi
 fi
 
 log "K3s cluster status:"
@@ -219,7 +272,12 @@ cat <<'EOF'
 Done! Next steps if you haven't deployed yet:
   1. Edit k8s/configmap.yaml with your CLIENT_URL and SITE_ADDRESS.
   2. Ensure `interviewiq-secrets` is created in the `interviewiq` namespace.
-  3. Apply manifests:
-       kubectl apply -f k8s/
+  3. Apply manifests. Avoid `kubectl apply -f k8s/`: it would create the
+     inert interviewiq-secrets-example Secret. Use this script with --apply,
+     or apply every manifest except the template:
+       for f in k8s/*.yaml; do
+         [ "$(basename "$f")" = "secret.example.yaml" ] && continue
+         kubectl apply -f "$f"
+       done
        kubectl -n interviewiq rollout status deploy/backend deploy/web deploy/valkey
 EOF

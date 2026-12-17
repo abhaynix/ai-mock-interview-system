@@ -34,15 +34,25 @@ lives in the `interviewiq` namespace.
 
 ## Apply
 
+Do **not** run `kubectl apply -f k8s/`: that would also create the inert
+`interviewiq-secrets-example` Secret. Apply every manifest except the template:
+
 ```bash
-kubectl apply -f k8s/
+for f in k8s/*.yaml; do
+  [ "$(basename "$f")" = "secret.example.yaml" ] && continue
+  kubectl apply -f "$f"
+done
 kubectl -n interviewiq rollout status deploy/backend deploy/web deploy/valkey
 ```
 
+`sudo bash k8s/setup-k3s.sh --apply` does the same filtering and skips waiting
+on `deploy/web` when ports 80/443 are held or the GHCR image cannot be pulled.
+
 CI builds `linux/arm64` images and pushes them to
-`ghcr.io/<owner>/ai-mock-interview-backend` and `ghcr.io/<owner>/ai-mock-interview-web`,
-tagged with the commit SHA and `latest`. The `web` image needs the same `VITE_*`
-build arguments as Compose (CI reads them from repository secrets).
+`ghcr.io/abhaynix/ai-mock-interview-backend` and
+`ghcr.io/abhaynix/ai-mock-interview-web`, tagged with the commit SHA and
+`latest`. The `web` image needs the same `VITE_*` build arguments as Compose (CI
+reads them from repository secrets).
 
 ## Install K3s (once, on the VPS)
 
@@ -69,8 +79,10 @@ Never commit `.env` or a filled-in Secret.
 
 ## Private images
 
-GHCR packages inherit the repository's visibility. For a private repo either make
-the two packages public, or create a pull secret and add it to the ServiceAccount:
+GHCR packages inherit the repository's visibility. A private package makes K3s
+show `ImagePullBackOff` for `deploy/web` (and `backend`). Either make both
+packages public (GHCR -> package settings -> Change visibility), or create a pull
+secret and add it to the ServiceAccount:
 
 ```bash
 kubectl -n interviewiq create secret docker-registry ghcr-pull \
@@ -85,9 +97,18 @@ the VPS), optional `VPS_PORT`, and the `VITE_*` build values (`VITE_SERVER_URL`,
 `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`,
 `VITE_FIREBASE_APP_ID`, optional `VITE_FIREBASE_STORAGE_BUCKET`,
 `VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_BRAND_NAME`, `VITE_SUPPORT_EMAIL`).
-On every push to `main` the workflow applies `k8s/`, runs `kubectl set image` with
-the new SHA and waits on `rollout status` for `backend` and `web` (120s each); a
-failed rollout is undone.
+Push them from the Compose `.env` with:
+
+```bash
+bash k8s/push-github-secrets.sh .env          # add --dry-run to preview
+```
+
+`VITE_SERVER_URL` falls back to `PUBLIC_URL` from `.env` when it is blank, and
+the script warns about any missing required `VITE_*` value. The workflow also
+fails fast before Buildx when one is empty, naming this script in the error.
+On every push to `main` the workflow applies every manifest except
+`secret.example.yaml`, runs `kubectl set image` with the new SHA and waits on
+`rollout status` for `backend` and `web` (120s each); a failed rollout is undone.
 
 ## Verify
 
@@ -99,6 +120,7 @@ curl -fsS https://<your-domain>/api/health
 ## Checks
 
 ```bash
-cd server && npm test -- k8s.test.js        # wiring between the manifests
+cd server && npm test -- k8s.test.js        # wiring between the manifests + scripts
+bash -n k8s/push-github-secrets.sh k8s/setup-k3s.sh
 kubeconform -strict -summary k8s/           # Kubernetes schema validation
 ```
