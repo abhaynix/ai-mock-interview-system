@@ -82,8 +82,15 @@ export default function BuyCreditsModal({ onClose }) {
       .get("/api/payment/packs")
       .then(({ data }) => {
         if (!active) return;
+        const isConfigured = Boolean(data?.configured);
         setPacks(Array.isArray(data?.packs) ? data.packs : []);
-        setConfigured(Boolean(data?.configured));
+        setConfigured(isConfigured);
+        if (!isConfigured) {
+          setStatusMessage(
+            data?.message ||
+              "Online payments are currently unavailable. Please try again later.",
+          );
+        }
       })
       .catch((error) => {
         if (!active) return;
@@ -223,7 +230,7 @@ export default function BuyCreditsModal({ onClose }) {
                 <Skeleton key={idx} className="h-56 w-full" />
               ))}
             </div>
-          ) : (
+          ) : packs.length > 0 ? (
             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
               {packs.map((pack) => {
                 const isProcessing = activePackId === pack.id;
@@ -282,7 +289,11 @@ export default function BuyCreditsModal({ onClose }) {
                 );
               })}
             </div>
-          )}
+          ) : !statusMessage ? (
+            <p className="text-sm text-muted-foreground">
+              No credit packs are currently available.
+            </p>
+          ) : null}
         </div>
 
         <Separator />

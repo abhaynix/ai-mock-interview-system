@@ -41,11 +41,13 @@
 			}
 
 			# Passive checks stop sending traffic to a replica that keeps failing,
-			# between two active probes. No unhealthy_latency: resume analysis and
+			# between two active probes. Only mark a replica unhealthy on gateway/proxy
+			# errors (502/504), not application-level 503 responses (e.g. optional
+			# integrations or busy signals). No unhealthy_latency: resume analysis and
 			# AI scoring legitimately take several seconds.
 			fail_duration 30s
 			max_fails 2
-			unhealthy_status 5xx
+			unhealthy_status 502 504
 
 			# Active checks. Caddy runs these only for static upstreams, so they
 			# are inert with `dynamic a`; kept in case the upstream list is ever
