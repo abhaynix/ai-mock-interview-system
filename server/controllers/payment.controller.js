@@ -120,21 +120,20 @@ async function settlePaidOrder({ razorpayOrderId, razorpayPaymentId, expectedUse
 
 export const getPaymentPacks = async (_req, res) => {
   const config = getRazorpayConfig();
-  const packs = listCreditPacks();
 
   if (!config.isCheckoutConfigured) {
-    return res.status(503).json({
+    return res.status(200).json({
       message: "Payments are currently unavailable.",
       configured: false,
       keyId: null,
-      packs,
+      packs: [],
     });
   }
 
   return res.status(200).json({
     configured: true,
     keyId: config.keyId,
-    packs,
+    packs: listCreditPacks(),
   });
 };
 

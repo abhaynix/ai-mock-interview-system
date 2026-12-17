@@ -55,7 +55,7 @@ expect("lb retry_match", balancing.retry_match, [{ method: ["GET", "HEAD"] }]);
 // Passive checks pull a failing replica out of rotation between active probes.
 expect("passive fail_duration", passive.fail_duration, 30 * SECOND);
 expect("passive max_fails", passive.max_fails, 2);
-expect("passive unhealthy_status", passive.unhealthy_status, [5]);
+expect("passive unhealthy_status", passive.unhealthy_status, [502, 504]);
 expect("passive unhealthy_latency (must stay unset)", passive.unhealthy_latency, undefined);
 
 // Active probe keeps working.

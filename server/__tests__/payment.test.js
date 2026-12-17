@@ -123,23 +123,24 @@ describe("Razorpay crypto helpers", () => {
   });
 });
 
-describe("Razorpay unconfigured fallback (503)", () => {
+describe("Razorpay unconfigured fallback", () => {
   beforeEach(() => {
     delete process.env.RAZORPAY_KEY_ID;
     delete process.env.RAZORPAY_KEY_SECRET;
     delete process.env.RAZORPAY_WEBHOOK_SECRET;
   });
 
-  it("returns 503 on /api/payment/* without blocking app boot", async () => {
+  it("returns 200 with configured: false on /api/payment/packs and 503 on mutating routes without blocking app boot", async () => {
     const user = await mockPrisma.user.create({
       data: { name: "Alice", email: "alice@example.com", credits: 100 },
     });
     const cookie = `token=${signAccessToken(user.id)}`;
 
     const packsRes = await request(app).get("/api/payment/packs");
-    expect(packsRes.status).toBe(503);
+    expect(packsRes.status).toBe(200);
     expect(packsRes.body.configured).toBe(false);
-    expect(Array.isArray(packsRes.body.packs)).toBe(true);
+    expect(packsRes.body.keyId).toBeNull();
+    expect(packsRes.body.packs).toEqual([]);
 
     const orderRes = await request(app)
       .post("/api/payment/create-order")
