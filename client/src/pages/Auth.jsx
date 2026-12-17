@@ -116,19 +116,19 @@ function Auth({ isModal = false }) {
   const content = (
     <div className="space-y-6">
       <div className="flex items-center gap-2.5">
-        <span className="flex size-8 items-center justify-center bg-foreground text-background">
+        <span className="flex size-8 items-center justify-center rounded-[var(--radius-sm)] bg-foreground text-background shadow-[var(--shadow-sm)]">
           <Terminal className="size-4" aria-hidden="true" />
         </span>
-        <span className="font-montserrat text-base font-bold tracking-tight text-foreground">
+        <span className="font-heading text-base font-semibold tracking-[-0.015em] text-foreground">
           {appConfig.brandName}
         </span>
       </div>
 
       <div className="space-y-2">
-        <p className="font-mono text-[0.6875rem] font-semibold tracking-[0.16em] text-primary uppercase">
+        <p className="text-xs font-medium text-primary">
           Account access
         </p>
-        <h1 className="font-montserrat text-2xl font-semibold tracking-tight text-foreground">
+        <h1 className="font-heading text-2xl font-semibold tracking-[-0.022em] text-foreground">
           Sign in to continue
         </h1>
         <p className="text-sm leading-relaxed text-muted-foreground">
@@ -142,7 +142,7 @@ function Auth({ isModal = false }) {
           <Gift className="size-4 text-primary" aria-hidden="true" />
           <AlertDescription>
             Referral link applied — new accounts automatically receive{" "}
-            <span className="font-mono font-semibold tabular-nums text-foreground">
+            <span className="font-semibold tabular-nums text-foreground">
               +200 bonus credits
             </span>
             .
@@ -160,7 +160,7 @@ function Auth({ isModal = false }) {
       {loading ? (
         <div
           role="status"
-          className="flex items-center justify-center gap-3 border border-border bg-muted/50 py-3.5 text-sm text-muted-foreground"
+          className="flex items-center justify-center gap-3 rounded-[var(--radius-sm)] border border-border bg-[var(--surface-grouped)] py-3.5 text-sm text-muted-foreground"
         >
           <Spinner className="size-4 text-primary" />
           <span>Signing you in…</span>
@@ -191,7 +191,7 @@ function Auth({ isModal = false }) {
   return (
     <div className="relative flex flex-1 items-center justify-center px-4 py-16 sm:px-6">
       <GrainBackground fixed />
-      <div className="relative z-10 w-full max-w-md border border-border bg-card p-6 ring-1 ring-foreground/5 sm:p-8">
+      <div className="glass-surface relative z-10 w-full max-w-md rounded-[var(--radius-lg)] border border-border p-6 shadow-[var(--shadow-lg)] sm:p-8">
         {content}
       </div>
     </div>

@@ -277,10 +277,10 @@ function Step1SetUp({ onStart }) {
         {/* Main configuration form */}
         <Card>
           <CardHeader className="border-b border-border">
-            <p className="font-mono text-[0.6875rem] font-semibold tracking-[0.16em] text-primary uppercase">
+            <p className="text-xs font-medium text-primary">
               Session setup
             </p>
-            <CardTitle className="font-montserrat text-2xl normal-case tracking-tight">
+            <CardTitle className="font-heading text-2xl font-semibold tracking-[-0.02em]">
               Configure your interview
             </CardTitle>
             <CardDescription>
@@ -291,15 +291,15 @@ function Step1SetUp({ onStart }) {
 
           <CardContent className="space-y-6 pt-6">
             {usingSavedProfile && (
-              <div className="flex flex-col gap-3 border border-primary/30 bg-accent/25 p-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-3 rounded-[var(--radius-md)] border border-primary/25 bg-primary/5 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <CheckCircle2 className="size-4 text-primary" aria-hidden="true" />
-                    <span className="text-xs font-semibold tracking-wider text-foreground uppercase">
-                      Using Saved Profile
+                    <span className="text-[13px] font-semibold text-foreground">
+                      Using saved profile
                     </span>
                     {savedProfile?.resumeUpdatedAt && (
-                      <span className="font-mono text-xs text-muted-foreground">
+                      <span className="text-xs tabular-nums text-muted-foreground">
                         • Last updated {new Date(savedProfile.resumeUpdatedAt).toLocaleDateString()}
                       </span>
                     )}
@@ -338,7 +338,7 @@ function Step1SetUp({ onStart }) {
                     id="resume-upload-trigger"
                     type="button"
                     onClick={() => setIsUploadOpen(true)}
-                    className="flex min-h-12 flex-1 items-center gap-3 border border-border bg-background px-4 py-2.5 text-left transition-colors hover:border-foreground/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex min-h-12 flex-1 items-center gap-3 rounded-[var(--radius-sm)] border border-border bg-[var(--surface-grouped)] px-4 py-2.5 text-left transition-all hover:border-foreground/30 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <FileUp className="size-4 shrink-0 text-primary" aria-hidden="true" />
                     <span
@@ -396,7 +396,7 @@ function Step1SetUp({ onStart }) {
                   </Label>
                   <div className="relative">
                     <Briefcase
-                      className="pointer-events-none absolute top-1/2 left-0 size-4 -translate-y-1/2 text-muted-foreground"
+                      className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
                       aria-hidden="true"
                     />
                     <Input
@@ -411,7 +411,7 @@ function Step1SetUp({ onStart }) {
                       }}
                       onBlur={() => validate()}
                       aria-invalid={Boolean(errors.role)}
-                      className="pl-6"
+                      className="pl-10"
                     />
                   </div>
                   {errors.role && (

@@ -9,7 +9,7 @@ export function LoadingState({ label = "Loading…", className }) {
       role="status"
       aria-live="polite"
       className={cn(
-        "flex flex-col items-center justify-center gap-3 border border-border bg-card px-6 py-14 text-center",
+        "flex flex-col items-center justify-center gap-3 rounded-[var(--radius-md)] border border-border bg-[var(--surface-elevated)] px-6 py-14 text-center shadow-[var(--shadow-sm)]",
         className,
       )}
     >
@@ -37,15 +37,15 @@ export function EmptyState({ icon = Inbox, title, description, action, className
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center gap-3 border border-border bg-card px-6 py-14 text-center",
+        "flex flex-col items-center justify-center gap-3 rounded-[var(--radius-md)] border border-border bg-[var(--surface-elevated)] px-6 py-14 text-center shadow-[var(--shadow-sm)]",
         className,
       )}
     >
-      <div className="flex size-10 items-center justify-center border border-border bg-muted text-muted-foreground">
+      <div className="flex size-10 items-center justify-center rounded-[var(--radius-sm)] border border-border bg-[var(--surface-grouped)] text-muted-foreground">
         <IconComponent className="size-5" aria-hidden="true" />
       </div>
       <div className="space-y-1">
-        <h2 className="font-montserrat text-base font-semibold text-foreground">{title}</h2>
+        <h2 className="font-heading text-base font-semibold tracking-[-0.01em] text-foreground">{title}</h2>
         {description && (
           <p className="max-w-md text-sm text-muted-foreground">{description}</p>
         )}

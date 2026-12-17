@@ -36,7 +36,7 @@ function ProgressTrack({
   return (
     <ProgressTrackPrimitive
       className={cn(
-        'relative flex h-0.5 w-full items-center overflow-x-hidden rounded-none bg-muted',
+        'relative flex h-1.5 w-full items-center overflow-hidden rounded-full bg-[var(--surface-grouped)]',
         className,
       )}
       data-slot="progress-track"
@@ -52,7 +52,7 @@ function ProgressIndicator({
   return (
     <ProgressIndicatorPrimitive
       data-slot="progress-indicator"
-      className={cn('h-full bg-primary transition-all', className)}
+      className={cn('h-full rounded-full bg-primary transition-[width] duration-300 ease-out motion-reduce:transition-none', className)}
       {...props}
     />
   )
@@ -64,7 +64,7 @@ function ProgressLabel({
 }) {
   return (
     <ProgressLabelPrimitive
-      className={cn('text-xs font-semibold tracking-wide uppercase', className)}
+      className={cn('text-xs font-medium tracking-normal', className)}
       data-slot="progress-label"
       {...props}
     />

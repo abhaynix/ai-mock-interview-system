@@ -196,13 +196,13 @@ export default function BuyCreditsModal({ onClose }) {
     <Dialog open onOpenChange={(open) => { if (!open) onCloseRef.current(); }}>
       <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto p-6 sm:p-8">
         <DialogHeader>
-          <p className="font-mono text-[0.6875rem] font-semibold tracking-[0.16em] text-primary uppercase">
+          <p className="text-xs font-medium text-primary">
             Credit packs
           </p>
           <DialogTitle>Buy interview credits</DialogTitle>
           <DialogDescription>
             Current balance:{" "}
-            <span className="font-mono font-semibold tabular-nums text-foreground">
+            <span className="font-semibold tabular-nums text-foreground">
               {user?.credits ?? 0} credits
             </span>{" "}
             · Each mock interview uses 50 credits.
@@ -232,28 +232,28 @@ export default function BuyCreditsModal({ onClose }) {
                 return (
                   <div
                     key={pack.id}
-                    className={`flex flex-col justify-between bg-card p-5 ring-1 transition-colors ${
-                      pack.highlight ? "ring-primary" : "ring-border"
+                    className={`flex flex-col justify-between rounded-[var(--radius-md)] bg-[var(--surface-elevated)] p-5 shadow-[var(--shadow-sm)] ring-1 transition-all ${
+                      pack.highlight ? "ring-primary shadow-[var(--shadow-md)]" : "ring-border"
                     }`}
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-xs font-semibold tracking-wider text-foreground uppercase">
+                        <h3 className="text-sm font-semibold text-foreground">
                           {pack.name}
                         </h3>
                         {pack.highlight && <Badge variant="default">Popular</Badge>}
                       </div>
 
                       <div className="mt-4 flex items-baseline gap-1.5">
-                        <span className="font-mono text-3xl font-semibold tracking-tight tabular-nums text-foreground">
+                        <span className="text-3xl font-semibold tracking-[-0.02em] tabular-nums text-foreground">
                           &#8377;{pack.amountInr}
                         </span>
                         <span className="text-xs text-muted-foreground">one-time</span>
                       </div>
 
-                      <p className="mt-2 font-mono text-xs font-medium tabular-nums text-primary">
+                      <p className="mt-2 text-xs font-medium tabular-nums text-primary">
                         {pack.credits} credits{" "}
-                        <span className="font-sans font-normal text-muted-foreground">
+                        <span className="font-normal text-muted-foreground">
                           (&#8377;{pricePerInterview}/interview)
                         </span>
                       </p>

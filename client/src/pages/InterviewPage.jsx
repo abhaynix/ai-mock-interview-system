@@ -97,7 +97,7 @@ function InterviewPage() {
   return (
     <div className="flex-1 bg-background">
       {/* Compact step indicator */}
-      <div className="border-b border-border bg-card">
+      <div className="glass-surface border-b border-border">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <ol
             aria-label="Interview progress"
@@ -110,7 +110,7 @@ function InterviewPage() {
                 <li
                   key={item.id}
                   aria-current={isCurrent ? "step" : undefined}
-                  className={`flex items-center gap-2 text-xs font-semibold tracking-widest uppercase ${
+                  className={`flex items-center gap-2 text-[13px] font-medium tracking-normal ${
                     isCurrent
                       ? "text-foreground"
                       : isDone
@@ -119,7 +119,7 @@ function InterviewPage() {
                   }`}
                 >
                   <span
-                    className={`flex size-5 items-center justify-center font-mono text-[0.6875rem] ${
+                    className={`flex size-5 items-center justify-center rounded-full text-[11px] font-semibold tabular-nums ${
                       isCurrent
                         ? "bg-primary text-primary-foreground"
                         : isDone
@@ -134,7 +134,7 @@ function InterviewPage() {
               );
             })}
           </ol>
-          <span className="hidden sm:inline font-mono text-xs text-muted-foreground">
+          <span className="hidden text-xs tabular-nums text-muted-foreground sm:inline">
             Step {step} of 3
           </span>
         </div>

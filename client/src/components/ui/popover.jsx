@@ -39,7 +39,7 @@ function PopoverContent({
       side={side}
       sideOffset={sideOffset}
       className={cn(
-        'z-50 flex w-72 origin-(--transform-origin) flex-col gap-4 rounded-none bg-popover p-4 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden',
+        'glass-surface z-50 flex w-72 origin-(--transform-origin) flex-col gap-4 rounded-[var(--radius-md)] border border-border p-4 text-sm text-popover-foreground shadow-[var(--shadow-lg)] outline-hidden',
         className,
       )}
       {...props}
@@ -66,7 +66,7 @@ function PopoverTitle({
 }) {
   return (
     <PopoverTitlePrimitive
-      className={cn('text-xs font-semibold uppercase', className)}
+      className={cn('text-sm font-semibold tracking-[-0.01em] text-foreground', className)}
       {...props}
     />
   )

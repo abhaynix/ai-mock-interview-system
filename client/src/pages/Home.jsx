@@ -167,7 +167,7 @@ function Home() {
         {/* Hero: concrete positioning + live product preview */}
         <section className="grid gap-10 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
           <div className="space-y-6">
-            <h1 className="text-balance text-3xl font-semibold tracking-tight text-foreground sm:text-5xl sm:leading-[1.1]">
+            <h1 className="font-heading text-balance text-3xl font-semibold tracking-[-0.028em] text-foreground sm:text-5xl sm:leading-[1.08]">
               Rehearse 5 resume-grounded interview questions before your real panel.
             </h1>
 
@@ -192,7 +192,7 @@ function Home() {
           </div>
 
           {/* Product Preview: actual session & rubric structure */}
-          <Card aria-label="Sample interview session and scoring rubric" className="border-border bg-card">
+          <Card aria-label="Sample interview session and scoring rubric" className="rounded-[var(--radius-lg)] border-border bg-[var(--surface-elevated)] shadow-[var(--shadow-md)]">
             <CardHeader className="space-y-3 border-b border-border pb-4">
               <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                 <span className="font-medium text-foreground">Frontend Engineer · Technical</span>
@@ -239,7 +239,7 @@ function Home() {
         <section aria-labelledby="workflow-heading" className="space-y-6">
           <h2
             id="workflow-heading"
-            className="text-balance text-2xl font-semibold tracking-tight text-foreground sm:text-3xl"
+            className="font-heading text-balance text-2xl font-semibold tracking-[-0.018em] text-foreground sm:text-3xl"
           >
             From PDF resume to graded report in three steps
           </h2>
@@ -264,7 +264,7 @@ function Home() {
         <section aria-labelledby="capabilities-heading" className="space-y-6">
           <h2
             id="capabilities-heading"
-            className="text-balance text-2xl font-semibold tracking-tight text-foreground sm:text-3xl"
+            className="font-heading text-balance text-2xl font-semibold tracking-[-0.018em] text-foreground sm:text-3xl"
           >
             What each session checks
           </h2>
@@ -289,12 +289,12 @@ function Home() {
         <section aria-labelledby="modes-heading" className="space-y-6">
           <h2
             id="modes-heading"
-            className="text-balance text-2xl font-semibold tracking-tight text-foreground sm:text-3xl"
+            className="font-heading text-balance text-2xl font-semibold tracking-[-0.018em] text-foreground sm:text-3xl"
           >
             Choose the round you are preparing for
           </h2>
 
-          <div className="divide-y divide-border border border-border bg-card">
+          <div className="divide-y divide-border overflow-hidden rounded-[var(--radius-md)] border border-border bg-[var(--surface-elevated)] shadow-[var(--shadow-sm)]">
             {MODES.map((item) => (
               <div
                 key={item.mode}
@@ -326,7 +326,7 @@ function Home() {
         </section>
 
         {/* Bottom CTA */}
-        <section className="border border-border bg-card p-6 sm:p-10">
+        <section className="rounded-[var(--radius-lg)] border border-border bg-[var(--surface-elevated)] p-6 shadow-[var(--shadow-sm)] sm:p-10">
           <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-2">
               <h2 className="text-balance text-xl font-semibold tracking-tight text-foreground sm:text-2xl">

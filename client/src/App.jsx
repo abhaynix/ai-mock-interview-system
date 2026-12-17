@@ -70,7 +70,7 @@ function App() {
         position="top-center"
         toastOptions={{
           className:
-            "rounded-none border border-border bg-card text-foreground font-sans shadow-sm",
+            "glass-surface rounded-[var(--radius-md)] border border-border text-foreground font-sans shadow-[var(--shadow-md)]",
         }}
       />
       <NavBar />

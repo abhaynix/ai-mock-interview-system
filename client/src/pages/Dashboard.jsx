@@ -79,11 +79,11 @@ export default function Dashboard() {
         <>
           <section aria-label="Key metrics" className="grid gap-4 sm:grid-cols-3">
             <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-muted-foreground">Available credits</CardTitle>
+              <CardHeader className="pb-1">
+                <CardTitle className="text-[13px] font-medium tracking-normal text-muted-foreground">Available credits</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="font-mono text-3xl font-semibold tabular-nums text-foreground">
+                <p className="text-3xl font-semibold tracking-[-0.02em] tabular-nums text-foreground">
                   {data.credits ?? user?.credits ?? 0}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">50 credits per interview</p>
@@ -91,25 +91,25 @@ export default function Dashboard() {
             </Card>
 
             <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-muted-foreground">Completed interviews</CardTitle>
+              <CardHeader className="pb-1">
+                <CardTitle className="text-[13px] font-medium tracking-normal text-muted-foreground">Completed interviews</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="font-mono text-3xl font-semibold tabular-nums text-foreground">
+                <p className="text-3xl font-semibold tracking-[-0.02em] tabular-nums text-foreground">
                   {data.completedInterviews}
                 </p>
-                <p className="mt-1 text-xs text-muted-foreground">
+                <p className="mt-1 text-xs text-muted-foreground tabular-nums">
                   {data.totalInterviews} total started
                 </p>
               </CardContent>
             </Card>
 
             <Card>
-              <CardHeader className="pb-2">
-                <CardTitle className="text-muted-foreground">Average performance</CardTitle>
+              <CardHeader className="pb-1">
+                <CardTitle className="text-[13px] font-medium tracking-normal text-muted-foreground">Average performance</CardTitle>
               </CardHeader>
               <CardContent>
-                <p className="font-mono text-3xl font-semibold tabular-nums text-foreground">
+                <p className="text-3xl font-semibold tracking-[-0.02em] tabular-nums text-foreground">
                   {data.completedInterviews ? `${data.averageScore}/10` : "No scores yet"}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">Across completed sessions</p>
@@ -119,12 +119,12 @@ export default function Dashboard() {
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between border-b border-border">
-              <CardTitle className="font-montserrat text-lg normal-case tracking-tight">
+              <CardTitle className="font-heading text-[17px] tracking-[-0.01em]">
                 Recent interviews
               </CardTitle>
               <Link
                 to="/history"
-                className="text-xs font-semibold tracking-wider text-link uppercase hover:underline"
+                className="text-[13px] font-medium text-link hover:underline"
               >
                 View all history
               </Link>
@@ -142,7 +142,7 @@ export default function Dashboard() {
                           <span className="font-medium text-foreground">{item.role}</span>
                           <Chip>{formatMode(item.mode)}</Chip>
                         </div>
-                        <p className="font-mono text-xs text-muted-foreground">
+                        <p className="text-xs tabular-nums text-muted-foreground">
                           {new Date(item.createdAt).toLocaleDateString()} ·{" "}
                           <span className="capitalize">{item.status}</span>
                         </p>
@@ -151,7 +151,7 @@ export default function Dashboard() {
                       <div className="flex items-center gap-4">
                         <Badge
                           variant={item.status === "complete" ? "outline" : "secondary"}
-                          className="font-mono tabular-nums"
+                          className="tabular-nums"
                         >
                           {item.status === "complete"
                             ? `${Number(item.finalScore).toFixed(1)}/10`

@@ -89,14 +89,14 @@ function NavBar() {
   };
 
   const navLinkClass = (path) =>
-    `inline-flex h-9 items-center border-b-2 px-1 text-xs font-semibold tracking-widest uppercase transition-colors ${
+    `inline-flex h-8 items-center rounded-[var(--radius-xs)] px-2.5 text-[13px] font-medium tracking-normal transition-colors ${
       location.pathname === path
-        ? "border-primary text-foreground"
-        : "border-transparent text-muted-foreground hover:text-foreground"
+        ? "bg-[var(--surface-grouped)] text-foreground"
+        : "text-muted-foreground hover:bg-[var(--surface-grouped)]/60 hover:text-foreground"
     }`;
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border bg-background/95 backdrop-blur-xs">
+    <header className="glass-surface sticky top-0 z-40 border-b border-border">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
 
         {/* Brand and Desktop Navigation */}
@@ -104,13 +104,13 @@ function NavBar() {
           <Link
             to="/"
             aria-label={`${appConfig.brandName} — Go to home page`}
-            className="flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-[var(--radius-sm)]"
           >
-            <span className="flex size-8 items-center justify-center bg-foreground text-background">
+            <span className="flex size-8 items-center justify-center rounded-[var(--radius-sm)] bg-foreground text-background shadow-[var(--shadow-sm)]">
               <Terminal className="size-4" aria-hidden="true" />
             </span>
 
-            <span className="font-montserrat text-base font-bold tracking-tight text-foreground">
+            <span className="font-heading text-base font-semibold tracking-[-0.015em] text-foreground">
               {appConfig.brandName}
             </span>
           </Link>

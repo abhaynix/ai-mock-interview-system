@@ -35,7 +35,7 @@ function AlertDialogOverlay({
   return (
     <AlertDialogBackdrop
       className={cn(
-        'fixed inset-0 isolate z-50 bg-black/20 supports-backdrop-filter:backdrop-blur-sm',
+        'fixed inset-0 isolate z-50 bg-[var(--surface-scrim)] supports-backdrop-filter:backdrop-blur-sm',
         className,
       )}
       {...props}
@@ -56,7 +56,7 @@ function AlertDialogContent({
         container={container}
         data-size={size}
         className={cn(
-          'group/alert-dialog-content fixed top-1/2 left-1/2 z-50 grid w-full -translate-x-1/2 -translate-y-1/2 gap-6 rounded-none bg-popover p-6 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-md',
+          'group/alert-dialog-content glass-surface fixed top-1/2 left-1/2 z-50 grid w-full -translate-x-1/2 -translate-y-1/2 gap-6 rounded-[var(--radius-lg)] border border-border p-6 text-popover-foreground shadow-[var(--shadow-lg)] outline-none data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-md',
           className,
         )}
         {...props}
@@ -105,7 +105,7 @@ function AlertDialogMedia({
     <div
       data-slot="alert-dialog-media"
       className={cn(
-        "mb-2 inline-flex size-16 items-center justify-center rounded-none bg-muted sm:group-data-[size=default]/alert-dialog-content:row-span-2 *:[svg:not([class*='size-'])]:size-8",
+        "mb-2 inline-flex size-14 items-center justify-center rounded-[var(--radius-md)] bg-[var(--surface-grouped)] sm:group-data-[size=default]/alert-dialog-content:row-span-2 *:[svg:not([class*='size-'])]:size-7",
         className,
       )}
       {...props}
@@ -120,7 +120,7 @@ function AlertDialogTitle({
   return (
     <AlertDialogTitlePrimitive
       className={cn(
-        'font-heading text-lg font-semibold tracking-wider uppercase sm:group-data-[size=default]/alert-dialog-content:group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2',
+        'font-heading text-lg font-semibold tracking-[-0.015em] text-foreground sm:group-data-[size=default]/alert-dialog-content:group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2',
         className,
       )}
       {...props}

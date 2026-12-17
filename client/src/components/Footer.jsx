@@ -31,10 +31,10 @@ function Footer() {
               aria-label={`${appConfig.brandName} — Back to Home`}
               className="inline-flex items-center gap-2.5 text-left transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <span className="flex size-8 items-center justify-center bg-foreground text-background">
+              <span className="flex size-8 items-center justify-center rounded-[var(--radius-sm)] bg-foreground text-background shadow-[var(--shadow-sm)]">
                 <Terminal className="size-4" aria-hidden="true" />
               </span>
-              <span className="font-montserrat text-base font-bold tracking-tight text-foreground">
+              <span className="font-heading text-base font-semibold tracking-[-0.015em] text-foreground">
                 {appConfig.brandName}
               </span>
             </Link>
@@ -89,14 +89,14 @@ function Footer() {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="GitHub"
-                className="flex size-10 items-center justify-center border border-border bg-background text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex size-10 items-center justify-center rounded-[var(--radius-sm)] border border-border bg-background text-muted-foreground transition-all hover:border-foreground/30 hover:text-foreground active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <BsGithub className="size-4" aria-hidden="true" />
               </a>
               <Link
                 to="/connect"
                 aria-label="Connect & Support"
-                className="flex size-10 items-center justify-center border border-border bg-background text-muted-foreground transition-colors hover:border-foreground/30 hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="flex size-10 items-center justify-center rounded-[var(--radius-sm)] border border-border bg-background text-muted-foreground transition-all hover:border-foreground/30 hover:text-foreground active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <Mail className="size-4" aria-hidden="true" />
               </Link>

@@ -41,7 +41,7 @@ function DialogOverlay({
   return (
     <DialogBackdrop
       className={cn(
-        'fixed inset-0 isolate z-50 bg-black/20 supports-backdrop-filter:backdrop-blur-sm',
+        'fixed inset-0 isolate z-50 bg-[var(--surface-scrim)] supports-backdrop-filter:backdrop-blur-sm',
         className,
       )}
       {...props}
@@ -60,7 +60,7 @@ function DialogContent({
       <DialogOverlay />
       <DialogContentPrimitive
         className={cn(
-          'fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 rounded-none bg-popover p-6 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none sm:max-w-md',
+          'glass-surface fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 rounded-[var(--radius-lg)] border border-border p-6 text-sm text-popover-foreground shadow-[var(--shadow-lg)] outline-none sm:max-w-md',
           className,
         )}
         {...props}
@@ -130,7 +130,7 @@ function DialogTitle({
   return (
     <DialogTitlePrimitive
       className={cn(
-        'font-heading text-lg leading-none font-semibold tracking-wider uppercase',
+        'font-heading text-lg leading-tight font-semibold tracking-[-0.015em] text-foreground',
         className,
       )}
       {...props}
