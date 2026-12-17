@@ -30,7 +30,7 @@ export default function LegalPageLayout({ kicker, title, summary, activePath, ch
   }, [activePath]);
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 space-y-6">
+    <div className="mx-auto w-full max-w-5xl px-4 py-10 sm:px-6 space-y-6">
       <PageHeader
         kicker={kicker}
         title={title}

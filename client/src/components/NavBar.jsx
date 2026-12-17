@@ -9,7 +9,6 @@ import {
   Menu,
   Settings,
   ShieldCheck,
-  Terminal,
   User,
   X,
 } from "lucide-react";
@@ -106,8 +105,8 @@ function NavBar() {
             aria-label={`${appConfig.brandName} — Go to home page`}
             className="flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-[var(--radius-sm)]"
           >
-            <span className="flex size-8 items-center justify-center rounded-[var(--radius-sm)] bg-foreground text-background shadow-[var(--shadow-sm)]">
-              <Terminal className="size-4" aria-hidden="true" />
+            <span className="app-brand-mark" aria-hidden="true">
+              {appConfig.brandName.slice(0, 1)}
             </span>
 
             <span className="font-heading text-base font-semibold tracking-[-0.015em] text-foreground">

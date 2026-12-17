@@ -184,7 +184,7 @@ export default function Step3Report({
   };
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-10 space-y-8">
+    <div className="report-page mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-10 space-y-8">
       <PageHeader
         kicker="Interview report"
         title={report.role || interviewData?.role || "Interview Results"}

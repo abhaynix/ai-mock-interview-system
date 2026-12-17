@@ -160,7 +160,7 @@ function UserDetailDrawer({ user, currentAdminId, onClose, onUserUpdated }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-[var(--surface-scrim)] supports-backdrop-filter:backdrop-blur-sm"
+      className="admin-drawer fixed inset-0 z-50 flex justify-end bg-[var(--surface-scrim)] supports-backdrop-filter:backdrop-blur-sm"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
