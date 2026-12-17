@@ -135,14 +135,8 @@ function App() {
                 </Protected>
               }
             />
-            <Route
-              path="/referrals"
-              element={
-                <Protected sessionReady={sessionReady}>
-                  <Referrals />
-                </Protected>
-              }
-            />
+            {/* Not wrapped in Protected: the page waits for auth itself and shows a sign-in card. */}
+            <Route path="/referrals" element={<Referrals sessionReady={sessionReady} />} />
             <Route
               path="/report/:id"
               element={

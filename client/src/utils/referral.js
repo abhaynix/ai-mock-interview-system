@@ -45,3 +45,12 @@ export function buildReferralUrl(origin, referralCode) {
   const normalizedOrigin = String(origin).replace(/\/+$/, "");
   return `${normalizedOrigin}/auth?ref=${encodeURIComponent(safeCode)}`;
 }
+
+/**
+ * Classifies a failed referral request so the page can pick the right UI:
+ * "unauthorized" (no/expired session, show the sign-in card) or "error"
+ * (network failure, 5xx or anything else, show the retryable error state).
+ */
+export function classifyReferralError(error) {
+  return error?.response?.status === 401 ? "unauthorized" : "error";
+}

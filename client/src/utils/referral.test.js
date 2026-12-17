@@ -4,6 +4,7 @@ import {
   REFERRAL_STORAGE_KEY,
   buildReferralUrl,
   captureReferralFromSearch,
+  classifyReferralError,
   clearStoredReferralCode,
   getStoredReferralCode,
   sanitizeReferralCode,
@@ -46,4 +47,11 @@ test("buildReferralUrl builds a clean shareable referral URL", () => {
     "https://prepwise.ai/auth?ref=AB12CD34",
   );
   assert.equal(buildReferralUrl("https://prepwise.ai", "bad!"), "");
+});
+
+test("classifyReferralError treats 401 as unauthorized and everything else as a retryable error", () => {
+  assert.equal(classifyReferralError({ response: { status: 401 } }), "unauthorized");
+  assert.equal(classifyReferralError({ response: { status: 500 } }), "error");
+  assert.equal(classifyReferralError({ message: "Network Error" }), "error");
+  assert.equal(classifyReferralError(undefined), "error");
 });

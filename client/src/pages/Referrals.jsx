@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { Check, Clock, Copy, Gift, RefreshCw, Share2, Users } from "lucide-react";
+import { Link, useLocation } from "react-router-dom";
 import { toast } from "sonner";
 import api from "../api";
 import { appConfig } from "../config";
 import { setUserData } from "../redux/userSlice";
-import { buildReferralUrl } from "../utils/referral";
+import { buildReferralUrl, classifyReferralError, getStoredReferralCode } from "../utils/referral";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/StateBlocks";
 import { Badge } from "@/components/ui/badge";
@@ -36,9 +37,42 @@ async function copyTextToClipboard(value) {
   }
 }
 
-export default function Referrals() {
+function SignInCard() {
+  const location = useLocation();
+  const invited = Boolean(getStoredReferralCode());
+  return (
+    <Card>
+      <CardHeader className="space-y-1.5">
+        <p className="font-mono text-[0.6875rem] font-semibold tracking-[0.16em] text-primary uppercase">
+          {invited ? "You've been invited" : "Sign in to continue"}
+        </p>
+        <CardTitle>{invited ? "Claim your bonus credits" : "Get your referral link"}</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-5">
+        <p className="max-w-xl text-sm leading-relaxed text-muted-foreground">
+          {invited
+            ? "You've been invited! Sign in to claim your +200 bonus credits and get your own referral link."
+            : "Sign in to get your personal referral link, track your invites, and earn +200 credits for every friend who joins."}
+        </p>
+        <Button
+          render={<Link to="/auth" state={{ from: location }} />}
+          className="min-h-11 w-full sm:w-auto"
+        >
+          Sign in with Google
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+export default function Referrals({ sessionReady = true }) {
   const user = useSelector((state) => state.user.userData);
+  const isAuthenticated = useSelector((state) => state.user.isAuthenticated);
   const dispatch = useDispatch();
+  const userRef = useRef(user);
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
 
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -55,6 +89,8 @@ export default function Referrals() {
   }, []);
 
   useEffect(() => {
+    // Wait for the session to hydrate, and never call the protected endpoint signed out.
+    if (!sessionReady || !isAuthenticated) return undefined;
     let active = true;
     api
       .get("/api/user/referrals")
@@ -62,6 +98,7 @@ export default function Referrals() {
         if (!active) return;
         setNowMs(Date.now());
         setData(result);
+        const user = userRef.current;
         if (user) {
           const nextCredits = typeof result?.credits === "number" ? result.credits : user.credits;
           const nextCode = result?.referralCode ?? user.referralCode;
@@ -85,12 +122,13 @@ export default function Referrals() {
         }
       })
       .catch((requestError) => {
-        if (active) {
-          setError(
-            requestError.response?.data?.message ||
-              "Could not load your referral dashboard. Please try again.",
-          );
+        if (!active) return;
+        if (classifyReferralError(requestError) === "unauthorized") {
+          // Session is gone (the shared client already tried one refresh): show the sign-in card.
+          dispatch(setUserData(null));
+          return;
         }
+        setError("Could not load your referral dashboard. Please try again.");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -99,7 +137,7 @@ export default function Referrals() {
     return () => {
       active = false;
     };
-  }, [dispatch, user, reloadTick]);
+  }, [dispatch, sessionReady, isAuthenticated, reloadTick]);
 
   const referralCode = data?.referralCode || "";
   const referralCodeExpiresAt = data?.referralCodeExpiresAt || null;
@@ -191,7 +229,11 @@ export default function Referrals() {
         description={`Give your friends +${rewardPerReferral} credits on signup and earn +${rewardPerReferral} credits for every successful referral.`}
       />
 
-      {loading ? (
+      {!sessionReady ? (
+        <LoadingState label="Restoring your session…" />
+      ) : !isAuthenticated ? (
+        <SignInCard />
+      ) : loading ? (
         <LoadingState label="Loading your referral dashboard…" />
       ) : error ? (
         <ErrorState
