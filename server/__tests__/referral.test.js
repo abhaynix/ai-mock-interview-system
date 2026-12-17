@@ -109,6 +109,12 @@ describe("POST /api/user/referral-code & GET /api/user/current-user", () => {
     expect(res.status).toBe(401);
   });
 
+  it("requires authentication for GET /api/user/referrals (no public referral data)", async () => {
+    const res = await request(app).get("/api/user/referrals");
+    expect(res.status).toBe(401);
+    expect(res.body.referralCode).toBeUndefined();
+  });
+
   it("rejects deactivated users with 401", async () => {
     const user = await mockPrisma.user.create({
       data: { name: "Inactive", email: "inactive@example.com", isActive: false },
