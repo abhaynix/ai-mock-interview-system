@@ -91,4 +91,10 @@ export function createPdfExtractor({
   };
 }
 
-export const extractPdfText = createPdfExtractor();
+// PDF_WORKERS sets the parsing threads per API process (default 2). Compose
+// runs 2 replicas with PDF_WORKERS=1, one thread per core.
+const pdfWorkers = Number.parseInt(process.env.PDF_WORKERS, 10);
+
+export const extractPdfText = createPdfExtractor(
+  Number.isInteger(pdfWorkers) && pdfWorkers > 0 ? { concurrency: pdfWorkers } : {},
+);
