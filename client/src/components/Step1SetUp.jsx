@@ -272,7 +272,7 @@ function Step1SetUp({ onStart }) {
     !loading;
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
+    <div className="setup-page mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
       <div className="grid gap-6 lg:grid-cols-[1fr_320px] lg:items-start">
         {/* Main configuration form */}
         <Card>
@@ -338,7 +338,7 @@ function Step1SetUp({ onStart }) {
                     id="resume-upload-trigger"
                     type="button"
                     onClick={() => setIsUploadOpen(true)}
-                    className="flex min-h-12 flex-1 items-center gap-3 rounded-[var(--radius-sm)] border border-border bg-[var(--surface-grouped)] px-4 py-2.5 text-left transition-all hover:border-foreground/30 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="resume-upload-trigger flex min-h-12 flex-1 items-center gap-3 rounded-[var(--radius-sm)] border border-border bg-[var(--surface-grouped)] px-4 py-2.5 text-left transition-all hover:border-foreground/30 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <FileUp className="size-4 shrink-0 text-primary" aria-hidden="true" />
                     <span
@@ -687,7 +687,7 @@ function Step1SetUp({ onStart }) {
                   : "Click, press Enter, or drag and drop to upload PDF resume"
             }
             aria-busy={analyzing}
-            className={`flex min-h-48 flex-col items-center justify-center border border-dashed p-6 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+            className={`resume-dropzone flex min-h-48 flex-col items-center justify-center border border-dashed p-6 text-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
               analysisStatus === "success"
                 ? "border-primary bg-accent/40"
                 : isDragging

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { FcGoogle } from "react-icons/fc";
-import { AlertCircle, Gift, Sparkles, Terminal } from "lucide-react";
+import { AlertCircle, Gift, Sparkles } from "lucide-react";
 import { signInWithPopup } from "firebase/auth";
 import { auth, provider } from "../utils/firebase";
 import { useDispatch, useSelector } from "react-redux";
@@ -21,7 +21,6 @@ import {
   getStoredReferralCode,
 } from "../utils/referral";
 import { isAdminUser } from "../utils/adminFormat";
-import { GrainBackground } from "@/components/backdrop";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Spinner } from "@/components/ui/spinner";
@@ -114,10 +113,10 @@ function Auth({ isModal = false }) {
   }
 
   const content = (
-    <div className="space-y-6">
+    <div className="auth-panel space-y-6">
       <div className="flex items-center gap-2.5">
-        <span className="flex size-8 items-center justify-center rounded-[var(--radius-sm)] bg-foreground text-background shadow-[var(--shadow-sm)]">
-          <Terminal className="size-4" aria-hidden="true" />
+        <span className="app-brand-mark" aria-hidden="true">
+          {appConfig.brandName.slice(0, 1)}
         </span>
         <span className="font-heading text-base font-semibold tracking-[-0.015em] text-foreground">
           {appConfig.brandName}
@@ -125,9 +124,7 @@ function Auth({ isModal = false }) {
       </div>
 
       <div className="space-y-2">
-        <p className="text-xs font-medium text-primary">
-          Account access
-        </p>
+        <p className="text-xs font-medium text-primary">Account access</p>
         <h1 className="font-heading text-2xl font-semibold tracking-[-0.022em] text-foreground">
           Sign in to continue
         </h1>
@@ -189,10 +186,20 @@ function Auth({ isModal = false }) {
   }
 
   return (
-    <div className="relative flex flex-1 items-center justify-center px-4 py-16 sm:px-6">
-      <GrainBackground fixed />
-      <div className="glass-surface relative z-10 w-full max-w-md rounded-[var(--radius-lg)] border border-border p-6 shadow-[var(--shadow-lg)] sm:p-8">
-        {content}
+    <div className="auth-page flex-1">
+      <div className="auth-layout">
+        <section className="auth-editorial">
+          <div className="auth-editorial__mark" aria-hidden="true">
+            {appConfig.brandName.slice(0, 1)}
+          </div>
+          <p className="landing-eyebrow">Interview practice</p>
+          <h1>Prepare with your own experience.</h1>
+          <p>
+            Sign in to set up interviews, revisit feedback, and keep your
+            reports in one place.
+          </p>
+        </section>
+        <div className="auth-panel-wrap">{content}</div>
       </div>
     </div>
   );

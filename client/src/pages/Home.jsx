@@ -1,90 +1,48 @@
 import { useState } from "react";
 import { useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
-import { ArrowRight } from "lucide-react";
+import {
+  ArrowRight,
+  Check,
+  FileText,
+  Mic,
+  Volume2,
+} from "lucide-react";
 import AuthModel from "../components/AuthModel";
+import BuyCreditsModal from "../components/BuyCreditsModal";
 import { appConfig } from "../config";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
-import { Separator } from "@/components/ui/separator";
+import { Card, CardContent } from "@/components/ui/card";
 
 const DISMISS_PROFILE_PROMPT_KEY = "dismissProfilePrompt";
 
-const WORKFLOW_ITEMS = [
-  {
-    title: "Upload your PDF resume once",
-    description:
-      "We extract your target role, years of experience, skills, and projects into your saved profile without deducting credits, so future sessions pre-fill in one click.",
-  },
-  {
-    title: "Answer 5 timed questions by voice or text",
-    description:
-      "Each session generates 5 questions (easy to hard) scoped to your stack, with a live countdown timer and browser speech-to-text.",
-  },
-  {
-    title: "Inspect per-question scores and export PDF",
-    description:
-      "Every response is graded on accuracy, relevance, completeness, communication, and confidence, paired with a suggested answer you can download as a PDF.",
-  },
-];
-
-const CAPABILITIES = [
-  {
-    title: "Five-metric answer grading",
-    description:
-      "Scores each response from 0 to 10 across technical accuracy, relevance, completeness, communication quality, and confidence—never a single vague number.",
-  },
-  {
-    title: "No repeat questions across sessions",
-    description:
-      "When you reuse your saved resume profile, PrepVisor checks your last 15 asked questions and steers new prompts away from topics you already answered.",
-  },
-  {
-    title: "Resume-grounded follow-ups",
-    description:
-      "At least two questions per session reference the specific projects and skills parsed from your PDF instead of generic textbook trivia.",
-  },
-  {
-    title: "Complete history & PDF archive",
-    description:
-      "Resume incomplete sessions from where you left off, compare average scores over time, or export any report to PDF.",
-  },
-];
-
 const MODES = [
   {
-    mode: "Technical",
-    title: "Technical round",
-    description:
-      "Language fundamentals, debugging scenarios, and implementation trade-offs tailored to your listed stack.",
+    name: "Technical",
+    description: "Work through coding questions and engineering trade-offs.",
   },
   {
-    mode: "Behavioral",
-    title: "Behavioral (HR)",
-    description:
-      "STAR-format prompts probing ownership, conflict resolution, and decisions from your past projects.",
+    name: "Behavioral",
+    description: "Practice explaining decisions, ownership, and collaboration.",
   },
   {
-    mode: "System Design",
-    title: "System design",
-    description:
-      "Scalability, caching, data modeling, and architecture trade-offs calibrated to your experience level.",
+    name: "System Design",
+    description: "Talk through architecture, scale, and design choices.",
   },
 ];
 
-const SAMPLE_RUBRIC = [
-  { label: "Technical accuracy", score: 9 },
-  { label: "Relevance", score: 9 },
-  { label: "Completeness", score: 8 },
-  { label: "Communication", score: 8 },
-  { label: "Confidence", score: 8 },
+const RUBRIC_ITEMS = [
+  "Technical accuracy",
+  "Relevance",
+  "Completeness",
+  "Communication",
+  "Confidence",
 ];
 
 function Home() {
   const { userData } = useSelector((state) => state.user);
   const [showAuth, setShowAuth] = useState(false);
+  const [showBuyCredits, setShowBuyCredits] = useState(false);
   const [profilePromptDismissed, setProfilePromptDismissed] = useState(() => {
     try {
       return sessionStorage.getItem(DISMISS_PROFILE_PROMPT_KEY) === "1";
@@ -108,7 +66,7 @@ function Home() {
     }
   };
 
-  const handlePrimaryAction = () => {
+  const handleStart = () => {
     if (!userData) {
       setShowAuth(true);
       return;
@@ -117,7 +75,7 @@ function Home() {
     navigate("/interview");
   };
 
-  const handleSecondaryAction = () => {
+  const handleDashboard = () => {
     if (!userData) {
       setShowAuth(true);
       return;
@@ -125,232 +83,289 @@ function Home() {
     navigate("/dashboard");
   };
 
+  const handleBuyCredits = () => {
+    if (!userData) {
+      setShowAuth(true);
+      return;
+    }
+    setShowBuyCredits(true);
+  };
+
   return (
-    <div className="flex-1 bg-background">
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 md:py-16 space-y-20">
-        {showProfilePrompt && (
-          <Card className="border-primary/40 bg-card">
-            <CardContent className="flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <Badge variant="secondary" className="tabular-nums">
-                    {userData?.profileCompleteness ?? 0}% complete
-                  </Badge>
-                  <span className="text-xs font-medium text-primary">
-                    Saved profile
-                  </span>
-                </div>
-                <p className="text-base font-semibold text-foreground">
-                  Complete your profile in 10s by uploading your resume
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  Save your role, skills, and projects once so future mock interviews auto-fill in 1 click.
-                </p>
-              </div>
-              <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-                <Button type="button" size="sm" onClick={() => navigate("/profile")}>
-                  Complete Profile
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleDismissProfilePrompt}
-                >
-                  Do this later
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        )}
+    <div className="landing-page flex-1">
+      {showProfilePrompt && (
+        <div className="landing-notice">
+          <div className="landing-container flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <span className="landing-notice__progress tabular-nums">
+                {userData?.profileCompleteness ?? 0}%
+              </span>
+              <p className="text-sm text-foreground">
+                Add your resume to finish your interview profile.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                onClick={() => navigate("/profile")}
+              >
+                Complete profile
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={handleDismissProfilePrompt}
+              >
+                Dismiss
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
 
-        {/* Hero: concrete positioning + live product preview */}
-        <section className="grid gap-10 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
-          <div className="space-y-6">
-            <h1 className="font-heading text-balance text-3xl font-semibold tracking-[-0.028em] text-foreground sm:text-5xl sm:leading-[1.08]">
-              Rehearse 5 resume-grounded interview questions before your real panel.
-            </h1>
-
-            <p className="max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-              {appConfig.brandName} reads your PDF resume, runs a timed Technical, Behavioral, or
-              System Design round by voice or text, and grades every answer on a 5-point rubric.
+      <section className="landing-hero" data-enter>
+        <div className="landing-container landing-hero__grid">
+          <div className="landing-hero__copy">
+            <p className="landing-eyebrow">
+              <span className="landing-eyebrow__mark" aria-hidden="true" />
+              AI mock interviews
             </p>
-
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <Button type="button" size="lg" onClick={handlePrimaryAction}>
-                {userData ? "Start 5-question interview" : "Start a mock interview"}
+            <h1>Practice for the interview you want.</h1>
+            <p className="landing-hero__lead">
+              Prepare for technical, behavioral, and system design interviews
+              with questions shaped by your resume and feedback on every answer.
+            </p>
+            <div className="landing-actions">
+              <Button type="button" size="lg" onClick={handleStart}>
+                {userData ? "Start an interview" : "Start practicing"}
                 <ArrowRight className="size-4" aria-hidden="true" />
               </Button>
-              <Button type="button" variant="outline" size="lg" onClick={handleSecondaryAction}>
-                {userData ? "Open dashboard" : "Sign in with Google"}
+              <Button
+                type="button"
+                variant="outline"
+                size="lg"
+                onClick={handleDashboard}
+              >
+                {userData ? "Open dashboard" : "Sign in"}
               </Button>
             </div>
-
-            <p className="text-xs text-muted-foreground tabular-nums">
-              100 free credits on signup · 50 credits per 5-question session · Exportable PDF reports
+            <p className="landing-hero__fact">
+              One five-question interview uses 50 credits.
             </p>
           </div>
 
-          {/* Product Preview: actual session & rubric structure */}
-          <Card aria-label="Sample interview session and scoring rubric" className="rounded-[var(--radius-lg)] border-border bg-[var(--surface-elevated)] shadow-[var(--shadow-md)]">
-            <CardHeader className="space-y-3 border-b border-border pb-4">
-              <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                <span className="font-medium text-foreground">Frontend Engineer · Technical</span>
-                <span className="tabular-nums">Question 2 of 5 · 1:30</span>
+          <div
+            className="voice-preview"
+            role="img"
+            aria-label="Interview preview with a technical question, voice activity, and answer transcript"
+          >
+            <div className="voice-preview__top">
+              <div className="voice-preview__brand">
+                <span className="voice-preview__brand-mark" aria-hidden="true">
+                  {appConfig.brandName.slice(0, 1)}
+                </span>
+                <span>{appConfig.brandName}</span>
               </div>
-              <p className="text-sm font-medium leading-snug text-foreground">
-                &ldquo;How do you diagnose and prevent unnecessary re-renders in a large React
-                application?&rdquo;
+              <span className="voice-preview__session">Interview session</span>
+            </div>
+
+            <div className="voice-preview__body">
+              <div className="voice-preview__meta">
+                <span className="voice-preview__live">
+                  <span aria-hidden="true" />
+                  Voice interview
+                </span>
+                <span>Current question</span>
+              </div>
+              <p className="voice-preview__question">
+                How do you investigate a slow render in a React application?
               </p>
-            </CardHeader>
-            <CardContent className="space-y-4 pt-5">
-              <div className="flex items-baseline justify-between">
-                <span className="text-xs font-medium text-muted-foreground">
-                  Session evaluation preview
+
+              <div className="voice-preview__controls">
+                <div className="voice-preview__orb" aria-hidden="true">
+                  <Mic className="size-5" />
+                </div>
+                <div className="voice-preview__wave" aria-hidden="true">
+                  {Array.from({ length: 31 }, (_, index) => (
+                    <span
+                      key={index}
+                      style={{
+                        "--wave-index": index,
+                        "--wave-height": `${8 + ((index * 3) % 9) * 4}px`,
+                      }}
+                    />
+                  ))}
+                </div>
+                <Volume2
+                  className="size-4 shrink-0 text-muted-foreground"
+                  aria-hidden="true"
+                />
+              </div>
+
+              <div className="voice-preview__transcript">
+                <span className="voice-preview__transcript-label">
+                  Your answer
                 </span>
-                <span className="text-lg font-semibold tabular-nums text-primary">
-                  8.4 / 10
+                <p>
+                  Speak your answer and the transcript will appear here.
+                </p>
+                <span className="voice-preview__cursor" aria-hidden="true" />
+              </div>
+            </div>
+            <div className="voice-preview__bottom">
+              <span>Listening</span>
+              <span>Your turn</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="landing-section landing-workflow">
+        <div className="landing-container">
+          <div className="landing-section__heading">
+            <p className="landing-eyebrow">From resume to review</p>
+            <h2>A focused practice session.</h2>
+            <p>
+              Bring the experience you already have. {appConfig.brandName} turns
+              it into questions, a live session, and feedback you can use.
+            </p>
+          </div>
+
+          <div className="workflow-grid">
+            <article className="workflow-step">
+              <span className="workflow-step__number">01</span>
+              <FileText className="workflow-step__icon" aria-hidden="true" />
+              <h3>Set your context</h3>
+              <p>
+                Upload a PDF resume or enter a role, experience level, and
+                skills yourself.
+              </p>
+            </article>
+            <article className="workflow-step">
+              <span className="workflow-step__number">02</span>
+              <Mic className="workflow-step__icon" aria-hidden="true" />
+              <h3>Answer five questions</h3>
+              <p>
+                Work through a timed interview by speaking or typing your
+                answers.
+              </p>
+            </article>
+            <article className="workflow-step">
+              <span className="workflow-step__number">03</span>
+              <Check className="workflow-step__icon" aria-hidden="true" />
+              <h3>Review your feedback</h3>
+              <p>
+                Read per-question feedback and export your report as a PDF.
+              </p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section className="landing-section landing-evaluation">
+        <div className="landing-container landing-evaluation__grid">
+          <div className="landing-section__heading">
+            <p className="landing-eyebrow">A useful review</p>
+            <h2>See what each answer covered.</h2>
+            <p>
+              Feedback is organized around the same rubric across your
+              responses, with strengths, gaps, and a suggested answer where
+              available.
+            </p>
+          </div>
+
+          <Card className="rubric-preview">
+            <CardContent className="space-y-0 p-0">
+              <div className="rubric-preview__header">
+                <div>
+                  <span className="rubric-preview__label">
+                    Answer evaluation
+                  </span>
+                  <h3>Review criteria</h3>
+                </div>
+                <span className="rubric-preview__icon" aria-hidden="true">
+                  <Check className="size-4" />
                 </span>
               </div>
-              <div className="space-y-2.5">
-                {SAMPLE_RUBRIC.map((metric) => (
-                  <div key={metric.label} className="space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-muted-foreground">{metric.label}</span>
-                      <span className="font-medium tabular-nums text-foreground">
-                        {metric.score}/10
-                      </span>
-                    </div>
-                    <Progress value={metric.score * 10} className="h-1.5" />
-                  </div>
+              <ul>
+                {RUBRIC_ITEMS.map((item, index) => (
+                  <li key={item}>
+                    <span className="rubric-preview__index">
+                      0{index + 1}
+                    </span>
+                    <span>{item}</span>
+                    <span className="rubric-preview__line" aria-hidden="true" />
+                  </li>
                 ))}
-              </div>
-              <p className="border-t border-border pt-3 text-xs leading-relaxed text-muted-foreground">
-                Includes strengths, gaps, and a model answer for every question, saved to your
-                history and downloadable as a PDF.
-              </p>
+              </ul>
             </CardContent>
           </Card>
-        </section>
+        </div>
+      </section>
 
-        <Separator />
-
-        {/* Workflow */}
-        <section aria-labelledby="workflow-heading" className="space-y-6">
-          <h2
-            id="workflow-heading"
-            className="font-heading text-balance text-2xl font-semibold tracking-[-0.018em] text-foreground sm:text-3xl"
-          >
-            From PDF resume to graded report in three steps
-          </h2>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            {WORKFLOW_ITEMS.map((item) => (
-              <Card key={item.title} className="bg-card">
-                <CardHeader>
-                  <CardTitle>{item.title}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-sm leading-relaxed text-muted-foreground">
-                    {item.description}
-                  </p>
-                </CardContent>
-              </Card>
+      <section className="landing-section landing-modes">
+        <div className="landing-container">
+          <div className="landing-section__heading">
+            <p className="landing-eyebrow">Choose a round</p>
+            <h2>Practice the conversation ahead.</h2>
+            <p>
+              Pick a mode that matches the interview you are preparing for.
+            </p>
+          </div>
+          <div className="mode-list">
+            {MODES.map((mode) => (
+              <article className="mode-row" key={mode.name}>
+                <h3>{mode.name}</h3>
+                <p>{mode.description}</p>
+              </article>
             ))}
           </div>
-        </section>
+        </div>
+      </section>
 
-        {/* Capabilities */}
-        <section aria-labelledby="capabilities-heading" className="space-y-6">
-          <h2
-            id="capabilities-heading"
-            className="font-heading text-balance text-2xl font-semibold tracking-[-0.018em] text-foreground sm:text-3xl"
-          >
-            What each session checks
-          </h2>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {CAPABILITIES.map((cap) => (
-              <Card key={cap.title} className="bg-card">
-                <CardHeader>
-                  <CardTitle>{cap.title}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-sm leading-relaxed text-muted-foreground">
-                    {cap.description}
-                  </p>
-                </CardContent>
-              </Card>
-            ))}
+      <section className="landing-section landing-credits">
+        <div className="landing-container landing-credits__inner">
+          <div>
+            <p className="landing-eyebrow">Credits</p>
+            <h2>Pay for practice as you need it.</h2>
+            <p>
+              Each five-question interview uses 50 credits. Choose from the
+              available one-time credit packs in your account.
+            </p>
           </div>
-        </section>
-
-        {/* Modes */}
-        <section aria-labelledby="modes-heading" className="space-y-6">
-          <h2
-            id="modes-heading"
-            className="font-heading text-balance text-2xl font-semibold tracking-[-0.018em] text-foreground sm:text-3xl"
-          >
-            Choose the round you are preparing for
-          </h2>
-
-          <div className="divide-y divide-border overflow-hidden rounded-[var(--radius-md)] border border-border bg-[var(--surface-elevated)] shadow-[var(--shadow-sm)]">
-            {MODES.map((item) => (
-              <div
-                key={item.mode}
-                className="flex flex-col gap-3 p-6 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-2.5">
-                    <h3 className="text-sm font-semibold text-foreground">
-                      {item.title}
-                    </h3>
-                    <Badge variant="outline">{item.mode}</Badge>
-                  </div>
-                  <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-                    {item.description}
-                  </p>
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={handlePrimaryAction}
-                  className="shrink-0 self-start sm:self-center"
-                >
-                  Start {item.mode}
-                </Button>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* Bottom CTA */}
-        <section className="rounded-[var(--radius-lg)] border border-border bg-[var(--surface-elevated)] p-6 shadow-[var(--shadow-sm)] sm:p-10">
-          <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-            <div className="space-y-2">
-              <h2 className="text-balance text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
-                Your first two mock interviews are on us
-              </h2>
-              <p className="max-w-xl text-sm text-muted-foreground">
-                Sign in to receive 100 free credits (enough for two full 5-question rounds), plus
-                +200 credits whenever a friend joins through your referral link.
-              </p>
-            </div>
-            <Button
-              type="button"
-              size="lg"
-              onClick={handlePrimaryAction}
-              className="shrink-0 self-start sm:self-center"
-            >
-              {userData ? "Start new session" : "Claim 100 free credits"}
+          <div className="landing-credits__actions">
+            <span className="landing-credits__amount">50</span>
+            <span className="landing-credits__unit">credits per interview</span>
+            <Button type="button" size="lg" onClick={handleBuyCredits}>
+              View credit packs
               <ArrowRight className="size-4" aria-hidden="true" />
             </Button>
+            <span className="landing-credits__note">
+              New accounts receive 100 credits.
+            </span>
           </div>
-        </section>
-      </div>
+        </div>
+      </section>
+
+      <section className="landing-close">
+        <div className="landing-container landing-close__inner">
+          <div>
+            <p className="landing-eyebrow">Interview practice</p>
+            <h2>Make your next answer easier to find.</h2>
+          </div>
+          <Button type="button" size="lg" onClick={handleStart}>
+            {userData ? "Start an interview" : "Start practicing"}
+            <ArrowRight className="size-4" aria-hidden="true" />
+          </Button>
+        </div>
+      </section>
 
       {showAuth && <AuthModel onClose={() => setShowAuth(false)} />}
+      {showBuyCredits && (
+        <BuyCreditsModal onClose={() => setShowBuyCredits(false)} />
+      )}
     </div>
   );
 }

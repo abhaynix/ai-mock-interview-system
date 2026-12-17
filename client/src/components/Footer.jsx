@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Mail, Terminal } from "lucide-react";
+import { Mail } from "lucide-react";
 import { BsGithub } from "react-icons/bs";
 import { appConfig } from "../config";
 import { Separator } from "@/components/ui/separator";
@@ -31,8 +31,8 @@ function Footer() {
               aria-label={`${appConfig.brandName} — Back to Home`}
               className="inline-flex items-center gap-2.5 text-left transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <span className="flex size-8 items-center justify-center rounded-[var(--radius-sm)] bg-foreground text-background shadow-[var(--shadow-sm)]">
-                <Terminal className="size-4" aria-hidden="true" />
+              <span className="app-brand-mark" aria-hidden="true">
+                {appConfig.brandName.slice(0, 1)}
               </span>
               <span className="font-heading text-base font-semibold tracking-[-0.015em] text-foreground">
                 {appConfig.brandName}
@@ -108,7 +108,6 @@ function Footer() {
 
         <div className="flex flex-wrap items-center justify-between gap-4 text-xs text-muted-foreground">
           <p>&copy; {currentYear} {appConfig.brandName}. All rights reserved.</p>
-          <p className="font-mono">Built for focused interview prep</p>
         </div>
       </div>
     </footer>
