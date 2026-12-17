@@ -8,17 +8,17 @@ export function PageHeader({ kicker, title, description, actions, className }) {
   return (
     <header
       className={cn(
-        "flex flex-col gap-4 border border-border bg-card p-6 sm:flex-row sm:items-end sm:justify-between sm:p-8",
+        "flex flex-col gap-4 border-b border-border pb-6 sm:flex-row sm:items-end sm:justify-between",
         className,
       )}
     >
-      <div className="min-w-0 space-y-2">
+      <div className="min-w-0 space-y-1.5">
         {kicker && (
-          <p className="font-mono text-[0.6875rem] font-semibold tracking-[0.16em] text-primary uppercase">
+          <p className="text-xs font-medium tracking-normal text-primary">
             {kicker}
           </p>
         )}
-        <h1 className="font-montserrat text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
+        <h1 className="font-heading text-2xl font-semibold tracking-[-0.022em] text-foreground sm:text-3xl">
           {title}
         </h1>
         {description && (

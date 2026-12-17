@@ -168,7 +168,7 @@ export default function InterviewHistory() {
                       <span className="font-medium text-foreground">{item.role}</span>
                       <Chip>{formatMode(item.mode)}</Chip>
                     </div>
-                    <p className="font-mono text-xs text-muted-foreground">
+                    <p className="text-xs tabular-nums text-muted-foreground">
                       {new Date(item.createdAt).toLocaleString()} ·{" "}
                       <span className="capitalize">{item.status}</span>
                     </p>
@@ -177,7 +177,7 @@ export default function InterviewHistory() {
                   <div className="flex flex-wrap items-center gap-3">
                     <Badge
                       variant={item.status === "complete" ? "outline" : "secondary"}
-                      className="font-mono tabular-nums"
+                      className="tabular-nums"
                     >
                       {item.status === "complete"
                         ? `${Number(item.finalScore).toFixed(1)}/10`
@@ -222,7 +222,7 @@ export default function InterviewHistory() {
             </ul>
 
             <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border px-6 py-4">
-              <span className="font-mono text-xs text-muted-foreground tabular-nums">
+              <span className="text-xs tabular-nums text-muted-foreground">
                 Page {result.page} of {Math.max(1, result.pages)} ({result.total} total)
               </span>
               <div className="flex gap-2">

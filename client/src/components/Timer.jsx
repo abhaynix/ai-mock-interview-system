@@ -36,12 +36,12 @@ function Timer({ timeLeft = 0, totalTime = 0 }) {
         {announcement}
       </span>
       <div className="flex items-baseline justify-between">
-        <span className="text-[0.6875rem] font-semibold tracking-widest text-muted-foreground uppercase">
+        <span className="text-xs font-medium text-muted-foreground">
           Time remaining
         </span>
-        <span className={`font-mono text-2xl font-semibold ${toneClass}`}>{formatted}</span>
+        <span className={`text-2xl font-semibold tracking-[-0.02em] tabular-nums ${toneClass}`}>{formatted}</span>
       </div>
-      <Progress value={percentage} className="h-1.5" />
+      <Progress value={percentage} className="h-2" />
     </div>
   );
 }

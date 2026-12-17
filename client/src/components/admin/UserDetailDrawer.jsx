@@ -160,7 +160,7 @@ function UserDetailDrawer({ user, currentAdminId, onClose, onUserUpdated }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex justify-end bg-[var(--surface-scrim)] supports-backdrop-filter:backdrop-blur-sm"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -169,17 +169,17 @@ function UserDetailDrawer({ user, currentAdminId, onClose, onUserUpdated }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="admin-drawer-title"
-        className="flex h-full w-full max-w-xl flex-col border-l border-border bg-card text-foreground shadow-2xl"
+        className="glass-surface flex h-full w-full max-w-xl flex-col rounded-l-[var(--radius-xl)] border-l border-border text-foreground shadow-[var(--shadow-sheet)]"
       >
         {/* Header */}
         <div className="flex items-start justify-between gap-4 border-b border-border px-6 py-5">
           <div className="min-w-0">
-            <p className="font-mono text-[0.6875rem] font-semibold tracking-[0.16em] text-primary uppercase">
-              Manage User
+            <p className="text-xs font-medium text-primary">
+              Manage user
             </p>
             <h2
               id="admin-drawer-title"
-              className="mt-1 truncate font-montserrat text-xl font-semibold text-foreground"
+              className="mt-1 truncate font-heading text-xl font-semibold tracking-[-0.015em] text-foreground"
             >
               {user.name}
             </h2>
@@ -222,28 +222,28 @@ function UserDetailDrawer({ user, currentAdminId, onClose, onUserUpdated }) {
         {/* Scrollable Body */}
         <div className="flex-1 space-y-8 overflow-y-auto px-6 py-6">
           {/* Quick Metadata Strip */}
-          <dl className="grid grid-cols-3 divide-x divide-border border border-border bg-background/60">
+          <dl className="grid grid-cols-3 divide-x divide-border overflow-hidden rounded-[var(--radius-md)] border border-border bg-[var(--surface-grouped)]">
             <div className="p-3">
-              <dt className="font-mono text-[0.625rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-                Referral Code
+              <dt className="text-[11px] font-medium text-muted-foreground">
+                Referral code
               </dt>
               <dd className="mt-1 font-mono text-xs font-semibold text-foreground">
                 {user.referralCode || "None"}
               </dd>
             </div>
             <div className="p-3">
-              <dt className="font-mono text-[0.625rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+              <dt className="text-[11px] font-medium text-muted-foreground">
                 Referrals
               </dt>
-              <dd className="mt-1 font-mono text-xs font-semibold tabular-nums text-foreground">
+              <dd className="mt-1 text-xs font-semibold tabular-nums text-foreground">
                 {user.referralCount}
               </dd>
             </div>
             <div className="p-3">
-              <dt className="font-mono text-[0.625rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
-                Last Active
+              <dt className="text-[11px] font-medium text-muted-foreground">
+                Last active
               </dt>
-              <dd className="mt-1 font-mono text-xs text-foreground">
+              <dd className="mt-1 text-xs tabular-nums text-foreground">
                 {formatRelativeTime(user.lastActiveAt || user.lastLoginAt)}
               </dd>
             </div>
@@ -252,7 +252,7 @@ function UserDetailDrawer({ user, currentAdminId, onClose, onUserUpdated }) {
           {/* Section 1: Atomic Credit & Referral Bonus */}
           <form
             onSubmit={handleAdjustCredits}
-            className="space-y-4 border border-border bg-background/40 p-5"
+            className="space-y-4 rounded-[var(--radius-md)] border border-border bg-[var(--surface-elevated)] p-5 shadow-[var(--shadow-sm)]"
           >
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">

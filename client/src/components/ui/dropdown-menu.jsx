@@ -56,7 +56,7 @@ function DropdownMenuContent({
       side={side}
       sideOffset={sideOffset}
       className={cn(
-        'z-50 max-h-(--available-height) w-(--anchor-width) min-w-48 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-none py-0 bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none data-ending-style:overflow-hidden **:data-[slot$=-item]:focus:bg-foreground/10 **:data-[slot$=-item]:data-highlighted:bg-foreground/10 **:data-[slot$=-separator]:bg-foreground/5 **:data-[slot$=-trigger]:focus:bg-foreground/10 **:data-[slot$=-trigger]:aria-expanded:bg-foreground/10! **:data-[variant=destructive]:focus:bg-foreground/10! **:data-[variant=destructive]:text-accent-foreground! **:data-[variant=destructive]:**:text-accent-foreground!',
+        'glass-surface z-50 max-h-(--available-height) w-(--anchor-width) min-w-48 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-[var(--radius-md)] border border-border p-1.5 text-popover-foreground shadow-[var(--shadow-lg)] outline-none data-ending-style:overflow-hidden **:data-[slot$=-item]:focus:bg-foreground/8 **:data-[slot$=-item]:data-highlighted:bg-foreground/8 **:data-[slot$=-separator]:bg-border **:data-[slot$=-trigger]:focus:bg-foreground/8 **:data-[slot$=-trigger]:aria-expanded:bg-foreground/8! **:data-[variant=destructive]:focus:bg-destructive/10! **:data-[variant=destructive]:text-destructive!',
         className,
       )}
       {...props}
@@ -77,7 +77,7 @@ function DropdownMenuLabel({
     <MenuGroupLabel
       data-inset={inset}
       className={cn(
-        'px-3 py-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase data-inset:pl-9.5',
+        'px-2.5 py-1.5 text-xs font-medium tracking-normal text-muted-foreground data-inset:pl-9',
         className,
       )}
       {...props}
@@ -96,7 +96,7 @@ function DropdownMenuItem({
       data-inset={inset}
       data-variant={variant}
       className={cn(
-        "group/dropdown-menu-item relative flex cursor-default items-center gap-2.5 rounded-none px-3 py-2 text-xs font-medium tracking-wider uppercase outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-inset:pl-9.5 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/20 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-3.5 data-[variant=destructive]:*:[svg]:text-destructive",
+        "group/dropdown-menu-item relative flex cursor-default items-center gap-2.5 rounded-[var(--radius-xs)] px-2.5 py-2 text-[13px] font-medium tracking-normal outline-hidden select-none focus:bg-accent focus:text-accent-foreground not-data-[variant=destructive]:focus:**:text-accent-foreground data-inset:pl-9 data-[variant=destructive]:text-destructive data-[variant=destructive]:focus:bg-destructive/10 data-[variant=destructive]:focus:text-destructive dark:data-[variant=destructive]:focus:bg-destructive/20 data-disabled:pointer-events-none data-disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 data-[variant=destructive]:*:[svg]:text-destructive",
         className,
       )}
       {...props}
@@ -140,7 +140,7 @@ function DropdownMenuSubContent({
   return (
     <MenuSubContent
       className={cn(
-        'w-auto min-w-36 rounded-none py-0 bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 **:data-[slot$=-item]:focus:bg-foreground/10 **:data-[slot$=-item]:data-highlighted:bg-foreground/10 **:data-[slot$=-separator]:bg-foreground/5 **:data-[slot$=-trigger]:focus:bg-foreground/10 **:data-[slot$=-trigger]:aria-expanded:bg-foreground/10! **:data-[variant=destructive]:focus:bg-foreground/10! **:data-[variant=destructive]:text-accent-foreground! **:data-[variant=destructive]:**:text-accent-foreground!',
+        'glass-surface w-auto min-w-36 rounded-[var(--radius-md)] border border-border p-1.5 text-popover-foreground shadow-[var(--shadow-lg)] **:data-[slot$=-item]:focus:bg-foreground/8 **:data-[slot$=-item]:data-highlighted:bg-foreground/8 **:data-[slot$=-separator]:bg-border **:data-[slot$=-trigger]:focus:bg-foreground/8 **:data-[slot$=-trigger]:aria-expanded:bg-foreground/8!',
         className,
       )}
       align={align}

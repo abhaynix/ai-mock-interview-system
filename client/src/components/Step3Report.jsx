@@ -37,14 +37,14 @@ const dedupeList = (items) => {
 function MetricCard({ label, value, suffix = "/ 10", subtext = "" }) {
   return (
     <Card>
-      <CardHeader className="pb-2">
-        <CardTitle className="text-muted-foreground">{label}</CardTitle>
+      <CardHeader className="pb-1">
+        <CardTitle className="text-[13px] font-medium tracking-normal text-muted-foreground">{label}</CardTitle>
       </CardHeader>
       <CardContent>
-        <p className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+        <p className="text-2xl font-semibold tracking-[-0.02em] tabular-nums text-foreground">
           {value == null ? "Unavailable" : `${value}${suffix}`}
         </p>
-        {subtext && <p className="mt-1 text-xs text-muted-foreground">{subtext}</p>}
+        {subtext && <p className="mt-1 text-xs tabular-nums text-muted-foreground">{subtext}</p>}
       </CardContent>
     </Card>
   );
@@ -229,7 +229,7 @@ export default function Step3Report({
 
       {/* Overall performance */}
       <section aria-label="Overall performance" className="space-y-4">
-        <h2 className="text-xs font-semibold tracking-widest text-muted-foreground uppercase">
+        <h2 className="text-sm font-semibold tracking-[-0.01em] text-muted-foreground">
           Overall performance
         </h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">

@@ -1093,7 +1093,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
       <div className="grid gap-6 lg:grid-cols-[340px_1fr] lg:items-start">
         {/* Left column: AI interviewer & session telemetry */}
         <aside className="space-y-4">
-          <div className="aspect-video w-full overflow-hidden border border-border bg-black">
+          <div className="aspect-video w-full overflow-hidden rounded-[var(--radius-lg)] border border-border bg-black shadow-[var(--shadow-md)]">
             <video
               src={videoSource}
               key={videoSource}
@@ -1107,7 +1107,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
           </div>
 
           {subtitle && (
-            <div className="border border-border bg-card p-3.5 text-xs leading-relaxed text-foreground">
+            <div className="rounded-[var(--radius-md)] border border-border bg-[var(--surface-elevated)] p-3.5 text-xs leading-relaxed text-foreground shadow-[var(--shadow-sm)]">
               {subtitle}
             </div>
           )}
@@ -1150,18 +1150,18 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
 
               <div className="grid grid-cols-2 gap-4 border-t border-border pt-4 text-center">
                 <div>
-                  <span className="font-mono text-2xl font-semibold tabular-nums text-foreground block">
+                  <span className="block text-2xl font-semibold tracking-[-0.02em] tabular-nums text-foreground">
                     {currentIndex + 1}
                   </span>
-                  <span className="text-[0.6875rem] font-semibold tracking-wider text-muted-foreground uppercase">
+                  <span className="text-xs font-medium text-muted-foreground">
                     Current
                   </span>
                 </div>
                 <div>
-                  <span className="font-mono text-2xl font-semibold tabular-nums text-foreground block">
+                  <span className="block text-2xl font-semibold tracking-[-0.02em] tabular-nums text-foreground">
                     {totalQuestions}
                   </span>
-                  <span className="text-[0.6875rem] font-semibold tracking-wider text-muted-foreground uppercase">
+                  <span className="text-xs font-medium text-muted-foreground">
                     Total
                   </span>
                 </div>
@@ -1175,7 +1175,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
           {/* Header & Progress */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-montserrat text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
+              <h1 className="font-heading text-xl font-semibold tracking-[-0.018em] text-foreground sm:text-2xl">
                 {interviewData?.role || "AI Mock Interview"}
               </h1>
               {interviewData?.mode && <Chip>{interviewData.mode}</Chip>}
@@ -1200,13 +1200,13 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
           {/* Prominent Question Card */}
           <Card className="bg-card">
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3">
-              <span className="font-mono text-xs font-semibold tracking-widest text-primary uppercase">
+              <span className="text-xs font-medium tabular-nums text-primary">
                 Question {currentIndex + 1} of {totalQuestions}
               </span>
               {validDifficulty && <Level level={validDifficulty} />}
             </CardHeader>
             <CardContent>
-              <p className="font-montserrat text-base font-semibold leading-relaxed text-foreground sm:text-lg">
+              <p className="font-heading text-base font-semibold leading-relaxed tracking-[-0.01em] text-foreground sm:text-lg">
                 {isIntroPhase
                   ? "Welcome! Preparing your first question…"
                   : currentQuestion?.question || "Waiting for question…"}
@@ -1221,7 +1221,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
                 <div className="flex items-center justify-between gap-2">
                   <label
                     htmlFor="candidate-answer"
-                    className="text-xs font-semibold tracking-wider text-foreground uppercase"
+                    className="text-[13px] font-medium text-foreground"
                   >
                     Your answer
                   </label>

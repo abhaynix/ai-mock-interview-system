@@ -115,25 +115,25 @@ export default function ErrorPage({
       <section
         role="alert"
         aria-labelledby="error-page-title"
-        className="relative z-10 w-full max-w-lg border border-border bg-card p-6 text-center ring-1 ring-foreground/5 animate-in fade-in-0 slide-in-from-bottom-2 duration-300 motion-reduce:animate-none sm:p-10"
+        className="glass-surface relative z-10 w-full max-w-lg rounded-[var(--radius-lg)] border border-border p-6 text-center shadow-[var(--shadow-lg)] animate-in fade-in-0 slide-in-from-bottom-2 duration-300 motion-reduce:animate-none sm:p-10"
       >
-        <div className="mx-auto flex size-12 items-center justify-center border border-border bg-muted text-primary">
+        <div className="mx-auto flex size-12 items-center justify-center rounded-[var(--radius-md)] border border-border bg-[var(--surface-grouped)] text-primary">
           <Icon className="size-6" strokeWidth={1.75} aria-hidden="true" />
         </div>
-        <p className="mt-5 font-mono text-xs font-semibold tracking-[0.16em] text-primary uppercase">
+        <p className="mt-5 text-xs font-medium text-primary">
           {variant.label}
         </p>
         {isNumeric && (
           <p
             aria-hidden="true"
-            className="mt-2 font-montserrat text-6xl font-bold tracking-tight text-foreground sm:text-7xl"
+            className="mt-2 font-heading text-6xl font-bold tracking-[-0.03em] tabular-nums text-foreground sm:text-7xl"
           >
             {code}
           </p>
         )}
         <h1
           id="error-page-title"
-          className="mt-3 font-montserrat text-2xl font-semibold tracking-tight text-foreground sm:text-3xl"
+          className="mt-3 font-heading text-2xl font-semibold tracking-[-0.02em] text-foreground sm:text-3xl"
         >
           {title ?? variant.title}
         </h1>
@@ -141,7 +141,7 @@ export default function ErrorPage({
           {description ?? variant.description}
         </p>
         {details && (
-          <pre className="mx-auto mt-4 max-w-full overflow-x-auto border border-border bg-muted p-3 text-left font-mono text-xs break-words whitespace-pre-wrap text-muted-foreground">
+          <pre className="mx-auto mt-4 max-w-full overflow-x-auto rounded-[var(--radius-sm)] border border-border bg-[var(--surface-grouped)] p-3 text-left font-mono text-xs break-words whitespace-pre-wrap text-muted-foreground">
             {details}
           </pre>
         )}
