@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { Toaster } from "sonner";
 import api, { ensureCsrfToken } from "./api";
@@ -18,13 +18,14 @@ import ReportPage from "./pages/ReportPage.jsx";
 import PrivacyPolicy from "./pages/PrivacyPolicy.jsx";
 import TermsOfService from "./pages/TermsOfService.jsx";
 import RefundPolicy from "./pages/RefundPolicy.jsx";
+import NotFound from "./pages/NotFound.jsx";
+import ErrorBoundary from "./components/ErrorBoundary.jsx";
 import Connect from "./pages/Connect.jsx";
 import AdminDashboard from "./pages/AdminDashboard.jsx";
 import AdminRoute from "./components/AdminRoute.jsx";
 import useActivityHeartbeat from "./hooks/useActivityHeartbeat.js";
 import { captureReferralFromSearch } from "./utils/referral";
 import { UiSounds } from "@/components/sound-toggle";
-import { Button } from "@/components/ui/button";
 import { LoadingState } from "@/components/shared/StateBlocks";
 
 function App() {
@@ -74,100 +75,93 @@ function App() {
       />
       <NavBar />
       <main className="flex-1 flex flex-col">
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/auth" element={<Auth />} />
-          <Route path="/privacy-policy" element={<PrivacyPolicy />} />
-          <Route path="/terms-of-service" element={<TermsOfService />} />
-          <Route path="/refund-policy" element={<RefundPolicy />} />
-          <Route path="/connect" element={<Connect />} />
-          <Route path="/privacy" element={<Navigate to="/privacy-policy" replace />} />
-          <Route path="/terms" element={<Navigate to="/terms-of-service" replace />} />
-          <Route path="/contact" element={<Navigate to="/connect" replace />} />
-          <Route
-            path="/interview"
-            element={
-              <Protected sessionReady={sessionReady}>
-                <InterviewPage />
-              </Protected>
-            }
-          />
-          <Route
-            path="/dashboard"
-            element={
-              <Protected sessionReady={sessionReady}>
-                <Dashboard />
-              </Protected>
-            }
-          />
-          <Route
-            path="/history"
-            element={
-              <Protected sessionReady={sessionReady}>
-                <InterviewHistory />
-              </Protected>
-            }
-          />
-          <Route
-            path="/profile"
-            element={
-              <Protected sessionReady={sessionReady}>
-                <Profile />
-              </Protected>
-            }
-          />
-          <Route
-            path="/settings"
-            element={
-              <Protected sessionReady={sessionReady}>
-                <AccountSettings />
-              </Protected>
-            }
-          />
-          <Route
-            path="/referrals"
-            element={
-              <Protected sessionReady={sessionReady}>
-                <Referrals />
-              </Protected>
-            }
-          />
-          <Route
-            path="/report/:id"
-            element={
-              <Protected sessionReady={sessionReady}>
-                <ReportPage />
-              </Protected>
-            }
-          />
-          <Route
-            path="/admin"
-            element={
-              <AdminRoute sessionReady={sessionReady}>
-                <AdminDashboard />
-              </AdminRoute>
-            }
-          />
-          <Route
-            path="*"
-            element={
-              <div className="mx-auto flex w-full max-w-xl flex-1 flex-col items-center justify-center px-6 py-20 text-center">
-                <p className="font-mono text-xs font-semibold tracking-[0.16em] text-primary uppercase">
-                  Error 404
-                </p>
-                <h1 className="mt-2 font-montserrat text-3xl font-semibold text-foreground">
-                  Page not found
-                </h1>
-                <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-                  The page you are looking for does not exist or has been moved.
-                </p>
-                <Button render={<Link to="/" />} className="mt-6">
-                  Return home
-                </Button>
-              </div>
-            }
-          />
-        </Routes>
+        <ErrorBoundary resetKey={location.pathname}>
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/auth" element={<Auth />} />
+            <Route path="/privacy-policy" element={<PrivacyPolicy />} />
+            <Route path="/terms-of-service" element={<TermsOfService />} />
+            <Route path="/refund-policy" element={<RefundPolicy />} />
+            <Route path="/connect" element={<Connect />} />
+            <Route
+              path="/privacy"
+              element={<Navigate to="/privacy-policy" replace />}
+            />
+            <Route
+              path="/terms"
+              element={<Navigate to="/terms-of-service" replace />}
+            />
+            <Route
+              path="/contact"
+              element={<Navigate to="/connect" replace />}
+            />
+            <Route
+              path="/interview"
+              element={
+                <Protected sessionReady={sessionReady}>
+                  <InterviewPage />
+                </Protected>
+              }
+            />
+            <Route
+              path="/dashboard"
+              element={
+                <Protected sessionReady={sessionReady}>
+                  <Dashboard />
+                </Protected>
+              }
+            />
+            <Route
+              path="/history"
+              element={
+                <Protected sessionReady={sessionReady}>
+                  <InterviewHistory />
+                </Protected>
+              }
+            />
+            <Route
+              path="/profile"
+              element={
+                <Protected sessionReady={sessionReady}>
+                  <Profile />
+                </Protected>
+              }
+            />
+            <Route
+              path="/settings"
+              element={
+                <Protected sessionReady={sessionReady}>
+                  <AccountSettings />
+                </Protected>
+              }
+            />
+            <Route
+              path="/referrals"
+              element={
+                <Protected sessionReady={sessionReady}>
+                  <Referrals />
+                </Protected>
+              }
+            />
+            <Route
+              path="/report/:id"
+              element={
+                <Protected sessionReady={sessionReady}>
+                  <ReportPage />
+                </Protected>
+              }
+            />
+            <Route
+              path="/admin"
+              element={
+                <AdminRoute sessionReady={sessionReady}>
+                  <AdminDashboard />
+                </AdminRoute>
+              }
+            />
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </ErrorBoundary>
       </main>
       <Footer />
     </div>
@@ -184,7 +178,11 @@ function Protected({ sessionReady, children }) {
       </div>
     );
   }
-  return authenticated ? children : <Navigate to="/auth" replace state={{ from: location }} />;
+  return authenticated ? (
+    children
+  ) : (
+    <Navigate to="/auth" replace state={{ from: location }} />
+  );
 }
 
 export default App;
