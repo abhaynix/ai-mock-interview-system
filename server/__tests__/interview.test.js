@@ -30,6 +30,13 @@ jest.unstable_mockModule('../services/openRouter.service.js', () => ({
   },
 }));
 
+const mockGetCachedResume = jest.fn(async () => null);
+const mockSetCachedResume = jest.fn(async () => {});
+jest.unstable_mockModule('../services/resumeCache.js', () => ({
+  getCachedResumeExtraction: mockGetCachedResume,
+  cacheResumeExtraction: mockSetCachedResume,
+}));
+
 // PDF text is extracted in a worker thread, so mock the service that starts it.
 // The worker itself is covered by pdfText.test.js.
 const mockExtractPdfText = jest.fn();
@@ -159,6 +166,67 @@ describe('Interview & Resume API End-to-End Tests (PostgreSQL/Prisma)', () => {
       const stored = await mockPrisma.resume.findUnique({ where: { id: response.body.resumeId } });
       expect(stored.originalFileName).toBe('resume.pdf');
       expect(stored.storageKey).toBeNull();
+    });
+
+    it('stores a fresh extraction in the resume cache', async () => {
+      mockExtractPdfText.mockResolvedValue('Cache Miss Resume Text');
+      const extraction = { role: 'Engineer', experience: '3 years', projects: [], skills: ['Go'] };
+      mockAskAi.mockResolvedValue(JSON.stringify(extraction));
+
+      const response = await request(app)
+        .post('/api/resume/analyze')
+        .set(await csrfHeaders(makeCookie()))
+        .attach('resume', Buffer.from('%PDF-1.4 valid pdf bytes'), {
+          filename: 'resume.pdf',
+          contentType: 'application/pdf',
+        });
+
+      expect(response.status).toBe(200);
+      expect(mockGetCachedResume).toHaveBeenCalledWith('Cache Miss Resume Text');
+      expect(mockAskAi).toHaveBeenCalledTimes(1);
+      expect(mockSetCachedResume).toHaveBeenCalledWith('Cache Miss Resume Text', extraction);
+    });
+
+    it('serves a cache hit without calling the AI', async () => {
+      mockExtractPdfText.mockResolvedValue('Cache Hit Resume Text');
+      mockGetCachedResume.mockResolvedValueOnce({
+        role: 'Cached Engineer',
+        experience: '7 years',
+        projects: ['Cached Project'],
+        skills: ['Rust'],
+      });
+
+      const response = await request(app)
+        .post('/api/resume/analyze')
+        .set(await csrfHeaders(makeCookie()))
+        .attach('resume', Buffer.from('%PDF-1.4 valid pdf bytes'), {
+          filename: 'resume.pdf',
+          contentType: 'application/pdf',
+        });
+
+      expect(response.status).toBe(200);
+      expect(response.body.role).toBe('Cached Engineer');
+      expect(mockAskAi).not.toHaveBeenCalled();
+      expect(mockSetCachedResume).not.toHaveBeenCalled();
+    });
+
+    it('returns 503 with Retry-After when the AI concurrency cap rejects the request', async () => {
+      mockExtractPdfText.mockResolvedValue('Busy Resume Text');
+      const busy = new Error('AI service is busy. Please retry shortly.');
+      busy.status = 503;
+      busy.retryAfterSeconds = 5;
+      mockAskAi.mockRejectedValue(busy);
+
+      const response = await request(app)
+        .post('/api/resume/analyze')
+        .set(await csrfHeaders(makeCookie()))
+        .attach('resume', Buffer.from('%PDF-1.4 valid pdf bytes'), {
+          filename: 'resume.pdf',
+          contentType: 'application/pdf',
+        });
+
+      expect(response.status).toBe(503);
+      expect(response.headers['retry-after']).toBe('5');
     });
 
     it('should reject spoofed non-PDF content even with .pdf extension and clean up file', async () => {

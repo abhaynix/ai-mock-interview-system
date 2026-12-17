@@ -22,6 +22,13 @@ jest.unstable_mockModule("../services/openRouter.service.js", () => ({
   transcribeAudio: jest.fn(),
 }));
 
+const mockGetCachedResume = jest.fn(async () => null);
+const mockSetCachedResume = jest.fn(async () => {});
+jest.unstable_mockModule("../services/resumeCache.js", () => ({
+  getCachedResumeExtraction: mockGetCachedResume,
+  cacheResumeExtraction: mockSetCachedResume,
+}));
+
 const mockExtractPdfText = jest.fn();
 jest.unstable_mockModule("../services/pdfText.js", () => ({
   extractPdfText: mockExtractPdfText,
@@ -82,6 +89,45 @@ beforeEach(() => {
 });
 
 describe("Saved User Profile APIs", () => {
+  it("POST /api/user/profile/resume caches the extraction under the profile scope and reuses it without the AI", async () => {
+    const user = await mockPrisma.user.create({
+      data: { name: "Priya", email: "priya-cache@example.com", credits: 100 },
+    });
+    const extraction = {
+      targetRole: "Backend Engineer",
+      experienceLevel: "4 years",
+      skills: ["Node.js"],
+      projects: ["Queue Worker"],
+      education: "B.Tech",
+      resumeSummary: "Backend engineer.",
+    };
+    const upload = async () =>
+      request(app)
+        .post("/api/user/profile/resume")
+        .set(await csrfHeaders([`token=${signAccessToken(user.id)}`]))
+        .attach("resume", Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\n"), {
+          filename: "resume.pdf",
+          contentType: "application/pdf",
+        });
+
+    mockExtractPdfText.mockResolvedValue("Priya Nair backend engineer resume text");
+    mockAskAi.mockResolvedValueOnce(JSON.stringify(extraction));
+    const first = await upload();
+    expect(first.status).toBe(200);
+    expect(mockSetCachedResume).toHaveBeenCalledWith(
+      "Priya Nair backend engineer resume text",
+      extraction,
+      "profile",
+    );
+
+    mockAskAi.mockClear();
+    mockGetCachedResume.mockResolvedValueOnce(extraction);
+    const second = await upload();
+    expect(second.status).toBe(200);
+    expect(second.body.profile.targetRole).toBe("Backend Engineer");
+    expect(mockAskAi).not.toHaveBeenCalled();
+  });
+
   it("POST /api/user/profile/resume extracts structured profile without deducting credits", async () => {
     const user = await mockPrisma.user.create({
       data: { name: "Priya", email: "priya@example.com", credits: 100 },
