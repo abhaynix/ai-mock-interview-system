@@ -14,13 +14,11 @@ export function useActivityHeartbeat() {
   const lastInteractionRef = useRef(0);
   const isIdleRef = useRef(false);
   const pathRef = useRef(location.pathname);
-
-  useEffect(() => {
-    pathRef.current = location.pathname;
-  }, [location.pathname]);
+  const sendHeartbeatRef = useRef(null);
 
   useEffect(() => {
     if (!isAuthenticated) {
+      sendHeartbeatRef.current = null;
       return undefined;
     }
 
@@ -57,6 +55,8 @@ export function useActivityHeartbeat() {
         });
     };
 
+    sendHeartbeatRef.current = sendHeartbeat;
+
     const markActive = () => {
       lastInteractionRef.current = Date.now();
       if (isIdleRef.current && document.visibilityState === "visible") {
@@ -74,7 +74,7 @@ export function useActivityHeartbeat() {
       }
     };
 
-    // Send an immediate heartbeat on mount and whenever pathname updates
+    // Send an immediate heartbeat on sign-in
     sendHeartbeat(false);
 
     const intervalId = window.setInterval(() => {
@@ -91,12 +91,21 @@ export function useActivityHeartbeat() {
 
     return () => {
       cancelled = true;
+      sendHeartbeatRef.current = null;
       window.clearInterval(intervalId);
       for (const evt of activityEvents) {
         window.removeEventListener(evt, markActive);
       }
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    if (pathRef.current === location.pathname) return;
+    pathRef.current = location.pathname;
+    if (isAuthenticated && sendHeartbeatRef.current) {
+      sendHeartbeatRef.current(false);
+    }
   }, [isAuthenticated, location.pathname]);
 }
 

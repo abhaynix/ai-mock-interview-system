@@ -41,7 +41,7 @@ function DialogOverlay({
   return (
     <DialogBackdrop
       className={cn(
-        'fixed inset-0 isolate z-50 bg-[var(--surface-scrim)] supports-backdrop-filter:backdrop-blur-sm',
+        'fixed inset-0 isolate z-50 bg-[var(--surface-scrim)]',
         className,
       )}
       {...props}

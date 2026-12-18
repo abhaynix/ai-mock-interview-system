@@ -1,11 +1,13 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import api from "../api";
-import AuthModel from "../components/AuthModel";
-import BuyCreditsModal from "../components/BuyCreditsModal";
+import { selectUser } from "../redux/userSlice";
 import { CreditsFrame, ModeFrame, ResumeFrame, RubricFrame, VoiceFrame } from "../components/home/Frames";
+
+const AuthModel = lazy(() => import("../components/AuthModel"));
+const BuyCreditsModal = lazy(() => import("../components/BuyCreditsModal"));
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
@@ -48,12 +50,12 @@ const ROUNDS = [
 ];
 
 const sectionClass =
-  "flex min-h-[calc(100svh-var(--nav-h))] items-center border-b border-border py-20 lg:py-28";
+  "section-lazy flex min-h-[calc(100svh-var(--nav-h))] items-center border-b border-border py-20 lg:py-28";
 const h2Class =
   "text-xl leading-snug font-semibold tracking-[-0.005em] text-foreground md:text-[32px] md:leading-[1.25]";
 
 function Home() {
-  const { userData } = useSelector((state) => state.user);
+  const userData = useSelector(selectUser);
   const [showAuth, setShowAuth] = useState(false);
   const [showBuyCredits, setShowBuyCredits] = useState(false);
   const [packs, setPacks] = useState({ loading: true, items: [] });
@@ -268,7 +270,7 @@ function Home() {
         </section>
 
         {/* Credits and close */}
-        <section aria-labelledby="credits-heading" className="flex min-h-[calc(100svh-var(--nav-h))] items-center py-20 lg:py-28">
+        <section aria-labelledby="credits-heading" className="section-lazy flex min-h-[calc(100svh-var(--nav-h))] items-center py-20 lg:py-28">
           <div className="wrap grid items-start gap-12 lg:grid-cols-12 lg:gap-x-6">
             <div className="space-y-6 lg:col-span-6">
               <h2 id="credits-heading" className={h2Class}>
@@ -319,8 +321,16 @@ function Home() {
           </div>
         </section>
 
-      {showAuth && <AuthModel onClose={() => setShowAuth(false)} />}
-      {showBuyCredits && <BuyCreditsModal onClose={() => setShowBuyCredits(false)} />}
+      {showAuth && (
+        <Suspense fallback={null}>
+          <AuthModel onClose={() => setShowAuth(false)} />
+        </Suspense>
+      )}
+      {showBuyCredits && (
+        <Suspense fallback={null}>
+          <BuyCreditsModal onClose={() => setShowBuyCredits(false)} />
+        </Suspense>
+      )}
     </>
   );
 }

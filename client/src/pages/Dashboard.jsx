@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { ArrowRight, Plus } from "lucide-react";
 import api from "../api";
-import { setUserData } from "../redux/userSlice";
+import { selectUser, setUserData } from "../redux/userSlice";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "@/components/shared/StateBlocks";
 import { Button } from "@/components/ui/button";
@@ -18,11 +18,17 @@ const formatMode = (mode) => {
 };
 
 export default function Dashboard() {
-  const user = useSelector((state) => state.user.userData);
+  const user = useSelector(selectUser);
+  const userRef = useRef(user);
+  useEffect(() => {
+    userRef.current = user;
+  }, [user]);
+
   const dispatch = useDispatch();
   const navigate = useNavigate();
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
+  const userId = user?.id || user?._id || null;
 
   useEffect(() => {
     let active = true;
@@ -31,8 +37,9 @@ export default function Dashboard() {
       .then(({ data: result }) => {
         if (!active) return;
         setData(result);
-        if (user && typeof result?.credits === "number" && result.credits !== user.credits) {
-          dispatch(setUserData({ ...user, credits: result.credits }));
+        const currentUser = userRef.current;
+        if (currentUser && typeof result?.credits === "number" && result.credits !== currentUser.credits) {
+          dispatch(setUserData({ ...currentUser, credits: result.credits }));
         }
       })
       .catch(() => {
@@ -43,7 +50,7 @@ export default function Dashboard() {
     return () => {
       active = false;
     };
-  }, [dispatch, user]);
+  }, [dispatch, userId]);
 
   const handleResume = (interviewId) => {
     sessionStorage.setItem("activeInterviewId", interviewId);

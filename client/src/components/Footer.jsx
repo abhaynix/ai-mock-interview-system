@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Link } from "react-router-dom";
 import { Terminal } from "lucide-react";
 import { BsGithub } from "react-icons/bs";
@@ -87,4 +88,4 @@ function Footer() {
   );
 }
 
-export default Footer;
+export default memo(Footer);
