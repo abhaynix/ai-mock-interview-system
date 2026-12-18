@@ -133,8 +133,8 @@ describe("k8s manifests", () => {
       expect(failureThreshold * periodSeconds).toBeGreaterThanOrEqual(120);
     });
 
-    it("trusts two proxy hops (Cloudflare, then Caddy) so users are limited by real IP", () => {
-      expect(configData().TRUST_PROXY_HOPS).toBe("2");
+    it("trusts one proxy hop (Caddy) while Cloudflare DNS-only is active", () => {
+      expect(configData().TRUST_PROXY_HOPS).toBe("1");
     });
 
     it("keeps the pooled DATABASE_URL example on the -pooler host with pool tuning", () => {

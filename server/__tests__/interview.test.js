@@ -47,6 +47,11 @@ jest.unstable_mockModule('../services/pdfText.js', () => ({
 const interviewRouter = (await import('../routers/interview.route.js')).default;
 const resumeRouter = (await import('../routers/resume.route.js')).default;
 const {
+  aiLimiter,
+  readLimiter,
+  sessionLimiter,
+} = await import('../middleware/rateLimiter.js');
+const {
   getCsrfCookieOptions,
 } = await import('../middleware/csrf.js');
 
@@ -113,6 +118,11 @@ afterAll(() => {
 
 describe('Interview & Resume API End-to-End Tests (PostgreSQL/Prisma)', () => {
   beforeEach(async () => {
+    for (const limiter of [aiLimiter, readLimiter, sessionLimiter]) {
+      for (const key of [`user:${USER_ID}`, `user:${OTHER_USER_ID}`, '127.0.0.1', '::ffff:127.0.0.1']) {
+        limiter.resetKey?.(key);
+      }
+    }
     mockPrisma.__reset();
     await mockPrisma.user.create({
       data: {
