@@ -35,42 +35,42 @@ export const sessionKey = (req) =>
   req.userId ? `user:${req.userId}` : ipKeyGenerator(req.ip);
 
 // Each limiter below has its own Valkey prefix, so browsing never spends the AI
-// budget and the other way round.
-const createUserLimiter = ({ prefix, windowMs, limit, message }) =>
-  rateLimit({
-    windowMs,
-    limit,
-    keyGenerator: sessionKey,
-    message: { message },
-    standardHeaders: true,
-    legacyHeaders: false,
-    ...createStoreOptions(prefix),
-  });
+// budget and the other way round. Each is a direct `rateLimit(...)` call (not a
+// helper), so static analysis (CodeQL js/missing-rate-limiting) can see it.
 
 // Account, payment and admin actions that change data but do not call an AI
 // provider: 30 requests per minute per user (or IP).
-export const sessionLimiter = createUserLimiter({
-  prefix: "rl:session:",
+export const sessionLimiter = rateLimit({
   windowMs: 60 * 1000,
   limit: 30,
-  message: "Too many requests, please try again later",
+  keyGenerator: sessionKey,
+  message: { message: "Too many requests, please try again later" },
+  standardHeaders: true,
+  legacyHeaders: false,
+  ...createStoreOptions("rl:session:"),
 });
 
 // Light, cheap reads and passive calls the app makes while browsing (session
 // check, current user, history, dashboard, report, payment packs, presence).
-export const readLimiter = createUserLimiter({
-  prefix: "rl:read:",
+export const readLimiter = rateLimit({
   windowMs: 60 * 1000,
   limit: 120,
-  message: "Too many requests, please try again later",
+  keyGenerator: sessionKey,
+  message: { message: "Too many requests, please try again later" },
+  standardHeaders: true,
+  legacyHeaders: false,
+  ...createStoreOptions("rl:read:"),
 });
 
 // Endpoints that call an AI provider (resume analysis, question generation,
 // answer scoring, transcription). They are slow and cost provider quota, so the
 // budget is lower and separate from everything else.
-export const aiLimiter = createUserLimiter({
-  prefix: "rl:ai:",
+export const aiLimiter = rateLimit({
   windowMs: 60 * 1000,
   limit: 20,
-  message: "Too many AI requests, please slow down and try again shortly",
+  keyGenerator: sessionKey,
+  message: { message: "Too many AI requests, please slow down and try again shortly" },
+  standardHeaders: true,
+  legacyHeaders: false,
+  ...createStoreOptions("rl:ai:"),
 });
