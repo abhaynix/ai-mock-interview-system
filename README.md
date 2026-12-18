@@ -10,7 +10,7 @@
 [![K3s & Docker](https://img.shields.io/badge/K3s%20%26%20Docker-ARM64-2496ED?logo=docker&logoColor=white)](#quick-start)
 [![OpenTelemetry](https://img.shields.io/badge/OpenTelemetry-Dash0-425CC7?logo=opentelemetry&logoColor=white)](./otelcol.yaml)
 
-[**Live Demo**](https://ai-mock-interview-system-taupe.vercel.app) &nbsp;·&nbsp; [**Architecture Deep Dive**](./ARCHITECTURE.md) &nbsp;·&nbsp; [**Deployment Guide**](./DEPLOYMENT.md)
+[**Architecture Deep Dive**](./ARCHITECTURE.md) &nbsp;·&nbsp; [**Deployment Guide**](./DEPLOYMENT.md)
 
 </div>
 
@@ -194,10 +194,6 @@ HTTPS is required in production: auth cookies are `Secure`, and browsers need a 
 | `VITE_SUPPORT_EMAIL` | No | Repository-configured support address | Support contact displayed by the frontend. |
 | `VITE_COOKIE_DOMAIN` | No | Browser default | Optional domain attribute for frontend auth-cookie configuration. |
 | `MONGODB_URL` | No | None | Source MongoDB URL used only by the optional legacy MongoDB-to-PostgreSQL migration script. |
-| `VERCEL` | No | Set by Vercel | Platform flag that changes frontend serving behavior. |
-| `VERCEL_PROJECT_PRODUCTION_URL` | No | Set by Vercel | Used to infer `CLIENT_URL` when deploying on Vercel. |
-| `VERCEL_URL` | No | Set by Vercel | Fallback Vercel hostname used to infer `CLIENT_URL`. |
-| `VERCEL_BRANCH_URL` | No | Set by Vercel | Branch-preview hostname, also used to infer allowed origins on Vercel. |
 
 </details>
 

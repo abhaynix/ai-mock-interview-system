@@ -114,9 +114,8 @@ export function createApp({ appLogger = logger, ensureDb } = {}) {
   app.use("/api", healthRouter);
 
   // Serve built React frontend on the same origin for standalone Node/Docker runs.
-  // On Vercel Services, the `client` service serves static assets independently.
   const indexHtmlPath = path.join(clientDistDir, "index.html");
-  if (!process.env.VERCEL && fs.existsSync(indexHtmlPath)) {
+  if (fs.existsSync(indexHtmlPath)) {
     app.use(express.static(clientDistDir));
     app.get(/^\/(?!api(?:\/|$)).*/, (_req, res) => {
       res.sendFile(indexHtmlPath);
