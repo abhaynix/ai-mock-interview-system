@@ -7,8 +7,8 @@ const authRouter = express.Router();
 
 authRouter.post("/google", authLimiter, googleAuth);
 authRouter.post("/demo", authLimiter, demoAuth);
-authRouter.post("/logout", authLimiter, optionalAuth, logOut);
-authRouter.get("/session", authLimiter, optionalAuth, getSession);
+authRouter.post("/logout", sessionLimiter, optionalAuth, logOut);
+authRouter.get("/session", sessionLimiter, optionalAuth, getSession);
 authRouter.get("/me", sessionLimiter, isAuth, getMe);
 authRouter.post("/refresh", sessionLimiter, refreshAuth);
 

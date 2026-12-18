@@ -31,7 +31,10 @@ const REQUEST_ID_PATTERN = /^[\w.-]{8,64}$/;
 export function createApp({ appLogger = logger, ensureDb } = {}) {
   const app = express();
 
-  app.set("trust proxy", 1);
+  // Number of reverse proxies in front of Node (Caddy = 1; Cloudflare + Caddy = 2).
+  // Too low and every user shares the proxy's IP, so they share one rate-limit bucket.
+  const proxyHops = Number.parseInt(process.env.TRUST_PROXY_HOPS ?? "", 10);
+  app.set("trust proxy", Number.isInteger(proxyHops) && proxyHops >= 0 ? proxyHops : 1);
   app.use(
     helmet({
       contentSecurityPolicy: false,
