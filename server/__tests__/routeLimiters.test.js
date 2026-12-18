@@ -61,7 +61,6 @@ describe("route to limiter mapping", () => {
   });
 
   it("leaves account, payment and finish actions on sessionLimiter", () => {
-    expect(limiterOf(interviewRouter, "post", "/finish")).toBe(sessionLimiter);
     expect(limiterOf(userRouter, "put", "/profile")).toBe(sessionLimiter);
     expect(limiterOf(userRouter, "delete", "/account")).toBe(sessionLimiter);
     expect(limiterOf(userRouter, "post", "/referral-code")).toBe(sessionLimiter);
@@ -93,6 +92,17 @@ describe("interview route budgets", () => {
       expect(res.status).not.toBe(429);
     }
     const blocked = await request(app).get("/api/interview/history").set("x-test-user", user);
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.message).toBe("Too many requests, please try again later");
+  });
+
+  it("limits interview finish to 30 per minute per user, with the general message", async () => {
+    const user = "44444444-4444-4444-8444-444444444444";
+    for (let i = 0; i < 30; i++) {
+      const res = await request(app).post("/api/interview/finish").set("x-test-user", user).send({});
+      expect(res.status).not.toBe(429);
+    }
+    const blocked = await request(app).post("/api/interview/finish").set("x-test-user", user).send({});
     expect(blocked.status).toBe(429);
     expect(blocked.body.message).toBe("Too many requests, please try again later");
   });

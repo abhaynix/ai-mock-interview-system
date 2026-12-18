@@ -3,7 +3,7 @@ import { rateLimit } from "express-rate-limit";
 import isAuth from "../middleware/isAuth.js";
 import { upload, audioUpload } from "../middleware/multer.js";
 import {
-  sessionLimiter,
+  sessionLimiterOptions,
   readLimiterOptions,
   aiLimiterOptions,
 } from "../middleware/rateLimiter.js";
@@ -18,38 +18,63 @@ import {
   transcribeAudioAnswer,
 } from "../controllers/interview.controller.js";
 
-// Rate limiters are built here, in the route chains' own module, from the shared
-// options in middleware/rateLimiter.js. Each has the same window, limit, key and
-// Valkey prefix as before, so counters are still shared with the other routers.
-const aiLimiter = rateLimit(aiLimiterOptions);
-const readLimiter = rateLimit(readLimiterOptions);
-
+// Each rate limiter is created inline in its route chain. Static analysis
+// (CodeQL js/missing-rate-limiting) recognises rateLimit(...) calls there, but not
+// a limiter stored in a variable. Budgets are unchanged: AI endpoints 20/min,
+// reads 120/min, finish 30/min, per user. With Redis (production) all routes with
+// the same budget share one counter per user; without Redis each route keeps its
+// own in-memory counter, which only matters for local development.
 const interviewRouter = express.Router();
 
 interviewRouter.post(
   "/resume",
   isAuth,
-  aiLimiter,
+  rateLimit(aiLimiterOptions()),
   upload.single("resume"),
   analyzeResume,
 );
 interviewRouter.post(
   "/generate-question",
   isAuth,
-  aiLimiter,
+  rateLimit(aiLimiterOptions()),
   generateQuestion,
 );
-interviewRouter.post("/submit-answer", isAuth, aiLimiter, submitAnswer);
+interviewRouter.post(
+  "/submit-answer",
+  isAuth,
+  rateLimit(aiLimiterOptions()),
+  submitAnswer,
+);
 interviewRouter.post(
   "/transcribe",
-  aiLimiter,
+  rateLimit(aiLimiterOptions()),
   isAuth,
   audioUpload.single("audio"),
   transcribeAudioAnswer,
 );
-interviewRouter.post("/finish", isAuth, sessionLimiter, finishInterview);
-interviewRouter.get("/history", isAuth, readLimiter, getInterviewHistory);
-interviewRouter.get("/dashboard", isAuth, readLimiter, getInterviewDashboard);
-interviewRouter.get("/:id", isAuth, readLimiter, getInterviewReport);
+interviewRouter.post(
+  "/finish",
+  isAuth,
+  rateLimit(sessionLimiterOptions()),
+  finishInterview,
+);
+interviewRouter.get(
+  "/history",
+  isAuth,
+  rateLimit(readLimiterOptions()),
+  getInterviewHistory,
+);
+interviewRouter.get(
+  "/dashboard",
+  isAuth,
+  rateLimit(readLimiterOptions()),
+  getInterviewDashboard,
+);
+interviewRouter.get(
+  "/:id",
+  isAuth,
+  rateLimit(readLimiterOptions()),
+  getInterviewReport,
+);
 
 export default interviewRouter;

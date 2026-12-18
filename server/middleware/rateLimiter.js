@@ -34,13 +34,18 @@ export const authLimiter = rateLimit({
 export const sessionKey = (req) =>
   req.userId ? `user:${req.userId}` : ipKeyGenerator(req.ip);
 
-// Each limiter below has its own Valkey prefix, so browsing never spends the AI
-// budget and the other way round. Each is a direct `rateLimit(...)` call (not a
-// helper), so static analysis (CodeQL js/missing-rate-limiting) can see it.
+// Each budget is a function that returns fresh options. Every rateLimit() call
+// gets its own store, because express-rate-limit refuses one store object shared
+// by two limiters (ERR_ERL_STORE_REUSE). With Redis, separate stores that use the
+// same prefix still count against one shared Valkey budget per user.
+//
+// Route files call these inline in the route chain, e.g.
+//   router.get("/x", isAuth, rateLimit(readLimiterOptions()), handler)
+// which is where static analysis (CodeQL js/missing-rate-limiting) looks for them.
 
 // Account, payment and admin actions that change data but do not call an AI
 // provider: 30 requests per minute per user (or IP).
-export const sessionLimiter = rateLimit({
+export const sessionLimiterOptions = () => ({
   windowMs: 60 * 1000,
   limit: 30,
   keyGenerator: sessionKey,
@@ -49,12 +54,11 @@ export const sessionLimiter = rateLimit({
   legacyHeaders: false,
   ...createStoreOptions("rl:session:"),
 });
+export const sessionLimiter = rateLimit(sessionLimiterOptions());
 
 // Light, cheap reads and passive calls the app makes while browsing (session
 // check, current user, history, dashboard, report, payment packs, presence).
-// Exported as options so a router can build its own rateLimit() instance in its
-// route chain. Same config and Valkey prefix, so the counters are shared.
-export const readLimiterOptions = {
+export const readLimiterOptions = () => ({
   windowMs: 60 * 1000,
   limit: 120,
   keyGenerator: sessionKey,
@@ -62,13 +66,13 @@ export const readLimiterOptions = {
   standardHeaders: true,
   legacyHeaders: false,
   ...createStoreOptions("rl:read:"),
-};
-export const readLimiter = rateLimit(readLimiterOptions);
+});
+export const readLimiter = rateLimit(readLimiterOptions());
 
 // Endpoints that call an AI provider (resume analysis, question generation,
 // answer scoring, transcription). They are slow and cost provider quota, so the
 // budget is lower and separate from everything else.
-export const aiLimiterOptions = {
+export const aiLimiterOptions = () => ({
   windowMs: 60 * 1000,
   limit: 20,
   keyGenerator: sessionKey,
@@ -76,5 +80,5 @@ export const aiLimiterOptions = {
   standardHeaders: true,
   legacyHeaders: false,
   ...createStoreOptions("rl:ai:"),
-};
-export const aiLimiter = rateLimit(aiLimiterOptions);
+});
+export const aiLimiter = rateLimit(aiLimiterOptions());
