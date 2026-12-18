@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Separator } from "@/components/ui/separator";
+import DeleteAccountDialog from "@/components/DeleteAccountDialog";
 
 async function copyTextToClipboard(text) {
   if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
@@ -240,6 +241,19 @@ export default function AccountSettings() {
               </Button>
             </div>
           )}
+        </CardContent>
+      </Card>
+
+      <Card aria-labelledby="delete-account-heading">
+        <CardHeader>
+          <CardTitle id="delete-account-heading">Delete account</CardTitle>
+          <CardDescription>
+            Permanently remove your account, interview history, saved resume and remaining
+            credits. This cannot be undone.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <DeleteAccountDialog />
         </CardContent>
       </Card>
     </div>

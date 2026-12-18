@@ -6,6 +6,7 @@ import {
   uploadProfileResume,
   updateUserProfile,
   recordUserActivity,
+  deleteCurrentUserAccount,
 } from "../controllers/user.controller.js";
 import isAuth from "../middleware/isAuth.js";
 import { upload } from "../middleware/multer.js";
@@ -25,5 +26,6 @@ userRouter.post(
   uploadProfileResume,
 );
 userRouter.put("/profile", sessionLimiter, isAuth, updateUserProfile);
+userRouter.delete("/account", sessionLimiter, isAuth, deleteCurrentUserAccount);
 
 export default userRouter;
