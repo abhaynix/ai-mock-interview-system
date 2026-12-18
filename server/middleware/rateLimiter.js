@@ -52,7 +52,9 @@ export const sessionLimiter = rateLimit({
 
 // Light, cheap reads and passive calls the app makes while browsing (session
 // check, current user, history, dashboard, report, payment packs, presence).
-export const readLimiter = rateLimit({
+// Exported as options so a router can build its own rateLimit() instance in its
+// route chain. Same config and Valkey prefix, so the counters are shared.
+export const readLimiterOptions = {
   windowMs: 60 * 1000,
   limit: 120,
   keyGenerator: sessionKey,
@@ -60,12 +62,13 @@ export const readLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   ...createStoreOptions("rl:read:"),
-});
+};
+export const readLimiter = rateLimit(readLimiterOptions);
 
 // Endpoints that call an AI provider (resume analysis, question generation,
 // answer scoring, transcription). They are slow and cost provider quota, so the
 // budget is lower and separate from everything else.
-export const aiLimiter = rateLimit({
+export const aiLimiterOptions = {
   windowMs: 60 * 1000,
   limit: 20,
   keyGenerator: sessionKey,
@@ -73,4 +76,5 @@ export const aiLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
   ...createStoreOptions("rl:ai:"),
-});
+};
+export const aiLimiter = rateLimit(aiLimiterOptions);

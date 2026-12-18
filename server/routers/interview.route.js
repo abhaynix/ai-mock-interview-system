@@ -1,7 +1,12 @@
 import express from "express";
+import { rateLimit } from "express-rate-limit";
 import isAuth from "../middleware/isAuth.js";
 import { upload, audioUpload } from "../middleware/multer.js";
-import { sessionLimiter, readLimiter, aiLimiter } from "../middleware/rateLimiter.js";
+import {
+  sessionLimiter,
+  readLimiterOptions,
+  aiLimiterOptions,
+} from "../middleware/rateLimiter.js";
 import {
   analyzeResume,
   generateQuestion,
@@ -12,6 +17,12 @@ import {
   getInterviewDashboard,
   transcribeAudioAnswer,
 } from "../controllers/interview.controller.js";
+
+// Rate limiters are built here, in the route chains' own module, from the shared
+// options in middleware/rateLimiter.js. Each has the same window, limit, key and
+// Valkey prefix as before, so counters are still shared with the other routers.
+const aiLimiter = rateLimit(aiLimiterOptions);
+const readLimiter = rateLimit(readLimiterOptions);
 
 const interviewRouter = express.Router();
 
