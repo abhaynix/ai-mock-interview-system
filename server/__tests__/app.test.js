@@ -23,10 +23,17 @@ jest.unstable_mockModule('../config/prisma.js', () => ({
 }));
 
 const { createApp } = await import('../app.js');
+const { resetHealthCache, HEALTH_CACHE_TTL_MS } = await import('../routers/health.route.js');
 
 describe('GET /api/health', () => {
   beforeEach(() => {
+    resetHealthCache();
+    mockCheckDatabaseHealth.mockClear();
     mockCheckDatabaseHealth.mockResolvedValue({ ok: true });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   it('returns 200 and "healthy" while PostgreSQL is connected', async () => {
@@ -43,6 +50,65 @@ describe('GET /api/health', () => {
 
     expect(res.status).toBe(503);
     expect(res.body.status).toBe('unhealthy');
+  });
+
+  it('caches the database check for 5 seconds, then checks again', async () => {
+    expect(HEALTH_CACHE_TTL_MS).toBe(5000);
+    let clock = 1_000_000;
+    jest.spyOn(Date, 'now').mockImplementation(() => clock);
+    const app = createApp();
+
+    for (let i = 0; i < 5; i++) {
+      const res = await request(app).get('/api/health');
+      expect(res.status).toBe(200);
+    }
+    expect(mockCheckDatabaseHealth).toHaveBeenCalledTimes(1);
+
+    clock += 4_999;
+    await request(app).get('/api/health');
+    expect(mockCheckDatabaseHealth).toHaveBeenCalledTimes(1);
+
+    clock += 2;
+    await request(app).get('/api/health');
+    expect(mockCheckDatabaseHealth).toHaveBeenCalledTimes(2);
+  });
+
+  it('shares one in-flight check between concurrent requests', async () => {
+    let finish;
+    mockCheckDatabaseHealth.mockImplementation(
+      () => new Promise((resolve) => { finish = () => resolve({ ok: true }); }),
+    );
+    const app = createApp();
+
+    const pending = Promise.all([1, 2, 3, 4].map(() => request(app).get('/api/health')));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    finish();
+    const results = await pending;
+
+    expect(results.every((res) => res.status === 200)).toBe(true);
+    expect(mockCheckDatabaseHealth).toHaveBeenCalledTimes(1);
+  });
+
+  it('serves a cached 503 too, and recovers once the cache expires', async () => {
+    let clock = 2_000_000;
+    jest.spyOn(Date, 'now').mockImplementation(() => clock);
+    mockCheckDatabaseHealth.mockResolvedValue({ ok: false });
+    const app = createApp();
+
+    expect((await request(app).get('/api/health')).status).toBe(503);
+    mockCheckDatabaseHealth.mockResolvedValue({ ok: true });
+    expect((await request(app).get('/api/health')).status).toBe(503);
+    expect(mockCheckDatabaseHealth).toHaveBeenCalledTimes(1);
+
+    clock += HEALTH_CACHE_TTL_MS + 1;
+    expect((await request(app).get('/api/health')).status).toBe(200);
+  });
+
+  it('keeps the response uncacheable and its timestamp and uptime fresh', async () => {
+    const res = await request(createApp()).get('/api/health');
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(typeof res.body.timestamp).toBe('string');
+    expect(typeof res.body.uptime).toBe('number');
   });
 });
 

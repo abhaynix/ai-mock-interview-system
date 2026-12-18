@@ -488,6 +488,25 @@ describe('multi-provider failover, cooldown and concurrency caps', () => {
       expect(afterCooldown.some((url) => url.includes(GROQ_URL))).toBe(true);
     });
 
+    it('skips a provider for 60s after it times out', async () => {
+      const timeout = Object.assign(new Error('timeout of 45000ms exceeded'), { code: 'ECONNABORTED' });
+      mockPost.mockRejectedValueOnce(timeout); // gemini, request 1
+      mockPost.mockImplementation(async (url) => (isGeminiUrl(url) ? geminiOk() : chatOk()));
+
+      await ask(); // gemini times out -> groq
+      await ask(); // gemini is skipped
+      await ask(); // and again
+      const urls = mockPost.mock.calls.map(([url]) => url);
+      expect(urls).toHaveLength(4);
+      expect(urls.slice(1).every((url) => url.includes(GROQ_URL))).toBe(true);
+
+      clock += 61_000;
+      await ask();
+      await ask();
+      const afterCooldown = [urlOfCall(4), urlOfCall(5)];
+      expect(afterCooldown.some(isGeminiUrl)).toBe(true);
+    });
+
     it('does not cool a provider down for a 400', async () => {
       const byUrl = (url) => (isGeminiUrl(url) ? geminiOk() : chatOk());
       mockPost.mockRejectedValueOnce(httpError(400)); // gemini, request 1

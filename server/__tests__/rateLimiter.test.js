@@ -11,7 +11,8 @@ jest.unstable_mockModule('firebase-admin/app', () => ({
 jest.unstable_mockModule('firebase-admin/auth', () => ({ getAuth: jest.fn(() => ({})) }));
 jest.unstable_mockModule('../config/prisma.js', () => ({ default: {}, prisma: {} }));
 
-const { authLimiter, sessionLimiter, sessionKey } = await import('../middleware/rateLimiter.js');
+import jwt from 'jsonwebtoken';
+const { authLimiter, sessionLimiter, readLimiter, aiLimiter, sessionKey } = await import('../middleware/rateLimiter.js');
 const { default: authRouter } = await import('../routers/auth.route.js');
 
 const app = express();
@@ -48,6 +49,26 @@ describe('sessionLimiter key', () => {
   it('separates users who share one IP, and falls back to the IP', () => {
     expect(sessionKey({ userId: 'a', ip: '10.0.0.1' })).not.toBe(sessionKey({ userId: 'b', ip: '10.0.0.1' }));
     expect(sessionKey({ ip: '10.0.0.1' })).toBe('10.0.0.1');
+  });
+
+  it('extracts the user id from a valid access cookie before isAuth runs and ignores invalid tokens', () => {
+    const prevSecret = process.env.JWT_SECRET;
+    process.env.JWT_SECRET = 'test-session-key-secret';
+    try {
+      const uid1 = '11111111-1111-4111-8111-111111111111';
+      const uid2 = '22222222-2222-4222-8222-222222222222';
+      const tok1 = jwt.sign({ userId: uid1, type: 'access' }, process.env.JWT_SECRET);
+      const tok2 = jwt.sign({ userId: uid2, type: 'access' }, process.env.JWT_SECRET);
+      const badTok = jwt.sign({ userId: uid1, type: 'refresh' }, process.env.JWT_SECRET);
+
+      expect(sessionKey({ cookies: { token: tok1 }, ip: '10.0.0.1' })).toBe(`user:${uid1}`);
+      expect(sessionKey({ cookies: { token: tok2 }, ip: '10.0.0.1' })).toBe(`user:${uid2}`);
+      expect(sessionKey({ cookies: { token: badTok }, ip: '10.0.0.1' })).toBe('10.0.0.1');
+      expect(sessionKey({ cookies: { token: 'not-a-jwt' }, ip: '10.0.0.1' })).toBe('10.0.0.1');
+    } finally {
+      if (prevSecret === undefined) delete process.env.JWT_SECRET;
+      else process.env.JWT_SECRET = prevSecret;
+    }
   });
 });
 
@@ -86,7 +107,45 @@ describe('authLimiter', () => {
     expect(firstHandler('post', '/google')).toBe(authLimiter);
     expect(firstHandler('post', '/demo')).toBe(authLimiter);
     for (const [method, path] of [['get', '/session'], ['get', '/me'], ['post', '/refresh'], ['post', '/logout']]) {
-      expect(firstHandler(method, path)).toBe(sessionLimiter);
+      expect(firstHandler(method, path)).toBe(readLimiter);
     }
+  });
+});
+
+describe('readLimiter and aiLimiter', () => {
+  const splitApp = express();
+  splitApp.set('trust proxy', 1);
+  splitApp.get('/read', readLimiter, (req, res) => res.status(200).json({ ok: true }));
+  splitApp.post('/ai', aiLimiter, (req, res) => res.status(200).json({ ok: true }));
+
+  const ipHeader = (ip) => ({ 'X-Forwarded-For': ip });
+
+  it('limits AI calls to 20 per minute with a clear 429', async () => {
+    for (let i = 0; i < 20; i++) {
+      const res = await request(splitApp).post('/ai').set(ipHeader('198.51.100.10'));
+      expect(res.status).toBe(200);
+    }
+    const blocked = await request(splitApp).post('/ai').set(ipHeader('198.51.100.10'));
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.message).toMatch(/AI requests/i);
+  });
+
+  it('keeps browsing and AI budgets separate for the same client', async () => {
+    // The previous test used up this IP's AI budget; browsing must be unaffected
+    for (let i = 0; i < 60; i++) {
+      const res = await request(splitApp).get('/read').set(ipHeader('198.51.100.10'));
+      expect(res.status).toBe(200);
+    }
+    // And exhausting browsing for another IP leaves its AI budget untouched
+    for (let i = 0; i < 120; i++) {
+      await request(splitApp).get('/read').set(ipHeader('198.51.100.11'));
+    }
+    expect((await request(splitApp).get('/read').set(ipHeader('198.51.100.11'))).status).toBe(429);
+    expect((await request(splitApp).post('/ai').set(ipHeader('198.51.100.11'))).status).toBe(200);
+  });
+
+  it('rate limits each client IP on its own, not the proxy', async () => {
+    const other = await request(splitApp).post('/ai').set(ipHeader('198.51.100.12'));
+    expect(other.status).toBe(200);
   });
 });

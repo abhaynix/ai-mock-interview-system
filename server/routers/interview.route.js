@@ -1,7 +1,11 @@
 import express from "express";
 import isAuth from "../middleware/isAuth.js";
 import { upload, audioUpload } from "../middleware/multer.js";
-import { sessionLimiter } from "../middleware/rateLimiter.js";
+import {
+  sessionLimiter,
+  readLimiter,
+  aiLimiter,
+} from "../middleware/rateLimiter.js";
 import {
   analyzeResume,
   generateQuestion,
@@ -13,32 +17,35 @@ import {
   transcribeAudioAnswer,
 } from "../controllers/interview.controller.js";
 
+// Rate limiters run before isAuth so unauthenticated floods are blocked before
+// JWT verification (and to satisfy CodeQL js/missing-rate-limiting). Signed-in
+// users still get per-user budgets because sessionKey inspects the access cookie.
 const interviewRouter = express.Router();
 
 interviewRouter.post(
   "/resume",
+  aiLimiter,
   isAuth,
-  sessionLimiter,
   upload.single("resume"),
   analyzeResume,
 );
 interviewRouter.post(
   "/generate-question",
+  aiLimiter,
   isAuth,
-  sessionLimiter,
   generateQuestion,
 );
-interviewRouter.post("/submit-answer", isAuth, sessionLimiter, submitAnswer);
+interviewRouter.post("/submit-answer", aiLimiter, isAuth, submitAnswer);
 interviewRouter.post(
   "/transcribe",
-  sessionLimiter,
+  aiLimiter,
   isAuth,
   audioUpload.single("audio"),
   transcribeAudioAnswer,
 );
-interviewRouter.post("/finish", isAuth, sessionLimiter, finishInterview);
-interviewRouter.get("/history", isAuth, sessionLimiter, getInterviewHistory);
-interviewRouter.get("/dashboard", isAuth, sessionLimiter, getInterviewDashboard);
-interviewRouter.get("/:id", isAuth, sessionLimiter, getInterviewReport);
+interviewRouter.post("/finish", sessionLimiter, isAuth, finishInterview);
+interviewRouter.get("/history", readLimiter, isAuth, getInterviewHistory);
+interviewRouter.get("/dashboard", readLimiter, isAuth, getInterviewDashboard);
+interviewRouter.get("/:id", readLimiter, isAuth, getInterviewReport);
 
 export default interviewRouter;

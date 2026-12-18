@@ -10,17 +10,17 @@ import {
 } from "../controllers/user.controller.js";
 import isAuth from "../middleware/isAuth.js";
 import { upload } from "../middleware/multer.js";
-import { sessionLimiter } from "../middleware/rateLimiter.js";
+import { sessionLimiter, readLimiter, aiLimiter } from "../middleware/rateLimiter.js";
 
 const userRouter = express.Router();
 
-userRouter.get("/current-user", sessionLimiter, isAuth, getCurrentUser);
-userRouter.get("/referrals", sessionLimiter, isAuth, getReferralDashboard);
+userRouter.get("/current-user", readLimiter, isAuth, getCurrentUser);
+userRouter.get("/referrals", readLimiter, isAuth, getReferralDashboard);
 userRouter.post("/referral-code", sessionLimiter, isAuth, generateOrGetReferralCode);
-userRouter.post("/activity", sessionLimiter, isAuth, recordUserActivity);
+userRouter.post("/activity", readLimiter, isAuth, recordUserActivity);
 userRouter.post(
   "/profile/resume",
-  sessionLimiter,
+  aiLimiter,
   isAuth,
   upload.single("resume"),
   uploadProfileResume,

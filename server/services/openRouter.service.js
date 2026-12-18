@@ -65,7 +65,7 @@ const busyError = (service) => {
 };
 
 // ---------------------------------------------------------------------------
-// Provider health: a provider that answers 429 or 5xx sits out for 60s.
+// Provider health: a provider that answers 429 or 5xx, or times out, sits out for 60s.
 // ---------------------------------------------------------------------------
 const cooldownUntil = new Map();
 let rotationCursor = 0;
@@ -162,7 +162,10 @@ const shouldFailOver = (cause) => {
   return Boolean(cause?.code || cause?.isAxiosError);
 };
 
-const shouldCoolDown = (cause) => isTransient(cause?.response?.status);
+// Rate limits (429), server errors (5xx) and timeouts put a provider on cooldown
+// so concurrent requests skip it at once instead of each waiting out its timeout.
+const shouldCoolDown = (cause) =>
+  isTimeoutError(cause) || isTransient(cause?.response?.status);
 
 // Quota (429) and server-side (5xx) failures are usually momentary; anything
 // else (400 bad request, 401/403 bad key, ...) will fail again identically.

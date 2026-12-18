@@ -139,8 +139,9 @@ HTTPS is required in production: auth cookies are `Secure`, and browsers need a 
 
 | Variable | Required | Default | Description |
 | --- | :---: | --- | --- |
-| `DATABASE_URL` | Yes | None | PostgreSQL connection string used by Prisma at runtime. With two replicas, add `connection_limit=10` to Neon's pooled URL. |
+| `DATABASE_URL` | Yes | None | PostgreSQL connection string used by Prisma at runtime. Use Neon's pooled (`-pooler`) URL with `sslmode=require&connection_limit=10&connect_timeout=15&pool_timeout=15`. |
 | `DIRECT_URL` | Yes for migrations | None | Direct PostgreSQL URL used by Prisma migrations and required by the backend container startup script. |
+| `TRUST_PROXY_HOPS` | No | `1` | Reverse proxies in front of Express. `1` for Caddy alone, `2` for Cloudflare + Caddy, so each visitor is rate-limited by real client IP. |
 | `CLIENT_URL` | Yes (server) | None | Allowed browser origin(s), comma-separated. Compose sets it from `PUBLIC_URL`. |
 | `JWT_ACCESS_SECRET` | Yes | None | Access-token signing key; use a unique value of at least 32 characters in production. |
 | `JWT_REFRESH_SECRET` | No | Falls back to `JWT_SECRET` | Refresh-token signing key. Use a separate production secret. |
@@ -209,7 +210,7 @@ cd ../client && npm run lint && npm run build
 cd .. && docker compose config -q      # needs a root .env; start from .env.example
 ```
 
-The server suite (Jest) covers authentication and sessions, CSRF and cookies, rate limiting, PDF workers, the resume cache, AI failover, referrals, payments, admin tooling, graceful shutdown and the K3s manifests (`server/__tests__/k8s.test.js`). Health check: `GET /api/health` returns `200` only while PostgreSQL is reachable, otherwise `503`.
+The server suite (Jest) covers authentication and sessions, CSRF and cookies, rate limiting, PDF workers, the resume cache, AI failover, referrals, payments, admin tooling, graceful shutdown and the K3s manifests (`server/__tests__/k8s.test.js`). Health check: `GET /api/health` returns `200` only while PostgreSQL is reachable, otherwise `503` (the database result is cached for 5 seconds).
 
 Route groups: `/api/auth`, `/api/user`, `/api/interview`, `/api/resume`, `/api/payment`, `/api/admin`, `/api/health`, `/api/csrf-token`.
 

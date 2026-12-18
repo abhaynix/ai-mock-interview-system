@@ -71,7 +71,7 @@ sequenceDiagram
 - **Sessions.** Access and refresh JWTs are issued as `HttpOnly` cookies (`token`, `refreshToken`); refresh tokens are stored hashed (SHA-256) in `refresh_tokens` and revoked on logout or deactivation. Cookie attributes come from `server/config/cookies.js`.
 - **CSRF.** `csurf` runs in cookie mode (`server/middleware/csrf.js`): the secret lives in an `HttpOnly` cookie (`__Host-_csrf` in production) and the client must echo a token from `GET /api/csrf-token` in the `x-csrf-token` header on every mutating request (`client/src/api.js` does this automatically). A forged cross-site request has the cookie but cannot read the token.
 - **Admin authorization.** `isAdmin` does not trust the JWT's role claim. It reads `role` and `isActive` from PostgreSQL on every `/api/admin` request, so a demoted or deactivated admin loses access immediately.
-- **Rate limits.** `authLimiter` on sign-in/logout/session and `sessionLimiter` on authenticated routes; counters live in Valkey when `REDIS_URL` is set.
+- **Rate limits.** `authLimiter` on sign-in POSTs (failed attempts only), `readLimiter` on browsing and session checks, `aiLimiter` on endpoints that call an AI provider, and `sessionLimiter` on account and payment actions; each has its own counters in Valkey when `REDIS_URL` is set.
 
 ## 3. Resume pipeline
 

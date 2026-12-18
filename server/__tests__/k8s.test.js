@@ -133,6 +133,20 @@ describe("k8s manifests", () => {
       expect(failureThreshold * periodSeconds).toBeGreaterThanOrEqual(120);
     });
 
+    it("trusts one proxy hop (Caddy) while Cloudflare DNS-only is active", () => {
+      expect(configData().TRUST_PROXY_HOPS).toBe("1");
+    });
+
+    it("keeps the pooled DATABASE_URL example on the -pooler host with pool tuning", () => {
+      const [secret] = ofKind("Secret");
+      const values = { ...secret.data, ...secret.stringData };
+      expect(values.DATABASE_URL).toMatch(/-pooler\./);
+      for (const param of ["sslmode=require", "connection_limit=10", "connect_timeout=15", "pool_timeout=15"]) {
+        expect(values.DATABASE_URL).toContain(param);
+      }
+      expect(values.DIRECT_URL).not.toMatch(/-pooler/);
+    });
+
     it("does not restart pods when the database is down", () => {
       // /api/health returns 503 while Postgres is unreachable. As a liveness
       // probe that would restart every pod during a database blip, and the
