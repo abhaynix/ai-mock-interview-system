@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { FcGoogle } from "react-icons/fc";
 import { AlertCircle, Gift, Sparkles, Terminal } from "lucide-react";
 import { signInWithPopup } from "firebase/auth";
@@ -21,6 +21,7 @@ import {
   getStoredReferralCode,
 } from "../utils/referral";
 import { isAdminUser } from "../utils/adminFormat";
+import { getAuthErrorMessage, isSilentCancel } from "../utils/authErrors";
 import { GrainBackground } from "@/components/backdrop";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -36,6 +37,10 @@ function Auth({ isModal = false }) {
   const userData = useSelector(selectUser);
   const authError = useSelector((state) => state.user.error);
 
+  // Redux `loading` only changes after a re-render, so a fast double click
+  // could start two sign-ins. A ref blocks the second one synchronously.
+  const signInInFlight = useRef(false);
+
   useEffect(() => {
     dispatch(setError(null));
   }, [dispatch]);
@@ -43,7 +48,7 @@ function Auth({ isModal = false }) {
   useEffect(() => {
     if (isAuthenticated && userData && !isModal) {
       const fromLocation = location.state?.from;
-      const defaultTarget = isAdminUser(userData) ? "/admin" : "/";
+      const defaultTarget = isAdminUser(userData) ? "/admin" : "/dashboard";
       const target =
         fromLocation && typeof fromLocation === "object"
           ? `${fromLocation.pathname || defaultTarget}${fromLocation.search || ""}`
@@ -55,6 +60,16 @@ function Auth({ isModal = false }) {
   const pendingReferralCode = getStoredReferralCode();
 
   const handleGoogleAuth = async () => {
+    if (signInInFlight.current) return;
+    signInInFlight.current = true;
+    try {
+      await runSignIn();
+    } finally {
+      signInInFlight.current = false;
+    }
+  };
+
+  const runSignIn = async () => {
     const referralCode = getStoredReferralCode();
 
     if (!isFirebaseConfigured || !auth || !provider) {
@@ -71,9 +86,12 @@ function Auth({ isModal = false }) {
           toast.success("Welcome! You received +200 referral bonus credits.");
         }
       } catch (error) {
+        // 403 here means the server has real Firebase credentials but this
+        // build has no VITE_FIREBASE_* values, so it fell back to the demo.
         const message =
-          error.response?.data?.message ||
-          "Demo sign-in failed. Please try again.";
+          error.response?.status === 403 && !error.response?.data?.message?.includes("deactivated")
+            ? "Google sign-in is not configured in this build of the site. Please contact support."
+            : getAuthErrorMessage(error);
         dispatch(setError(message));
         dispatch(setUserData(null));
       } finally {
@@ -96,13 +114,8 @@ function Auth({ isModal = false }) {
         toast.success("Welcome! You received +200 referral bonus credits.");
       }
     } catch (error) {
-      const message =
-        error.response?.data?.message ||
-        (error.code === "auth/popup-closed-by-user"
-          ? "Sign-in popup was closed before completing authentication."
-          : error.message) ||
-        "Google sign-in failed. Please try again.";
-      dispatch(setError(message));
+      // Closing the popup is the user's own choice: no error banner
+      dispatch(setError(isSilentCancel(error) ? null : getAuthErrorMessage(error)));
       dispatch(setUserData(null));
     } finally {
       dispatch(setLoading(false));

@@ -1,4 +1,5 @@
 import request from "supertest";
+import { rateLimit } from "express-rate-limit";
 import express from "express";
 import cookieParser from "cookie-parser";
 import csurf from "csurf";
@@ -41,14 +42,17 @@ const {
   DEFAULT_INITIAL_CREDITS,
 } = await import("../utils/referral.js");
 
+// Generous: only here so the test routes mirror production (every auth route is rate limited)
+const testLimiter = rateLimit({ windowMs: 60 * 1000, limit: 100000, standardHeaders: false, legacyHeaders: false });
+
 const app = express();
 app.use(cookieParser());
 app.use(csurf({ cookie: getCsrfCookieOptions() }));
 app.use(express.json());
-app.get("/api/csrf-token", (req, res) => {
+app.get("/api/csrf-token", testLimiter, (req, res) => {
   res.status(200).json({ csrfToken: req.csrfToken() });
 });
-app.post("/api/auth/google", googleAuth);
+app.post("/api/auth/google", testLimiter, googleAuth);
 app.use("/api/user", userRouter);
 app.use((err, _req, res, next) => {
   if (err.code === "EBADCSRFTOKEN") {

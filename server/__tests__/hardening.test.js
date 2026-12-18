@@ -1,4 +1,5 @@
 import request from 'supertest';
+import { rateLimit } from 'express-rate-limit';
 import express from 'express';
 import cookieParser from 'cookie-parser';
 import csurf from 'csurf';
@@ -36,19 +37,22 @@ const {
   getCsrfCookieOptions,
 } = await import('../middleware/csrf.js');
 
+// Generous: only here so the test routes mirror production (every auth route is rate limited)
+const testLimiter = rateLimit({ windowMs: 60 * 1000, limit: 100000, standardHeaders: false, legacyHeaders: false });
+
 const app = express();
 app.use(cookieParser());
 app.use(csurf({ cookie: getCsrfCookieOptions() }));
 app.use(express.json());
 
-app.get('/api/csrf-token', (req, res) => {
+app.get('/api/csrf-token', testLimiter, (req, res) => {
   res.status(200).json({ csrfToken: req.csrfToken() });
 });
-app.post('/api/auth/google', googleAuth);
-app.post('/api/auth/refresh', refreshAuth);
-app.post('/api/auth/logout', optionalAuth, logOut);
-app.get('/api/auth/me', isAuth, getMe);
-app.get('/api/user/current-user', isAuth, getCurrentUser);
+app.post('/api/auth/google', testLimiter, googleAuth);
+app.post('/api/auth/refresh', testLimiter, refreshAuth);
+app.post('/api/auth/logout', testLimiter, optionalAuth, logOut);
+app.get('/api/auth/me', testLimiter, isAuth, getMe);
+app.get('/api/user/current-user', testLimiter, isAuth, getCurrentUser);
 app.use((err, _req, res, next) => {
   if (err.code === 'EBADCSRFTOKEN') {
     return res.status(403).json({ message: 'Invalid CSRF token.' });
@@ -91,12 +95,12 @@ beforeEach(() => {
 
 describe('Authentication & Session Lifecycle Hardening (PostgreSQL/Prisma)', () => {
   describe('POST /api/auth/google', () => {
-    it('should reject missing or invalid idToken with 401', async () => {
+    it('should reject a missing idToken with 400 and an invalid one with 401', async () => {
       const missingRes = await request(app)
         .post('/api/auth/google')
         .set(await csrfHeaders())
         .send({});
-      expect(missingRes.status).toBe(401);
+      expect(missingRes.status).toBe(400);
 
       mockVerifyIdToken.mockRejectedValue(new Error('Invalid Firebase token'));
       const invalidRes = await request(app)
@@ -334,7 +338,8 @@ describe('Authentication & Session Lifecycle Hardening (PostgreSQL/Prisma)', () 
         .post('/api/auth/refresh')
         .set(await csrfHeaders([`refreshToken=${refreshToken}`]));
 
-      expect(response.status).toBe(401);
+      expect(response.status).toBe(403);
+      expect(response.body.message).toBe('This account has been deactivated.');
       const cookies = response.headers['set-cookie'] || [];
       expect(cookies.some((c) => c.startsWith('token=;'))).toBe(true);
       expect(cookies.some((c) => c.startsWith('refreshToken=;'))).toBe(true);

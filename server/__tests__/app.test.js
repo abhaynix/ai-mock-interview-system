@@ -128,6 +128,7 @@ describe('app behaviour', () => {
       .set('Cookie', csrfCookies)
       .set('x-csrf-token', csrfRes.body.csrfToken)
       .send({});
-    expect(allowed.status).toBe(401);
+    // Past CSRF: the empty body is then rejected by the handler itself
+    expect(allowed.status).toBe(400);
   });
 });
