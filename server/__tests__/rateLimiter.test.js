@@ -11,7 +11,7 @@ jest.unstable_mockModule('firebase-admin/app', () => ({
 jest.unstable_mockModule('firebase-admin/auth', () => ({ getAuth: jest.fn(() => ({})) }));
 jest.unstable_mockModule('../config/prisma.js', () => ({ default: {}, prisma: {} }));
 
-const { authLimiter, sessionLimiter, sessionKey } = await import('../middleware/rateLimiter.js');
+const { authLimiter, sessionLimiter, readLimiter, aiLimiter, sessionKey } = await import('../middleware/rateLimiter.js');
 const { default: authRouter } = await import('../routers/auth.route.js');
 
 const app = express();
@@ -86,7 +86,45 @@ describe('authLimiter', () => {
     expect(firstHandler('post', '/google')).toBe(authLimiter);
     expect(firstHandler('post', '/demo')).toBe(authLimiter);
     for (const [method, path] of [['get', '/session'], ['get', '/me'], ['post', '/refresh'], ['post', '/logout']]) {
-      expect(firstHandler(method, path)).toBe(sessionLimiter);
+      expect(firstHandler(method, path)).toBe(readLimiter);
     }
+  });
+});
+
+describe('readLimiter and aiLimiter', () => {
+  const splitApp = express();
+  splitApp.set('trust proxy', 1);
+  splitApp.get('/read', readLimiter, (req, res) => res.status(200).json({ ok: true }));
+  splitApp.post('/ai', aiLimiter, (req, res) => res.status(200).json({ ok: true }));
+
+  const ipHeader = (ip) => ({ 'X-Forwarded-For': ip });
+
+  it('limits AI calls to 20 per minute with a clear 429', async () => {
+    for (let i = 0; i < 20; i++) {
+      const res = await request(splitApp).post('/ai').set(ipHeader('198.51.100.10'));
+      expect(res.status).toBe(200);
+    }
+    const blocked = await request(splitApp).post('/ai').set(ipHeader('198.51.100.10'));
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.message).toMatch(/AI requests/i);
+  });
+
+  it('keeps browsing and AI budgets separate for the same client', async () => {
+    // The previous test used up this IP's AI budget; browsing must be unaffected
+    for (let i = 0; i < 60; i++) {
+      const res = await request(splitApp).get('/read').set(ipHeader('198.51.100.10'));
+      expect(res.status).toBe(200);
+    }
+    // And exhausting browsing for another IP leaves its AI budget untouched
+    for (let i = 0; i < 120; i++) {
+      await request(splitApp).get('/read').set(ipHeader('198.51.100.11'));
+    }
+    expect((await request(splitApp).get('/read').set(ipHeader('198.51.100.11'))).status).toBe(429);
+    expect((await request(splitApp).post('/ai').set(ipHeader('198.51.100.11'))).status).toBe(200);
+  });
+
+  it('rate limits each client IP on its own, not the proxy', async () => {
+    const other = await request(splitApp).post('/ai').set(ipHeader('198.51.100.12'));
+    expect(other.status).toBe(200);
   });
 });

@@ -29,7 +29,7 @@ jest.unstable_mockModule('../services/openRouter.service.js', () => ({
   parseAiJson: (raw) => JSON.parse(raw),
 }));
 
-const healthRouter = (await import('../routers/health.route.js')).default;
+const { default: healthRouter, resetHealthCache } = await import('../routers/health.route.js');
 const interviewRouter = (await import('../routers/interview.route.js')).default;
 const {
   getCsrfCookieOptions,
@@ -78,6 +78,7 @@ describe('PostgreSQL / Prisma Relational & Transaction Integrity', () => {
     expect(okRes.body.database).toBe('connected');
 
     mockPrisma.__setHealth(false);
+    resetHealthCache(); // /api/health caches its database check for 5s
     const downRes = await request(app).get('/api/health');
     expect(downRes.status).toBe(503);
     expect(downRes.body.database).toBe('disconnected');

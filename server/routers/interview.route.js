@@ -1,7 +1,7 @@
 import express from "express";
 import isAuth from "../middleware/isAuth.js";
 import { upload, audioUpload } from "../middleware/multer.js";
-import { sessionLimiter } from "../middleware/rateLimiter.js";
+import { sessionLimiter, readLimiter, aiLimiter } from "../middleware/rateLimiter.js";
 import {
   analyzeResume,
   generateQuestion,
@@ -18,27 +18,27 @@ const interviewRouter = express.Router();
 interviewRouter.post(
   "/resume",
   isAuth,
-  sessionLimiter,
+  aiLimiter,
   upload.single("resume"),
   analyzeResume,
 );
 interviewRouter.post(
   "/generate-question",
   isAuth,
-  sessionLimiter,
+  aiLimiter,
   generateQuestion,
 );
-interviewRouter.post("/submit-answer", isAuth, sessionLimiter, submitAnswer);
+interviewRouter.post("/submit-answer", isAuth, aiLimiter, submitAnswer);
 interviewRouter.post(
   "/transcribe",
-  sessionLimiter,
+  aiLimiter,
   isAuth,
   audioUpload.single("audio"),
   transcribeAudioAnswer,
 );
 interviewRouter.post("/finish", isAuth, sessionLimiter, finishInterview);
-interviewRouter.get("/history", isAuth, sessionLimiter, getInterviewHistory);
-interviewRouter.get("/dashboard", isAuth, sessionLimiter, getInterviewDashboard);
-interviewRouter.get("/:id", isAuth, sessionLimiter, getInterviewReport);
+interviewRouter.get("/history", isAuth, readLimiter, getInterviewHistory);
+interviewRouter.get("/dashboard", isAuth, readLimiter, getInterviewDashboard);
+interviewRouter.get("/:id", isAuth, readLimiter, getInterviewReport);
 
 export default interviewRouter;
