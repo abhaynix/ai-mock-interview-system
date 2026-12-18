@@ -48,7 +48,7 @@ External services:
 
 | Service | What you need |
 |---|---|
-| [Neon](https://neon.com/) | PostgreSQL project. Copy the **pooled** URL into `DATABASE_URL` and the **direct** URL into `DIRECT_URL`. Both must include `sslmode=require`; set `connection_limit=10` on the pooled URL for the two API replicas. |
+| [Neon](https://neon.com/) | PostgreSQL project. Copy the **pooled** URL into `DATABASE_URL` and the **direct** URL into `DIRECT_URL`. Both must include `sslmode=require`. The pooled host is the one with `-pooler` in its name; add `connection_limit=10&connect_timeout=15&pool_timeout=15` to it for the two API replicas. Keep `DIRECT_URL` on the unpooled host (migrations need it). |
 | [Firebase](https://console.firebase.google.com/) | Google sign-in enabled, a **service account** (Admin SDK) for the backend, and a **web app** config for the frontend. |
 | AI providers | Configure at least one of Gemini (`GEMINI_API_KEY`), Groq (`GROQ_API_KEY`), or OpenRouter (`OPENROUTER_API_KEY`). Gemini is required for audio transcription. |
 
@@ -73,7 +73,7 @@ HTTP_PORT=80
 HTTPS_PORT=443
 
 # --- Neon PostgreSQL ---
-DATABASE_URL=postgresql://USER:PASSWORD@HOST-pooler/DBNAME?sslmode=require&connection_limit=10
+DATABASE_URL=postgresql://USER:PASSWORD@HOST-pooler/DBNAME?sslmode=require&connection_limit=10&connect_timeout=15&pool_timeout=15
 DIRECT_URL=postgresql://USER:PASSWORD@HOST/DBNAME?sslmode=require
 
 # --- Secrets (32+ chars in production) ---
@@ -311,13 +311,24 @@ The production Compose stack is configured for a two-core ARM64 / 12 GB host:
   process uses one PDF worker and a 2 GiB Node heap, with a 3 GiB container
   memory limit. The `web`, `valkey`, and optional `otelcol` services are capped
   at 512 MiB, 256 MiB, and 256 MiB respectively.
-- Each backend replica opens its own Prisma pool. Keep `connection_limit=10` on
-  the pooled `DATABASE_URL` so the two replicas use at most 20 connections.
+- Each backend replica opens its own Prisma pool. Use the pooled (`-pooler`)
+  host with `connection_limit=10&connect_timeout=15&pool_timeout=15` on
+  `DATABASE_URL`, so the two replicas use at most 20 connections and a busy pool
+  fails after 15 seconds instead of hanging requests.
+- `/api/health` caches its database check for 5 seconds per replica, so probes
+  and traffic bursts do not each run a query.
+- Rate limits are split by cost, each with its own Valkey counters per user (or
+  per client IP when signed out): `readLimiter` (120/min) for browsing, history
+  and session checks, `aiLimiter` (20/min) for endpoints that call an AI
+  provider, `sessionLimiter` (30/min) for account and payment actions, and
+  `authLimiter` (20 failed sign-ins per 15 minutes) for sign-in POSTs.
+- Behind Cloudflare (orange cloud) and Caddy, set `TRUST_PROXY_HOPS=2` so Express
+  rate-limits each visitor by real client IP. Use `1` with Caddy alone.
 - AI text calls are bounded per replica by `MAX_AI_CONCURRENT` (25) and audio
   transcription by `MAX_TRANSCRIBE_CONCURRENT` (5). Saturated calls return 503
   with `Retry-After: 5` instead of queueing.
 - Configured Gemini, Groq, and OpenRouter text providers are used in a rotating
-  pool. Providers returning 429 or 5xx are cooled down for 60 seconds. Audio
+  pool. Providers returning 429 or 5xx, or timing out, are cooled down for 60 seconds. Audio
   transcription is Gemini-only. Free-tier models and quotas may change.
 
 Check `docker compose ps` after deployment for two healthy backend replicas.
