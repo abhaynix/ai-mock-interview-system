@@ -1,7 +1,18 @@
 import request from 'supertest';
 import express from 'express';
-import { sessionLimiter, sessionKey } from '../middleware/rateLimiter.js';
 import { jest } from '@jest/globals';
+
+// The auth router pulls in the controller, which initialises Firebase and Prisma
+jest.unstable_mockModule('firebase-admin/app', () => ({
+  initializeApp: jest.fn(),
+  cert: jest.fn(),
+  getApps: jest.fn(() => [{}]),
+}));
+jest.unstable_mockModule('firebase-admin/auth', () => ({ getAuth: jest.fn(() => ({})) }));
+jest.unstable_mockModule('../config/prisma.js', () => ({ default: {}, prisma: {} }));
+
+const { authLimiter, sessionLimiter, sessionKey } = await import('../middleware/rateLimiter.js');
+const { default: authRouter } = await import('../routers/auth.route.js');
 
 const app = express();
 app.set('trust proxy', 1); // For express-rate-limit to work correctly in tests
@@ -37,5 +48,45 @@ describe('sessionLimiter key', () => {
   it('separates users who share one IP, and falls back to the IP', () => {
     expect(sessionKey({ userId: 'a', ip: '10.0.0.1' })).not.toBe(sessionKey({ userId: 'b', ip: '10.0.0.1' }));
     expect(sessionKey({ ip: '10.0.0.1' })).toBe('10.0.0.1');
+  });
+});
+
+describe('authLimiter', () => {
+  const authApp = express();
+  authApp.set('trust proxy', 1);
+  authApp.post('/fail', authLimiter, (req, res) => res.status(401).json({ message: 'nope' }));
+  authApp.post('/ok', authLimiter, (req, res) => res.status(200).json({ ok: true }));
+
+  it('does not count successful sign-ins', async () => {
+    for (let i = 0; i < 25; i++) {
+      const res = await request(authApp).post('/ok').set('X-Forwarded-For', '203.0.113.9');
+      expect(res.status).toBe(200);
+    }
+  });
+
+  it('blocks an IP after 20 failures with a clear JSON 429, without affecting other IPs', async () => {
+    for (let i = 0; i < 20; i++) {
+      const res = await request(authApp).post('/fail').set('X-Forwarded-For', '203.0.113.20');
+      expect(res.status).toBe(401);
+    }
+    const blocked = await request(authApp).post('/fail').set('X-Forwarded-For', '203.0.113.20');
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.message).toMatch(/too many failed sign-in attempts/i);
+    expect(blocked.body.retryAfterSeconds).toBeGreaterThan(0);
+    expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(0);
+
+    const other = await request(authApp).post('/fail').set('X-Forwarded-For', '203.0.113.21');
+    expect(other.status).toBe(401);
+  });
+
+  it('is only on the sign-in POSTs, not on passive auth routes', () => {
+    const firstHandler = (method, path) =>
+      authRouter.stack.find((l) => l.route?.path === path && l.route.methods[method]).route.stack[0].handle;
+
+    expect(firstHandler('post', '/google')).toBe(authLimiter);
+    expect(firstHandler('post', '/demo')).toBe(authLimiter);
+    for (const [method, path] of [['get', '/session'], ['get', '/me'], ['post', '/refresh'], ['post', '/logout']]) {
+      expect(firstHandler(method, path)).toBe(sessionLimiter);
+    }
   });
 });

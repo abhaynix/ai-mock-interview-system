@@ -180,12 +180,14 @@ function Auth({ isModal = false }) {
           size="lg"
           onClick={handleGoogleAuth}
           aria-label={isFirebaseConfigured ? "Continue with Google" : "Continue with Demo Account"}
-          className="w-full"
+          // Explicit colours: the themed button text can resolve to white on white
+          // on mobile. Dark text on a white surface stays readable in both themes.
+          className="w-full border-zinc-300 bg-white text-zinc-900 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:ring-zinc-400/40 disabled:border-zinc-200 disabled:bg-zinc-100 disabled:text-zinc-500 dark:border-zinc-300 dark:bg-white dark:text-zinc-900 dark:hover:bg-zinc-100 dark:hover:text-zinc-900 dark:disabled:bg-zinc-200 dark:disabled:text-zinc-600"
         >
           {isFirebaseConfigured ? (
             <FcGoogle className="size-4" aria-hidden="true" />
           ) : (
-            <Sparkles className="size-4" aria-hidden="true" />
+            <Sparkles className="size-4 text-zinc-900" aria-hidden="true" />
           )}
           {isFirebaseConfigured ? "Continue with Google" : "Continue with Demo Account"}
         </Button>
