@@ -9,6 +9,7 @@ import {
   WifiOff,
 } from "lucide-react";
 import { Link, useInRouterContext, useNavigate } from "react-router-dom";
+import { GrainBackground } from "@/components/backdrop";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -105,15 +106,16 @@ export default function ErrorPage({
   return (
     <div
       className={cn(
-        "error-page relative flex flex-1 items-center justify-center px-4 py-16 sm:px-6",
+        "relative flex flex-1 items-center justify-center px-4 py-16 sm:px-6",
         fullScreen && "min-h-screen bg-background text-foreground",
         className,
       )}
     >
+      <GrainBackground fixed />
       <section
         role="alert"
         aria-labelledby="error-page-title"
-        className="error-panel relative z-10 w-full max-w-lg rounded-[var(--radius-lg)] border border-border p-6 text-center animate-in fade-in-0 slide-in-from-bottom-2 duration-300 motion-reduce:animate-none sm:p-10"
+        className="relative z-10 w-full max-w-lg bg-card rounded-[var(--radius-lg)] border border-border p-6 text-center shadow-[var(--shadow-lg)] animate-in fade-in-0 slide-in-from-bottom-2 duration-300 motion-reduce:animate-none sm:p-10"
       >
         <div className="mx-auto flex size-12 items-center justify-center rounded-[var(--radius-md)] border border-border bg-[var(--surface-grouped)] text-primary">
           <Icon className="size-6" strokeWidth={1.75} aria-hidden="true" />

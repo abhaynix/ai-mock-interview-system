@@ -1,113 +1,86 @@
 import { Link } from "react-router-dom";
-import { Mail } from "lucide-react";
+import { Terminal } from "lucide-react";
 import { BsGithub } from "react-icons/bs";
 import { appConfig } from "../config";
-import { Separator } from "@/components/ui/separator";
 
-const navLinks = [
-  { label: "Home", href: "/" },
-  { label: "Dashboard", href: "/dashboard" },
-  { label: "Interview", href: "/interview" },
-  { label: "History", href: "/history" },
+const productLinks = [
+  { label: "Dashboard", to: "/dashboard" },
+  { label: "Interview", to: "/interview" },
+  { label: "History", to: "/history" },
+  { label: "Referrals", to: "/referrals" },
 ];
 
-const legalLinks = [
-  { label: "Privacy Policy", to: "/privacy-policy" },
-  { label: "Terms of Service", to: "/terms-of-service" },
-  { label: "Refund Policy", to: "/refund-policy" },
+const companyLinks = [
   { label: "Connect", to: "/connect" },
+  { label: "Privacy policy", to: "/privacy-policy" },
+  { label: "Terms of service", to: "/terms-of-service" },
+  { label: "Refund policy", to: "/refund-policy" },
 ];
 
 const currentYear = new Date().getFullYear();
 
+function FooterColumn({ title, links }) {
+  return (
+    <nav aria-label={title}>
+      <h2 className="mb-4 text-[13px] font-medium text-muted-foreground">{title}</h2>
+      <ul className="space-y-3">
+        {links.map((link) => (
+          <li key={link.to}>
+            <Link
+              to={link.to}
+              className="link-draw text-[15px] text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              {link.label}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
 function Footer() {
   return (
     <footer className="relative z-10 border-t border-border bg-card" role="contentinfo">
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 md:py-14">
-        <div className="grid grid-cols-1 gap-8 md:grid-cols-2 lg:grid-cols-4 md:gap-12">
-          <div className="space-y-3">
+      <div className="wrap py-12 md:py-16">
+        <div className="grid grid-cols-1 gap-10 md:grid-cols-12">
+          <div className="space-y-4 md:col-span-6">
             <Link
               to="/"
-              aria-label={`${appConfig.brandName} — Back to Home`}
-              className="inline-flex items-center gap-2.5 text-left transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label={`${appConfig.brandName}, back to home`}
+              className="inline-flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <span className="app-brand-mark" aria-hidden="true">
-                {appConfig.brandName.slice(0, 1)}
+              <span className="flex size-8 items-center justify-center rounded-[var(--radius-sm)] bg-foreground text-background">
+                <Terminal className="size-4" aria-hidden="true" />
               </span>
-              <span className="font-heading text-base font-semibold tracking-[-0.015em] text-foreground">
+              <span className="font-heading text-xl font-medium tracking-[-0.02em] text-foreground">
                 {appConfig.brandName}
               </span>
             </Link>
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              Role-tailored AI mock interviews with voice capture, structured scoring, and PDF reports.
+            <p className="max-w-sm text-base leading-relaxed text-muted-foreground">
+              Mock interviews built from your resume, answered by voice or text and scored on a
+              five-part rubric.
             </p>
           </div>
-
-          <nav aria-label="Main navigation">
-            <h3 className="mb-4 text-xs font-semibold tracking-widest text-foreground uppercase">
-              Navigation
-            </h3>
-            <ul className="space-y-2.5">
-              {navLinks.map((link) => (
-                <li key={link.href}>
-                  <Link
-                    to={link.href}
-                    className="text-sm text-muted-foreground transition-colors hover:text-link focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
-
-          <nav aria-label="Legal">
-            <h3 className="mb-4 text-xs font-semibold tracking-widest text-foreground uppercase">
-              Legal
-            </h3>
-            <ul className="space-y-2.5">
-              {legalLinks.map((link) => (
-                <li key={link.to}>
-                  <Link
-                    to={link.to}
-                    className="text-sm text-muted-foreground transition-colors hover:text-link focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    {link.label}
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
-
-          <div>
-            <h3 className="mb-4 text-xs font-semibold tracking-widest text-foreground uppercase">
-              Connect
-            </h3>
-            <div className="flex gap-2.5">
-              <a
-                href="https://github.com/abhaynix/ai-mock-interview-system"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="GitHub"
-                className="flex size-10 items-center justify-center rounded-[var(--radius-sm)] border border-border bg-background text-muted-foreground transition-all hover:border-foreground/30 hover:text-foreground active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <BsGithub className="size-4" aria-hidden="true" />
-              </a>
-              <Link
-                to="/connect"
-                aria-label="Connect & Support"
-                className="flex size-10 items-center justify-center rounded-[var(--radius-sm)] border border-border bg-background text-muted-foreground transition-all hover:border-foreground/30 hover:text-foreground active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <Mail className="size-4" aria-hidden="true" />
-              </Link>
-            </div>
+          <div className="md:col-span-3">
+            <FooterColumn title="Product" links={productLinks} />
+          </div>
+          <div className="md:col-span-3">
+            <FooterColumn title="Company" links={companyLinks} />
           </div>
         </div>
 
-        <Separator className="my-8" />
-
-        <div className="flex flex-wrap items-center justify-between gap-4 text-xs text-muted-foreground">
-          <p>&copy; {currentYear} {appConfig.brandName}. All rights reserved.</p>
+        <div className="mt-12 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6 text-[13px] text-muted-foreground">
+          <p>&copy; {currentYear} {appConfig.brandName}</p>
+          <a
+            href="https://github.com/abhaynix/ai-mock-interview-system"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 items-center gap-2 text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <BsGithub className="size-4" aria-hidden="true" />
+            <span className="link-draw">Source on GitHub</span>
+          </a>
         </div>
       </div>
     </footer>

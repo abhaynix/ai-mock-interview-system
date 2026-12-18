@@ -9,7 +9,7 @@ export function LoadingState({ label = "Loading…", className }) {
       role="status"
       aria-live="polite"
       className={cn(
-        "flex flex-col items-center justify-center gap-3 rounded-[var(--radius-md)] border border-border bg-[var(--surface-elevated)] px-6 py-14 text-center shadow-[var(--shadow-sm)]",
+        "flex flex-col items-center justify-center gap-3 px-6 py-14 text-center",
         className,
       )}
     >
@@ -37,7 +37,7 @@ export function EmptyState({ icon = Inbox, title, description, action, className
   return (
     <div
       className={cn(
-        "flex flex-col items-center justify-center gap-3 rounded-[var(--radius-md)] border border-border bg-[var(--surface-elevated)] px-6 py-14 text-center shadow-[var(--shadow-sm)]",
+        "flex flex-col items-center justify-center gap-3 px-6 py-14 text-center",
         className,
       )}
     >

@@ -167,7 +167,7 @@ function Protected({ sessionReady, children }) {
   const authenticated = useSelector((state) => state.user.isAuthenticated);
   if (!sessionReady) {
     return (
-      <div className="mx-auto w-full max-w-5xl px-5 py-16">
+      <div className="wrap py-16">
         <LoadingState label="Restoring your session…" />
       </div>
     );

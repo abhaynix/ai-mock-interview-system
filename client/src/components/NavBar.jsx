@@ -9,6 +9,7 @@ import {
   Menu,
   Settings,
   ShieldCheck,
+  Terminal,
   User,
   X,
 } from "lucide-react";
@@ -88,15 +89,15 @@ function NavBar() {
   };
 
   const navLinkClass = (path) =>
-    `inline-flex h-8 items-center rounded-[var(--radius-xs)] px-2.5 text-[13px] font-medium tracking-normal transition-colors ${
+    `relative inline-flex h-16 items-center px-3 text-[15px] font-medium transition-colors after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:bg-foreground after:transition-transform after:duration-200 ${
       location.pathname === path
-        ? "bg-[var(--surface-grouped)] text-foreground"
-        : "text-muted-foreground hover:bg-[var(--surface-grouped)]/60 hover:text-foreground"
+        ? "text-foreground after:scale-x-100"
+        : "text-muted-foreground after:scale-x-0 hover:text-foreground hover:after:scale-x-100"
     }`;
 
   return (
-    <header className="glass-surface sticky top-0 z-40 border-b border-border">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:px-6">
+    <header className="sticky top-0 z-40 border-b border-border bg-background">
+      <div className="wrap flex h-16 items-center justify-between gap-4">
 
         {/* Brand and Desktop Navigation */}
         <div className="flex items-center gap-6">
@@ -105,8 +106,8 @@ function NavBar() {
             aria-label={`${appConfig.brandName} — Go to home page`}
             className="flex items-center gap-2.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-[var(--radius-sm)]"
           >
-            <span className="app-brand-mark" aria-hidden="true">
-              {appConfig.brandName.slice(0, 1)}
+            <span className="flex size-8 items-center justify-center rounded-[var(--radius-sm)] bg-foreground text-background">
+              <Terminal className="size-4" aria-hidden="true" />
             </span>
 
             <span className="font-heading text-base font-semibold tracking-[-0.015em] text-foreground">
@@ -117,7 +118,7 @@ function NavBar() {
           {userData && (
             <nav
               aria-label="Primary"
-              className="hidden items-center gap-5 md:flex"
+              className="hidden items-center gap-1 md:flex"
             >
               {navItems.map((item) => (
                 <Link
@@ -170,7 +171,7 @@ function NavBar() {
                   className="w-72 space-y-4 p-4"
                 >
                   <div className="space-y-3">
-                    <p className="font-mono text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                    <p className="font-mono text-[0.6875rem] font-semibold text-muted-foreground">
                       Available credits
                     </p>
 
@@ -335,7 +336,7 @@ function NavBar() {
                   location.pathname === item.to ? "page" : undefined
                 }
                 onClick={() => handleNavigation(item.to)}
-                className={`px-3 py-2.5 text-xs font-semibold tracking-widest uppercase transition-colors ${
+                className={`px-3 py-2.5 text-xs font-semibold transition-colors ${
                   location.pathname === item.to
                     ? "border-l-2 border-primary bg-muted text-foreground"
                     : "text-muted-foreground hover:bg-muted/60 hover:text-foreground"

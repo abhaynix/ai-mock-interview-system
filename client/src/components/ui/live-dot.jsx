@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
  * A pinging mark with a label: "Live" on a class that is running, "Open" on a room. The mark
  * is square, like the rest of the look; the ping stops under reduced motion and the mark stays.
  */
-const liveDotVariants = cva('inline-flex items-center gap-2 text-[0.625rem] font-semibold tracking-widest uppercase select-none', {
+const liveDotVariants = cva('inline-flex items-center gap-2 text-[0.625rem] font-semibold select-none', {
   variants: {
     tone: {
       live: 'text-destructive',

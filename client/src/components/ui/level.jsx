@@ -13,7 +13,7 @@ function Level({
   ...props
 }) {
   return (
-    <span data-slot="level" className={cn('inline-flex items-center gap-1.5 text-[0.625rem] font-semibold tracking-widest uppercase', tones[level], className)} {...props}>
+    <span data-slot="level" className={cn('inline-flex items-center gap-1.5 text-[0.625rem] font-semibold', tones[level], className)} {...props}>
       <span className="size-1.5 bg-current" aria-hidden="true" />
       {level}
     </span>

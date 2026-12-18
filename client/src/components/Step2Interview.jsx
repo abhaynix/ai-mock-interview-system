@@ -1089,7 +1089,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
       : null;
 
   return (
-    <div className="interview-studio mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+    <div className="wrap py-6 sm:py-8">
       <div className="grid gap-6 lg:grid-cols-[340px_1fr] lg:items-start">
         {/* Left column: AI interviewer & session telemetry */}
         <aside className="space-y-4">

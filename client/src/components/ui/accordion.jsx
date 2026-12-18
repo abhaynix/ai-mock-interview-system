@@ -29,7 +29,7 @@ function AccordionTrigger({
       <AccordionTriggerPrimitive
         data-slot="accordion-trigger"
         className={cn(
-          'group/accordion-trigger flex flex-1 items-center justify-between gap-4 py-4 text-left text-xs font-semibold tracking-wider uppercase outline-none hover:text-foreground/80 focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:opacity-50',
+          'group/accordion-trigger flex flex-1 items-center justify-between gap-4 py-4 text-left text-xs font-semibold outline-none hover:text-foreground/80 focus-visible:ring-2 focus-visible:ring-ring/30 disabled:pointer-events-none disabled:opacity-50',
           className,
         )}
         {...props}

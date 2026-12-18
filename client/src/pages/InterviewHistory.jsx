@@ -112,7 +112,7 @@ export default function InterviewHistory() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-10 space-y-6">
+    <div className="wrap py-8 sm:py-10 space-y-6">
       <PageHeader
         kicker="Your practice"
         title="Interview history"

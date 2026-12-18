@@ -56,7 +56,7 @@ function InterviewTrendChart({ series7d = [], series30d = [] }) {
     >
       <div className="flex flex-col gap-4 border-b border-border pb-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="font-mono text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+          <p className="font-mono text-[0.6875rem] font-semibold text-muted-foreground">
             Interview Activity · UTC Daily
           </p>
           <div className="mt-1.5 flex flex-wrap items-baseline gap-x-4 gap-y-1">
@@ -130,7 +130,7 @@ function InterviewTrendChart({ series7d = [], series30d = [] }) {
           ) : (
             <span>Hover or focus any day bar for exact counts.</span>
           )}
-          <span className="font-mono text-[0.6875rem] uppercase tracking-[0.12em]">
+          <span className="font-mono text-[0.6875rem]">
             Window: {range === "30d" ? "Last 30d" : "Last 7d"}
           </span>
         </div>

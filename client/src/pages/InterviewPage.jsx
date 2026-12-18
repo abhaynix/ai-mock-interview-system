@@ -88,7 +88,7 @@ function InterviewPage() {
 
   if (restoring) {
     return (
-      <div className="mx-auto w-full max-w-5xl px-4 py-16 sm:px-6">
+      <div className="wrap py-16">
         <LoadingState label="Restoring your active interview session…" />
       </div>
     );
@@ -98,7 +98,7 @@ function InterviewPage() {
     <div className="flex-1 bg-background">
       {/* Compact step indicator */}
       <div className="glass-surface border-b border-border">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+        <div className="wrap flex items-center justify-between gap-4 py-3">
           <ol
             aria-label="Interview progress"
             className="flex items-center gap-4 sm:gap-8"
