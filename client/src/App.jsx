@@ -10,6 +10,7 @@ import { setUserData } from "./redux/userSlice";
 import ErrorBoundary from "./components/ErrorBoundary.jsx";
 import AdminRoute from "./components/AdminRoute.jsx";
 import useActivityHeartbeat from "./hooks/useActivityHeartbeat.js";
+import useRouteSeo from "./seo/useRouteSeo.js";
 import { captureReferralFromSearch } from "./utils/referral";
 import { UiSounds } from "@/components/sound-toggle";
 import { LoadingState } from "@/components/shared/StateBlocks";
@@ -43,6 +44,7 @@ function App() {
   const [sessionReady, setSessionReady] = useState(false);
 
   useActivityHeartbeat();
+  useRouteSeo();
 
   useEffect(() => {
     captureReferralFromSearch(location.search);

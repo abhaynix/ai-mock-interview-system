@@ -3,20 +3,61 @@
 
 <head>
   <meta charset="UTF-8" />
-  <link rel="icon" type="image/svg+xml" href="/img1.png" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="apple-touch-icon" href="/favicon.png" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <script>
     // Apply the saved (or system) theme before first paint to avoid a flash
     (function(){try{var r=document.documentElement,v=localStorage.getItem('theme'),d=v==='dark'||(v!=='light'&&window.matchMedia('(prefers-color-scheme: dark)').matches),m=d?'dark':'light';r.classList.remove('light','dark');r.classList.add(m);r.style.colorScheme=m}catch(e){}})();
   </script>
-  <title>PrepVisor — AI Mock Interview Platform</title>
-  <meta name="description" content="AI-powered mock interview platform with role-based questions, real-time evaluation, resume analysis, and performance tracking." />
-  <meta property="og:title" content="PrepVisor — AI Mock Interview Platform" />
-  <meta property="og:description" content="AI-powered mock interview platform with role-based questions, real-time evaluation, resume analysis, and performance tracking." />
+
+  <!--
+    Double-underscore placeholders in this block are filled at build time by client/seo-plugin.js
+    (site URL from VITE_SITE_URL). Per-route title, description, canonical and
+    robots are kept in sync at runtime by src/seo/useRouteSeo.js.
+  -->
+  <title>__TITLE__</title>
+  <meta name="description" content="__DESCRIPTION__" />
+  <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="canonical" href="__CANONICAL__" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="__BRAND__" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:title" content="__TITLE__" />
+  <meta property="og:description" content="__DESCRIPTION__" />
+  <meta property="og:url" content="__CANONICAL__" />
+  <meta property="og:image" content="__OG_IMAGE__" />
+  <meta property="og:image:width" content="__OG_IMAGE_WIDTH__" />
+  <meta property="og:image:height" content="__OG_IMAGE_HEIGHT__" />
+  <meta property="og:image:alt" content="__BRAND__: mock interviews built from your resume" />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="__TITLE__" />
+  <meta name="twitter:description" content="__DESCRIPTION__" />
+  <meta name="twitter:image" content="__OG_IMAGE__" />
+
+  <link rel="alternate" type="text/plain" href="/llms.txt" title="llms.txt" />
+  <script type="application/ld+json">__JSON_LD__</script>
 </head>
 
 <body>
   <div id="root"></div>
+  <!--
+    Crawlers and assistants that do not run JavaScript only see this. It repeats
+    the Home page facts (same copy as src/seo/siteSeo.js and the Home FAQ).
+  -->
+  <noscript>
+    <main>
+      <h1>__BRAND__: mock interviews built from your resume</h1>
+      <p>__DESCRIPTION__</p>
+      <p>Upload a PDF resume, answer five timed questions about your own projects by voice or text, and get a report that scores every answer out of ten on technical accuracy, relevance, completeness, communication and confidence. New accounts start with 100 free credits and a session uses 50.</p>
+      <h2>Frequently asked questions</h2>
+      __NOSCRIPT_FAQ__
+      <p>This site needs JavaScript to run an interview. <a href="/privacy-policy">Privacy policy</a> · <a href="/terms-of-service">Terms of service</a> · <a href="/refund-policy">Refund policy</a> · <a href="/connect">Connect</a></p>
+    </main>
+  </noscript>
   <script type="module" src="/src/main.jsx"></script>
 </body>
 
