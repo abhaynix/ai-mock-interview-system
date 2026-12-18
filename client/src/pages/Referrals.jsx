@@ -43,7 +43,7 @@ function SignInCard() {
   return (
     <Card>
       <CardHeader className="space-y-1.5">
-        <p className="font-mono text-[0.6875rem] font-semibold tracking-[0.16em] text-primary uppercase">
+        <p className="font-mono text-[0.6875rem] font-semibold text-primary">
           {invited ? "You've been invited" : "Sign in to continue"}
         </p>
         <CardTitle>{invited ? "Claim your bonus credits" : "Get your referral link"}</CardTitle>
@@ -222,7 +222,7 @@ export default function Referrals({ sessionReady = true }) {
   };
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-10 space-y-8">
+    <div className="wrap py-8 sm:py-10 space-y-8">
       <PageHeader
         kicker="Invite & earn"
         title="Referrals"
@@ -249,7 +249,7 @@ export default function Referrals({ sessionReady = true }) {
           {/* Referral Link & Code Sharing */}
           <Card>
             <CardHeader className="space-y-1.5">
-              <p className="font-mono text-[0.6875rem] font-semibold tracking-[0.16em] text-primary uppercase">
+              <p className="font-mono text-[0.6875rem] font-semibold text-primary">
                 Invite friends
               </p>
               <CardTitle>Your referral link</CardTitle>
@@ -298,10 +298,10 @@ export default function Referrals({ sessionReady = true }) {
 
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4">
                     <div className="flex flex-wrap items-center gap-2.5">
-                      <span className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                      <span className="text-xs font-semibold text-muted-foreground">
                         Your referral code
                       </span>
-                      <span className="border border-border bg-background px-2.5 py-1 font-mono text-sm font-semibold tracking-widest text-foreground">
+                      <span className="border border-border bg-background px-2.5 py-1 font-mono text-sm font-semibold text-foreground">
                         {referralCode}
                       </span>
                       <Badge variant="secondary" className="gap-1.5 font-mono text-[0.6875rem]">
@@ -447,7 +447,7 @@ export default function Referrals({ sessionReady = true }) {
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-left text-sm">
                     <thead>
-                      <tr className="border-b border-border text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                      <tr className="border-b border-border text-xs font-semibold text-muted-foreground">
                         <th className="py-3 pr-4">Referred user</th>
                         <th className="py-3 pr-4">Registration date</th>
                         <th className="py-3 pr-4">Status</th>

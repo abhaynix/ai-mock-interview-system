@@ -11,7 +11,7 @@ function AdminRoute({ sessionReady, children }) {
 
   if (!sessionReady) {
     return (
-      <div className="mx-auto w-full max-w-5xl px-5 py-16">
+      <div className="wrap py-16">
         <LoadingState label="Verifying administrator access…" />
       </div>
     );

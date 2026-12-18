@@ -272,7 +272,7 @@ function Step1SetUp({ onStart }) {
     !loading;
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-10">
+    <div className="wrap py-8 sm:py-10">
       <div className="grid gap-6 lg:grid-cols-[1fr_320px] lg:items-start">
         {/* Main configuration form */}
         <Card>
@@ -512,7 +512,7 @@ function Step1SetUp({ onStart }) {
                         className={`size-4 ${selected ? "text-primary" : "text-muted-foreground"}`}
                         aria-hidden="true"
                       />
-                      <span className="text-xs font-semibold tracking-wider text-foreground uppercase">
+                      <span className="text-xs font-semibold text-foreground">
                         {m.label}
                       </span>
                       <span className="text-xs text-muted-foreground">{m.hint}</span>
@@ -524,7 +524,7 @@ function Step1SetUp({ onStart }) {
 
             {analysisStatus === "success" && analysisResult && (
               <div className="border border-border bg-muted/40 p-4 space-y-3">
-                <p className="text-xs font-semibold tracking-wider text-foreground uppercase">
+                <p className="text-xs font-semibold text-foreground">
                   Extracted from resume
                 </p>
                 {analysisResult.projects?.length > 0 && (

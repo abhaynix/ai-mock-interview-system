@@ -30,7 +30,7 @@ export function SoundToggle({
       aria-pressed={on}
       aria-label={on ? 'Sound on. Turn sound and haptics off' : 'Sound off. Turn sound and haptics on'}
       className={cn(
-        'group inline-flex h-8 items-center gap-2.5 font-mono text-[0.6875rem] font-medium tracking-[0.14em] text-foreground uppercase outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        'group inline-flex h-8 items-center gap-2.5 font-mono text-[0.6875rem] font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring',
         className,
       )}
     >

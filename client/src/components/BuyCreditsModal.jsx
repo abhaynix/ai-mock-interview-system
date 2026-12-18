@@ -141,7 +141,7 @@ export default function BuyCreditsModal({ onClose }) {
           email: user?.email || "",
         },
         theme: {
-          color: "#ea580c",
+          color: "#08090a",
         },
         modal: {
           ondismiss: () => {

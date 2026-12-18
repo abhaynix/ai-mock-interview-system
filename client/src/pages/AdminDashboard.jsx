@@ -302,7 +302,7 @@ function AdminDashboard() {
       : 0;
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6 px-4 py-8 sm:px-6 sm:py-10">
+    <div className="wrap space-y-6 py-8 sm:py-10">
       <PageHeader
         kicker="Administrator Operations"
         title="Admin Panel"
@@ -344,7 +344,7 @@ function AdminDashboard() {
           <div className="border-b border-r border-border p-4 lg:border-b-0">
             <div className="flex items-center gap-1.5">
               <span className="size-2 rounded-full bg-emerald-500" />
-              <p className="font-mono text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+              <p className="font-mono text-[0.6875rem] font-semibold text-muted-foreground">
                 Active Now
               </p>
             </div>
@@ -357,7 +357,7 @@ function AdminDashboard() {
           </div>
 
           <div className="border-b border-border p-4 sm:border-r lg:border-b-0">
-            <p className="font-mono text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+            <p className="font-mono text-[0.6875rem] font-semibold text-muted-foreground">
               Total Users
             </p>
             <p className="mt-2 font-mono text-2xl font-semibold leading-none tabular-nums text-foreground">
@@ -369,7 +369,7 @@ function AdminDashboard() {
           </div>
 
           <div className="border-b border-r border-border p-4 lg:border-b-0">
-            <p className="font-mono text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+            <p className="font-mono text-[0.6875rem] font-semibold text-muted-foreground">
               Today (UTC)
             </p>
             <p className="mt-2 font-mono text-2xl font-semibold leading-none tabular-nums text-foreground">
@@ -381,7 +381,7 @@ function AdminDashboard() {
           </div>
 
           <div className="border-b border-border p-4 sm:border-r lg:border-b-0">
-            <p className="font-mono text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+            <p className="font-mono text-[0.6875rem] font-semibold text-muted-foreground">
               Last 24h
             </p>
             <p className="mt-2 font-mono text-2xl font-semibold leading-none tabular-nums text-foreground">
@@ -393,7 +393,7 @@ function AdminDashboard() {
           </div>
 
           <div className="border-r border-border p-4">
-            <p className="font-mono text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+            <p className="font-mono text-[0.6875rem] font-semibold text-muted-foreground">
               Last 7 Days
             </p>
             <p className="mt-2 font-mono text-2xl font-semibold leading-none tabular-nums text-foreground">
@@ -405,7 +405,7 @@ function AdminDashboard() {
           </div>
 
           <div className="p-4">
-            <p className="font-mono text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+            <p className="font-mono text-[0.6875rem] font-semibold text-muted-foreground">
               Last 30 Days
             </p>
             <p className="mt-2 font-mono text-2xl font-semibold leading-none tabular-nums text-foreground">
@@ -438,7 +438,7 @@ function AdminDashboard() {
               role="tab"
               aria-selected={active}
               onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex items-center gap-2 border-b-2 pb-3 pt-1 text-xs font-semibold tracking-widest uppercase transition-colors ${
+              className={`inline-flex items-center gap-2 border-b-2 pb-3 pt-1 text-xs font-semibold transition-colors ${
                 active
                   ? "border-primary text-foreground"
                   : "border-transparent text-muted-foreground hover:text-foreground"
@@ -471,7 +471,7 @@ function AdminDashboard() {
                 >
                   <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-4">
                     <div>
-                      <p className="font-mono text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                      <p className="font-mono text-[0.6875rem] font-semibold text-muted-foreground">
                         Adoption &amp; Completion
                       </p>
                       <h2 className="mt-1 font-montserrat text-base font-semibold text-foreground">
@@ -532,7 +532,7 @@ function AdminDashboard() {
               >
                 <div className="flex items-start justify-between gap-3 border-b border-border pb-4">
                   <div className="min-w-0">
-                    <p className="font-mono text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                    <p className="font-mono text-[0.6875rem] font-semibold text-muted-foreground">
                       Live Presence · 15s
                     </p>
                     <h2 className="mt-1 font-montserrat text-base font-semibold text-foreground">
@@ -685,7 +685,7 @@ function AdminDashboard() {
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] border-collapse text-left text-sm">
                 <thead>
-                  <tr className="border-b border-border bg-muted/40 font-mono text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                  <tr className="border-b border-border bg-muted/40 font-mono text-[0.6875rem] font-semibold text-muted-foreground">
                     <th className="px-4 py-3">User</th>
                     <th className="px-4 py-3">Status &amp; Activity</th>
                     <th className="px-4 py-3 text-right">Credits</th>
@@ -732,7 +732,7 @@ function AdminDashboard() {
                               </span>
                               {(user.role === "admin" ||
                                 user.role === "superadmin") && (
-                                <span className="font-mono text-[0.625rem] font-semibold tracking-[0.12em] text-primary uppercase">
+                                <span className="font-mono text-[0.625rem] font-semibold text-primary">
                                   Admin
                                 </span>
                               )}
@@ -861,7 +861,7 @@ function AdminDashboard() {
             <div className="overflow-x-auto">
               <table className="w-full min-w-[740px] border-collapse text-left text-sm">
                 <thead>
-                  <tr className="border-b border-border bg-muted/40 font-mono text-[0.6875rem] font-semibold tracking-[0.14em] text-muted-foreground uppercase">
+                  <tr className="border-b border-border bg-muted/40 font-mono text-[0.6875rem] font-semibold text-muted-foreground">
                     <th className="px-4 py-3">Timestamp</th>
                     <th className="px-4 py-3">Admin</th>
                     <th className="px-4 py-3">Action</th>

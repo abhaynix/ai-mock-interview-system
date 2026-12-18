@@ -65,7 +65,7 @@ export default function Step3Report({
 
   if (loading) {
     return (
-      <div className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6">
+      <div className="wrap py-12">
         <LoadingState label="Loading interview report…" />
       </div>
     );
@@ -73,7 +73,7 @@ export default function Step3Report({
 
   if (error) {
     return (
-      <div className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6">
+      <div className="wrap py-12">
         <ErrorState
           title="Report unavailable"
           message={error}
@@ -92,7 +92,7 @@ export default function Step3Report({
 
   if (!report) {
     return (
-      <div className="mx-auto w-full max-w-5xl px-4 py-12 sm:px-6">
+      <div className="wrap py-12">
         <EmptyState
           title="No report data"
           description="Complete an interview to see its detailed results."
@@ -184,7 +184,7 @@ export default function Step3Report({
   };
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-10 space-y-8">
+    <div className="wrap py-8 sm:py-10 space-y-8">
       <PageHeader
         kicker="Interview report"
         title={report.role || interviewData?.role || "Interview Results"}
@@ -257,7 +257,7 @@ export default function Step3Report({
 
       {/* Performance breakdown */}
       <section aria-label="Performance breakdown" className="space-y-4">
-        <h2 className="text-xs font-semibold tracking-widest text-muted-foreground uppercase">
+        <h2 className="text-xs font-semibold text-muted-foreground">
           Performance breakdown
         </h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -379,7 +379,7 @@ export default function Step3Report({
                         <Badge variant="outline" className="font-mono tabular-nums">
                           {item.score == null ? "N/A" : `${item.score}/10`}
                         </Badge>
-                        <span className="font-semibold tracking-wider text-link uppercase">
+                        <span className="font-semibold text-link">
                           {isExpanded ? "Hide" : "Review"}
                         </span>
                       </div>
@@ -388,7 +388,7 @@ export default function Step3Report({
                     {isExpanded && (
                       <div className="mt-4 space-y-3 text-sm leading-relaxed text-muted-foreground">
                         <div className="border border-border bg-muted/40 p-4 text-foreground whitespace-pre-wrap">
-                          <span className="block mb-1 text-[0.6875rem] font-semibold tracking-widest text-muted-foreground uppercase">
+                          <span className="block mb-1 text-[0.6875rem] font-semibold text-muted-foreground">
                             Your answer
                           </span>
                           {item.answer || "No answer provided"}
@@ -422,7 +422,7 @@ export default function Step3Report({
 
                         {item.suggestedAnswer && (
                           <div className="border-l-2 border-primary bg-accent/30 p-4">
-                            <p className="text-xs font-semibold tracking-wider text-foreground uppercase">
+                            <p className="text-xs font-semibold text-foreground">
                               Suggested improved answer
                             </p>
                             <p className="mt-1.5 text-sm text-foreground">

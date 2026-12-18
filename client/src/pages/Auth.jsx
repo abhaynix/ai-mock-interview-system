@@ -125,15 +125,11 @@ function Auth({ isModal = false }) {
       </div>
 
       <div className="space-y-2">
-        <p className="text-xs font-medium text-primary">
-          Account access
-        </p>
         <h1 className="font-heading text-2xl font-semibold tracking-[-0.022em] text-foreground">
           Sign in to continue
         </h1>
         <p className="text-sm leading-relaxed text-muted-foreground">
-          Start AI-powered mock interviews, track your progress, and review detailed performance
-          reports.
+          Sign in to start a mock interview, keep your history and read your reports.
         </p>
       </div>
 

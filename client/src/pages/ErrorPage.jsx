@@ -115,7 +115,7 @@ export default function ErrorPage({
       <section
         role="alert"
         aria-labelledby="error-page-title"
-        className="glass-surface relative z-10 w-full max-w-lg rounded-[var(--radius-lg)] border border-border p-6 text-center shadow-[var(--shadow-lg)] animate-in fade-in-0 slide-in-from-bottom-2 duration-300 motion-reduce:animate-none sm:p-10"
+        className="relative z-10 w-full max-w-lg bg-card rounded-[var(--radius-lg)] border border-border p-6 text-center shadow-[var(--shadow-lg)] animate-in fade-in-0 slide-in-from-bottom-2 duration-300 motion-reduce:animate-none sm:p-10"
       >
         <div className="mx-auto flex size-12 items-center justify-center rounded-[var(--radius-md)] border border-border bg-[var(--surface-grouped)] text-primary">
           <Icon className="size-6" strokeWidth={1.75} aria-hidden="true" />

@@ -92,7 +92,7 @@ export default function AccountSettings() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 sm:py-10 space-y-6">
+    <div className="wrap wrap-narrow py-8 sm:py-10 space-y-6">
       <PageHeader
         kicker="Account"
         title="Account Settings"
@@ -108,7 +108,7 @@ export default function AccountSettings() {
         <CardContent className="pt-6">
           <dl className="grid gap-5 sm:grid-cols-2">
             <div>
-              <dt className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+              <dt className="text-xs font-semibold text-muted-foreground">
                 Signed in as
               </dt>
               <dd className="mt-1.5 text-sm font-medium text-foreground truncate">
@@ -119,7 +119,7 @@ export default function AccountSettings() {
               </dd>
             </div>
             <div>
-              <dt className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+              <dt className="text-xs font-semibold text-muted-foreground">
                 Available credits
               </dt>
               <dd className="mt-1.5 font-mono text-xl font-semibold tabular-nums text-foreground">
@@ -148,7 +148,7 @@ export default function AccountSettings() {
 
           <dl className="grid gap-6 sm:grid-cols-3">
             <div>
-              <dt className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+              <dt className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
                 <Users className="size-3.5 text-primary" aria-hidden="true" />
                 Referred users
               </dt>
@@ -160,7 +160,7 @@ export default function AccountSettings() {
               </dd>
             </div>
             <div>
-              <dt className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+              <dt className="text-xs font-semibold text-muted-foreground">
                 Credits earned
               </dt>
               <dd
@@ -171,7 +171,7 @@ export default function AccountSettings() {
               </dd>
             </div>
             <div>
-              <dt className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+              <dt className="text-xs font-semibold text-muted-foreground">
                 Reward each
               </dt>
               <dd className="mt-1.5 font-mono text-2xl font-semibold tabular-nums text-foreground">

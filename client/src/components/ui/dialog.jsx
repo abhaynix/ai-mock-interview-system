@@ -60,7 +60,7 @@ function DialogContent({
       <DialogOverlay />
       <DialogContentPrimitive
         className={cn(
-          'glass-surface fixed top-1/2 left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 rounded-[var(--radius-lg)] border border-border p-6 text-sm text-popover-foreground shadow-[var(--shadow-lg)] outline-none sm:max-w-md',
+          'fixed top-1/2 bg-popover left-1/2 z-50 grid w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-6 rounded-[var(--radius-lg)] border border-border p-6 text-sm text-popover-foreground shadow-[var(--shadow-lg)] outline-none sm:max-w-md',
           className,
         )}
         {...props}

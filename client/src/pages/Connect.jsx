@@ -47,7 +47,7 @@ export default function Connect() {
     >
       <dl className="grid gap-6 sm:grid-cols-[1.45fr_1fr_0.85fr] border-b border-border pb-6">
         <div className="min-w-0">
-          <dt className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+          <dt className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
             <Mail className="size-3.5 text-primary" aria-hidden="true" />
             Support Email
           </dt>
@@ -59,7 +59,7 @@ export default function Connect() {
         </div>
 
         <div>
-          <dt className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+          <dt className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
             <Clock className="size-3.5 text-primary" aria-hidden="true" />
             Response Window
           </dt>
@@ -70,7 +70,7 @@ export default function Connect() {
         </div>
 
         <div>
-          <dt className="flex items-center gap-1.5 text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+          <dt className="flex items-center gap-1.5 text-xs font-semibold text-muted-foreground">
             <MapPin className="size-3.5 text-primary" aria-hidden="true" />
             Location
           </dt>
@@ -87,7 +87,7 @@ export default function Connect() {
             >
               <div>
                 <topic.icon className="size-4 text-primary" aria-hidden="true" />
-                <h3 className="mt-2.5 text-xs font-semibold tracking-wider text-foreground uppercase">
+                <h3 className="mt-2.5 text-xs font-semibold text-foreground">
                   {topic.title}
                 </h3>
                 <p className="mt-1.5 text-xs leading-relaxed text-muted-foreground">

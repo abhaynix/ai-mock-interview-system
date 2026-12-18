@@ -227,7 +227,7 @@ export default function Profile() {
   };
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 sm:py-10 space-y-6">
+    <div className="wrap wrap-narrow py-8 sm:py-10 space-y-6">
       <PageHeader
         kicker="Account"
         title="Profile"
@@ -457,7 +457,7 @@ export default function Profile() {
         <CardContent>
           <dl className="grid gap-5 sm:grid-cols-2">
             <div>
-              <dt className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+              <dt className="text-xs font-semibold text-muted-foreground">
                 Available credits
               </dt>
               <dd className="mt-1.5 font-mono text-lg font-semibold tabular-nums text-foreground">
@@ -465,7 +465,7 @@ export default function Profile() {
               </dd>
             </div>
             <div>
-              <dt className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+              <dt className="text-xs font-semibold text-muted-foreground">
                 Account role
               </dt>
               <dd className="mt-1.5 text-sm font-medium capitalize text-foreground">
@@ -473,7 +473,7 @@ export default function Profile() {
               </dd>
             </div>
             <div>
-              <dt className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+              <dt className="text-xs font-semibold text-muted-foreground">
                 Member since
               </dt>
               <dd className="mt-1.5 font-mono text-sm text-foreground">
@@ -481,7 +481,7 @@ export default function Profile() {
               </dd>
             </div>
             <div>
-              <dt className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+              <dt className="text-xs font-semibold text-muted-foreground">
                 Last sign in
               </dt>
               <dd className="mt-1.5 font-mono text-sm text-foreground">
@@ -506,7 +506,7 @@ export default function Profile() {
           ) : stats ? (
             <div className="grid gap-4 sm:grid-cols-3">
               <div>
-                <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                <p className="text-xs font-semibold text-muted-foreground">
                   Total started
                 </p>
                 <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-foreground">
@@ -514,7 +514,7 @@ export default function Profile() {
                 </p>
               </div>
               <div>
-                <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                <p className="text-xs font-semibold text-muted-foreground">
                   Completed
                 </p>
                 <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-foreground">
@@ -522,7 +522,7 @@ export default function Profile() {
                 </p>
               </div>
               <div>
-                <p className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
+                <p className="text-xs font-semibold text-muted-foreground">
                   Average score
                 </p>
                 <p className="mt-1 font-mono text-2xl font-semibold tabular-nums text-foreground">
@@ -536,7 +536,7 @@ export default function Profile() {
 
           <Separator />
 
-          <div className="flex flex-wrap gap-6 text-xs font-semibold tracking-wider uppercase">
+          <div className="flex flex-wrap gap-6 text-xs font-semibold">
             <Link to="/history" className="text-link hover:underline">
               View interview history
             </Link>

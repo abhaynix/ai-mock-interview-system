@@ -1,7 +1,7 @@
 import { cn } from "@/lib/utils";
 
 /**
- * Consistent Masterji page header with tracked uppercase kicker,
+ * Consistent Masterji page header with tracked kicker,
  * Montserrat heading, optional subtitle, and right-aligned actions.
  */
 export function PageHeader({ kicker, title, description, actions, className }) {

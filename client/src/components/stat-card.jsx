@@ -70,7 +70,7 @@ export function StatCard({
                 {badge.icon}
                 <span>{badge.value}</span>
               </div>
-              <span className="mt-1 whitespace-nowrap text-[0.625rem] font-semibold uppercase tracking-wider text-muted-foreground">
+              <span className="mt-1 whitespace-nowrap text-[0.625rem] font-semibold text-muted-foreground">
                 {badge.label}
               </span>
             </div>

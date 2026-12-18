@@ -30,7 +30,7 @@ export default function LegalPageLayout({ kicker, title, summary, activePath, ch
   }, [activePath]);
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-4 py-10 sm:px-6 space-y-6">
+    <div className="wrap wrap-narrow py-10 space-y-6">
       <PageHeader
         kicker={kicker}
         title={title}
@@ -51,7 +51,7 @@ export default function LegalPageLayout({ kicker, title, summary, activePath, ch
 
         <nav
           aria-label="Legal and support pages"
-          className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-semibold tracking-wider uppercase"
+          className="flex flex-wrap items-center gap-x-6 gap-y-2 text-xs font-semibold"
         >
           {LEGAL_NAV.map((item) => (
             <Link

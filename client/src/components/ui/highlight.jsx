@@ -3,7 +3,7 @@ import * as React from 'react'
 import { cn } from '@/lib/utils'
 
 /**
- * The phrase a sentence turns on: full ink, a little heavier, with an orange line under it.
+ * The phrase a sentence turns on: full ink, a little heavier, with a line under it.
  * One per paragraph, so the eye finds the point without the page shouting.
  */
 function Highlight({
