@@ -57,13 +57,30 @@ export function isAdminEmail(email, raw = resolveConfiguredAdminEmails()) {
   return getAdminEmailSet(raw).has(normalized);
 }
 
+// Env files and Docker/Compose often keep the surrounding quotes, and many
+// dashboards store the key with literal "\\n" instead of newlines.
+export function normalizePrivateKey(raw) {
+  if (typeof raw !== "string") return "";
+  let key = raw.trim();
+  if (
+    key.length > 1 &&
+    ((key.startsWith('"') && key.endsWith('"')) || (key.startsWith("'") && key.endsWith("'")))
+  ) {
+    key = key.slice(1, -1);
+  }
+  return key.replace(/\\n/g, "\n").trim();
+}
+
 function getAdminAuth() {
   if (!getApps().length) {
-    const projectId = process.env.FIREBASE_PROJECT_ID;
-    const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
-    const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, "\n");
+    const projectId = process.env.FIREBASE_PROJECT_ID?.trim();
+    const clientEmail = process.env.FIREBASE_CLIENT_EMAIL?.trim();
+    const privateKey = normalizePrivateKey(process.env.FIREBASE_PRIVATE_KEY);
     if (!projectId || !clientEmail || !privateKey) {
       throw new Error("Firebase Admin SDK is not configured.");
+    }
+    if (!/-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(privateKey)) {
+      throw new Error("FIREBASE_PRIVATE_KEY is not a PEM private key.");
     }
     initializeApp({
       credential: cert({ projectId, clientEmail, privateKey }),
@@ -71,6 +88,49 @@ function getAdminAuth() {
   }
   return getAuth();
 }
+
+// verifyIdToken fails either because the token is bad (the caller's problem)
+// or because Google/our credentials are unreachable (ours). Only the former
+// may be reported as 401; anything unreachable must not tell users their login
+// is wrong.
+const FIREBASE_INFRA_CODES = new Set([
+  "app/network-error",
+  "app/invalid-credential",
+  "auth/internal-error",
+  "auth/invalid-credential",
+  "auth/insufficient-permission",
+  "auth/network-request-failed",
+]);
+const NETWORK_ERROR_CODES = new Set(["ECONNRESET", "ENOTFOUND", "ETIMEDOUT", "EAI_AGAIN", "ECONNREFUSED"]);
+
+export function classifyVerifyError(err) {
+  const code = String(err?.code || err?.errorInfo?.code || "");
+  if (code === "auth/id-token-expired") {
+    return { status: 401, message: "Your sign-in expired. Please try again." };
+  }
+  if (FIREBASE_INFRA_CODES.has(code) || NETWORK_ERROR_CODES.has(code)) {
+    return { status: 503, message: "Sign-in service is temporarily unavailable. Please try again." };
+  }
+  return { status: 401, message: "Authentication failed. Please try signing in again." };
+}
+
+const DB_UNAVAILABLE_CODES = new Set(["P1001", "P1002", "P1008", "P1017", "P2024"]);
+
+function isUniqueViolation(err, ...fragments) {
+  if (err?.code !== "P2002") return false;
+  const target = String(err?.meta?.target || "");
+  return fragments.some((fragment) => target.includes(fragment));
+}
+
+function authFailure(res, error, label) {
+  console.error(`${label}:`, error?.code || error?.name, error?.message);
+  if (DB_UNAVAILABLE_CODES.has(error?.code)) {
+    return res.status(503).json({ message: "Service temporarily unavailable. Please try again." });
+  }
+  return res.status(500).json({ message: "Authentication failed. Please try again." });
+}
+
+const DEACTIVATED_MESSAGE = "This account has been deactivated.";
 
 const hashToken = (token) =>
   crypto.createHash("sha256").update(token).digest("hex");
@@ -107,12 +167,159 @@ function clearAuthCookies(res) {
   res.clearCookie("deviceId", cookieOpts);
 }
 
+// Creates the account and its welcome credit atomically. A referral code never
+// takes part in this transaction, so it can never block signup.
+async function createNewUser({ email, firebaseUid, firebaseName, firebasePicture, role }) {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      const now = new Date();
+      return await prisma.$transaction(async (tx) => {
+        const created = await tx.user.create({
+          data: {
+            name: firebaseName || email.split("@")[0],
+            email,
+            profileImage: firebasePicture || "",
+            firebaseUid: firebaseUid || null,
+            role,
+            isActive: true,
+            credits: DEFAULT_INITIAL_CREDITS,
+            referralCode: generateReferralCode(),
+            referralCodeExpiresAt: getReferralCodeExpiryDate(now),
+            referredById: null,
+            lastLoginAt: now,
+            lastActiveAt: now,
+          },
+        });
+
+        await tx.creditTransaction.create({
+          data: {
+            userId: created.id,
+            amount: DEFAULT_INITIAL_CREDITS,
+            transactionType: "initial_grant",
+            description: "Welcome credit grant",
+            idempotencyKey: `initial-grant:${created.id}`,
+          },
+        });
+
+        return created;
+      });
+    } catch (err) {
+      // Rare collision of the random referral code: just draw another one
+      if (isUniqueViolation(err, "referral_code") && attempt < 4) continue;
+      throw err;
+    }
+  }
+  throw new Error("Could not allocate a unique referral code.");
+}
+
+// Best effort. Any problem (bad, expired or own code, concurrent use, DB error)
+// leaves the new user exactly as created.
+async function applyReferralBonus(newUser, rawReferralCode) {
+  const code = normalizeReferralCode(rawReferralCode);
+  if (!code) return { user: newUser, granted: false };
+
+  try {
+    const now = new Date();
+    return await prisma.$transaction(async (tx) => {
+      const referrer = await tx.user.findFirst({
+        where: {
+          referralCode: { equals: code, mode: "insensitive" },
+          isActive: { not: false },
+          OR: [{ referralCodeExpiresAt: null }, { referralCodeExpiresAt: { gt: now } }],
+        },
+        select: { id: true, email: true, referralCode: true },
+      });
+
+      if (!referrer || isSelfReferral(referrer.email, newUser.email)) {
+        return { user: newUser, granted: false };
+      }
+
+      const consumed = await tx.user.updateMany({
+        where: {
+          id: referrer.id,
+          referralCode: referrer.referralCode,
+          isActive: { not: false },
+          OR: [{ referralCodeExpiresAt: null }, { referralCodeExpiresAt: { gt: now } }],
+        },
+        data: {
+          referralCode: null,
+          referralCodeExpiresAt: null,
+          referralCount: { increment: 1 },
+          credits: { increment: REFERRAL_BONUS_CREDITS },
+        },
+      });
+      if (consumed.count !== 1) return { user: newUser, granted: false };
+
+      const updated = await tx.user.update({
+        where: { id: newUser.id },
+        data: {
+          credits: { increment: REFERRAL_BONUS_CREDITS },
+          referredById: referrer.id,
+        },
+      });
+
+      const referralRecord = await tx.referral.create({
+        data: {
+          referrerUserId: referrer.id,
+          referredUserId: newUser.id,
+          referralCodeUsed: referrer.referralCode || code,
+          status: "completed",
+          rewardCredits: REFERRAL_BONUS_CREDITS,
+        },
+      });
+
+      await tx.creditTransaction.create({
+        data: {
+          userId: newUser.id,
+          referralId: referralRecord.id,
+          amount: REFERRAL_BONUS_CREDITS,
+          transactionType: "referral_bonus",
+          description: "Referral signup bonus",
+          idempotencyKey: `referral-bonus:${newUser.id}`,
+        },
+      });
+
+      await tx.creditTransaction.create({
+        data: {
+          userId: referrer.id,
+          referralId: referralRecord.id,
+          amount: REFERRAL_BONUS_CREDITS,
+          transactionType: "referral_bonus",
+          description: "Referral reward for inviting a new user",
+          idempotencyKey: `referrer-bonus:${referrer.id}:${newUser.id}`,
+        },
+      });
+
+      return { user: updated, granted: true };
+    });
+  } catch (err) {
+    console.warn("Referral bonus skipped:", err?.code || err?.name);
+    return { user: newUser, granted: false };
+  }
+}
+
+async function issueSession(res, user) {
+  const accessToken = genAccessToken(user.id, user.role);
+  const refreshToken = genRefreshToken(user.id, user.role);
+
+  await prisma.refreshToken.create({
+    data: {
+      userId: user.id,
+      tokenHash: hashToken(refreshToken),
+      expiresAt: new Date(Date.now() + REFRESH_TTL_MS),
+    },
+  });
+
+  res.cookie("token", accessToken, getAccessCookieOptions());
+  res.cookie("refreshToken", refreshToken, getRefreshCookieOptions());
+}
+
 export const googleAuth = async (req, res) => {
   try {
     const { idToken, referralCode: rawReferralCode } = req.body || {};
 
     if (typeof idToken !== "string" || !idToken.trim()) {
-      return res.status(401).json({ message: "Authentication failed." });
+      return res.status(400).json({ message: "Missing sign-in token. Please try again." });
     }
 
     let adminAuth;
@@ -126,8 +333,10 @@ export const googleAuth = async (req, res) => {
     let decodedToken;
     try {
       decodedToken = await adminAuth.verifyIdToken(idToken.trim());
-    } catch {
-      return res.status(401).json({ message: "Authentication failed." });
+    } catch (verifyErr) {
+      const { status, message } = classifyVerifyError(verifyErr);
+      console.warn("Firebase token verification failed:", verifyErr?.code || verifyErr?.name);
+      return res.status(status).json({ message });
     }
 
     const {
@@ -138,159 +347,53 @@ export const googleAuth = async (req, res) => {
       picture: firebasePicture,
     } = decodedToken;
 
-    const email = typeof rawEmail === "string" ? rawEmail.toLowerCase().trim() : "";
+    const email = typeof rawEmail === "string" ? rawEmail.trim().toLowerCase() : "";
 
-    if (!email || email_verified === false || !email_verified) {
-      return res.status(401).json({ message: "Authentication failed." });
+    if (!email) {
+      return res
+        .status(400)
+        .json({ message: "Your Google account did not provide an email address." });
+    }
+    if (email_verified !== true) {
+      return res.status(401).json({
+        message: "Your Google email address is not verified. Verify it and try again.",
+      });
     }
 
     const shouldBeAdmin = isAdminEmail(email);
 
-    let user = await prisma.user.findFirst({
-      where: {
-        OR: [
-          ...(firebaseUid ? [{ firebaseUid }] : []),
-          { email },
-        ],
-      },
-    });
+    const findExisting = () =>
+      prisma.user.findFirst({
+        where: {
+          OR: [...(firebaseUid ? [{ firebaseUid }] : []), { email }],
+        },
+      });
 
+    let user = await findExisting();
     let referralBonusGranted = false;
 
     if (!user) {
-      const normalizedReferralCode = normalizeReferralCode(rawReferralCode);
-
-      for (let attempt = 0; attempt < 5; attempt++) {
-        try {
-          const now = new Date();
-          const ownReferralCode = generateReferralCode();
-          const ownReferralCodeExpiresAt = getReferralCodeExpiryDate(now);
-          referralBonusGranted = false;
-
-          user = await prisma.$transaction(async (tx) => {
-            let validReferrer = null;
-            if (normalizedReferralCode) {
-              const referrer = await tx.user.findFirst({
-                where: {
-                  referralCode: { equals: normalizedReferralCode, mode: "insensitive" },
-                  isActive: { not: false },
-                  OR: [
-                    { referralCodeExpiresAt: null },
-                    { referralCodeExpiresAt: { gt: now } },
-                  ],
-                },
-                select: { id: true, email: true, referralCode: true },
-              });
-
-              if (referrer && !isSelfReferral(referrer.email, email)) {
-                validReferrer = referrer;
-              }
-            }
-
-            let created = await tx.user.create({
-              data: {
-                name: firebaseName || email.split("@")[0],
-                email,
-                profileImage: firebasePicture || "",
-                firebaseUid: firebaseUid || null,
-                role: shouldBeAdmin ? "admin" : "user",
-                credits: DEFAULT_INITIAL_CREDITS,
-                referralCode: ownReferralCode,
-                referralCodeExpiresAt: ownReferralCodeExpiresAt,
-                referredById: null,
-                lastLoginAt: now,
-                lastActiveAt: now,
-              },
-            });
-
-            await tx.creditTransaction.create({
-              data: {
-                userId: created.id,
-                amount: DEFAULT_INITIAL_CREDITS,
-                transactionType: "initial_grant",
-                description: "Welcome credit grant",
-                idempotencyKey: `initial-grant:${created.id}`,
-              },
-            });
-
-            if (validReferrer) {
-              const consumed = await tx.user.updateMany({
-                where: {
-                  id: validReferrer.id,
-                  referralCode: validReferrer.referralCode,
-                  isActive: { not: false },
-                  OR: [
-                    { referralCodeExpiresAt: null },
-                    { referralCodeExpiresAt: { gt: now } },
-                  ],
-                },
-                data: {
-                  referralCode: null,
-                  referralCodeExpiresAt: null,
-                  referralCount: { increment: 1 },
-                  credits: { increment: REFERRAL_BONUS_CREDITS },
-                },
-              });
-
-              if (consumed.count === 1) {
-                created = await tx.user.update({
-                  where: { id: created.id },
-                  data: {
-                    credits: { increment: REFERRAL_BONUS_CREDITS },
-                    referredById: validReferrer.id,
-                  },
-                });
-
-                const referralRecord = await tx.referral.create({
-                  data: {
-                    referrerUserId: validReferrer.id,
-                    referredUserId: created.id,
-                    referralCodeUsed: validReferrer.referralCode || normalizedReferralCode,
-                    status: "completed",
-                    rewardCredits: REFERRAL_BONUS_CREDITS,
-                  },
-                });
-
-                await tx.creditTransaction.create({
-                  data: {
-                    userId: created.id,
-                    referralId: referralRecord.id,
-                    amount: REFERRAL_BONUS_CREDITS,
-                    transactionType: "referral_bonus",
-                    description: "Referral signup bonus",
-                    idempotencyKey: `referral-bonus:${created.id}`,
-                  },
-                });
-
-                await tx.creditTransaction.create({
-                  data: {
-                    userId: validReferrer.id,
-                    referralId: referralRecord.id,
-                    amount: REFERRAL_BONUS_CREDITS,
-                    transactionType: "referral_bonus",
-                    description: "Referral reward for inviting a new user",
-                    idempotencyKey: `referrer-bonus:${validReferrer.id}:${created.id}`,
-                  },
-                });
-
-                referralBonusGranted = true;
-              }
-            }
-
-            return created;
-          });
-          break;
-        } catch (err) {
-          const target = String(err?.meta?.target || "");
-          if (err?.code === "P2002" && target.includes("referral_code") && attempt < 4) {
-            continue;
-          }
-          throw err;
-        }
+      try {
+        user = await createNewUser({
+          email,
+          firebaseUid,
+          firebaseName,
+          firebasePicture,
+          role: shouldBeAdmin ? "admin" : "user",
+        });
+        const referral = await applyReferralBonus(user, rawReferralCode);
+        user = referral.user;
+        referralBonusGranted = referral.granted;
+      } catch (err) {
+        // Double click or two tabs: another request created the account first
+        if (!isUniqueViolation(err, "email", "firebase")) throw err;
+        user = await findExisting();
+        if (!user) throw err;
       }
     } else {
       if (user.isActive === false) {
-        return res.status(403).json({ message: "This account has been deactivated." });
+        clearAuthCookies(res);
+        return res.status(403).json({ message: DEACTIVATED_MESSAGE });
       }
 
       const now = new Date();
@@ -306,33 +409,21 @@ export const googleAuth = async (req, res) => {
         updateData.role = "admin";
       }
 
-      user = await prisma.user.update({
-        where: { id: user.id },
-        data: updateData,
-      });
+      user = await prisma.user.update({ where: { id: user.id }, data: updateData });
     }
 
-    const accessToken = genAccessToken(user.id, user.role);
-    const refreshToken = genRefreshToken(user.id, user.role);
+    // Also covers the race above where the winner of the create was deactivated
+    // in between (practically never) and a refetched existing account.
+    if (user.isActive === false) {
+      clearAuthCookies(res);
+      return res.status(403).json({ message: DEACTIVATED_MESSAGE });
+    }
 
-    await prisma.refreshToken.create({
-      data: {
-        userId: user.id,
-        tokenHash: hashToken(refreshToken),
-        expiresAt: new Date(Date.now() + REFRESH_TTL_MS),
-      },
-    });
+    await issueSession(res, user);
 
-    res.cookie("token", accessToken, getAccessCookieOptions());
-    res.cookie("refreshToken", refreshToken, getRefreshCookieOptions());
-
-    return res.status(200).json({
-      ...serializeUser(user),
-      referralBonusGranted,
-    });
+    return res.status(200).json({ ...serializeUser(user), referralBonusGranted });
   } catch (error) {
-    console.error("Google auth error:", error.message);
-    return res.status(500).json({ message: "Authentication failed." });
+    return authFailure(res, error, "Google auth error");
   }
 };
 
@@ -352,57 +443,56 @@ export const demoAuth = async (_req, res) => {
     }
 
     const demoEmail = "demo@prepwise.ai";
-    let user = await prisma.user.findFirst({ where: { email: demoEmail } });
+    const findDemo = () => prisma.user.findFirst({ where: { email: demoEmail } });
+    let user = await findDemo();
 
     if (!user) {
-      user = await prisma.$transaction(async (tx) => {
-        const created = await tx.user.create({
-          data: {
-            name: "Alex Rivera",
-            email: demoEmail,
-            profileImage: "",
-            credits: 150,
-            referralCode: generateReferralCode(),
-            referralCodeExpiresAt: getReferralCodeExpiryDate(),
-            lastLoginAt: new Date(),
-          },
+      try {
+        user = await prisma.$transaction(async (tx) => {
+          const created = await tx.user.create({
+            data: {
+              name: "Alex Rivera",
+              email: demoEmail,
+              profileImage: "",
+              credits: 150,
+              referralCode: generateReferralCode(),
+              referralCodeExpiresAt: getReferralCodeExpiryDate(),
+              lastLoginAt: new Date(),
+            },
+          });
+          await tx.creditTransaction.create({
+            data: {
+              userId: created.id,
+              amount: 150,
+              transactionType: "initial_grant",
+              description: "Welcome credit grant",
+              idempotencyKey: `initial-grant:${created.id}`,
+            },
+          });
+          return created;
         });
-        await tx.creditTransaction.create({
-          data: {
-            userId: created.id,
-            amount: 150,
-            transactionType: "initial_grant",
-            description: "Welcome credit grant",
-            idempotencyKey: `initial-grant:${created.id}`,
-          },
-        });
-        return created;
-      });
-    } else {
+      } catch (err) {
+        if (!isUniqueViolation(err, "email")) throw err;
+        user = await findDemo();
+        if (!user) throw err;
+      }
+    } else if (user.isActive !== false) {
       user = await prisma.user.update({
         where: { id: user.id },
         data: { lastLoginAt: new Date() },
       });
     }
 
-    const accessToken = genAccessToken(user.id, user.role);
-    const refreshToken = genRefreshToken(user.id, user.role);
+    if (user.isActive === false) {
+      clearAuthCookies(res);
+      return res.status(403).json({ message: DEACTIVATED_MESSAGE });
+    }
 
-    await prisma.refreshToken.create({
-      data: {
-        userId: user.id,
-        tokenHash: hashToken(refreshToken),
-        expiresAt: new Date(Date.now() + REFRESH_TTL_MS),
-      },
-    });
-
-    res.cookie("token", accessToken, getAccessCookieOptions());
-    res.cookie("refreshToken", refreshToken, getRefreshCookieOptions());
+    await issueSession(res, user);
 
     return res.status(200).json(serializeUser(user));
   } catch (error) {
-    console.error("Demo auth error:", error.message);
-    return res.status(500).json({ message: "Demo sign-in failed." });
+    return authFailure(res, error, "Demo auth error");
   }
 };
 
@@ -499,7 +589,9 @@ export const getMe = async (req, res) => {
         });
       }
       clearAuthCookies(res);
-      return res.status(401).json({ message: "Authentication required." });
+      return res.status(401).json({
+        message: user ? DEACTIVATED_MESSAGE : "Authentication required.",
+      });
     }
 
     return res.status(200).json(serializeUser(user));
@@ -549,6 +641,9 @@ export const refreshAuth = async (req, res) => {
         data: { revokedAt: now },
       });
       clearAuthCookies(res);
+      if (tokenRecord?.user?.isActive === false) {
+        return res.status(403).json({ message: DEACTIVATED_MESSAGE });
+      }
       return res.status(401).json({ message: "Authentication required." });
     }
 

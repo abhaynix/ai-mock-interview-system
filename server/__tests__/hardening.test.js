@@ -91,12 +91,12 @@ beforeEach(() => {
 
 describe('Authentication & Session Lifecycle Hardening (PostgreSQL/Prisma)', () => {
   describe('POST /api/auth/google', () => {
-    it('should reject missing or invalid idToken with 401', async () => {
+    it('should reject a missing idToken with 400 and an invalid one with 401', async () => {
       const missingRes = await request(app)
         .post('/api/auth/google')
         .set(await csrfHeaders())
         .send({});
-      expect(missingRes.status).toBe(401);
+      expect(missingRes.status).toBe(400);
 
       mockVerifyIdToken.mockRejectedValue(new Error('Invalid Firebase token'));
       const invalidRes = await request(app)
@@ -334,7 +334,8 @@ describe('Authentication & Session Lifecycle Hardening (PostgreSQL/Prisma)', () 
         .post('/api/auth/refresh')
         .set(await csrfHeaders([`refreshToken=${refreshToken}`]));
 
-      expect(response.status).toBe(401);
+      expect(response.status).toBe(403);
+      expect(response.body.message).toBe('This account has been deactivated.');
       const cookies = response.headers['set-cookie'] || [];
       expect(cookies.some((c) => c.startsWith('token=;'))).toBe(true);
       expect(cookies.some((c) => c.startsWith('refreshToken=;'))).toBe(true);
