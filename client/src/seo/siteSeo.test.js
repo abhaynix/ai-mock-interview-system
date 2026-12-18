@@ -106,7 +106,7 @@ test("JSON-LD has Organization, WebSite, WebApplication and FAQPage that match t
     assert.equal(faq.mainEntity[i].acceptedAnswer.text, item.answer);
   });
 
-  for (const node of graph) assert.ok(node["@id"].startsWith(SITE), node["@id"]);
+  for (const node of graph) assert.equal(new URL(node["@id"]).origin, SITE, node["@id"]);
 });
 
 test("JSON-LD has no rating, review or testimonial fields (PRODUCT.md forbids invented proof)", () => {
