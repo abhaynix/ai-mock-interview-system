@@ -1,4 +1,5 @@
 import request from "supertest";
+import { rateLimit } from "express-rate-limit";
 import express from "express";
 import cookieParser from "cookie-parser";
 import csurf from "csurf";
@@ -31,14 +32,17 @@ const { googleAuth, demoAuth, refreshAuth, normalizePrivateKey } = await import(
 const { getCsrfCookieOptions } = await import("../middleware/csrf.js");
 const { DEFAULT_INITIAL_CREDITS } = await import("../utils/referral.js");
 
+// Generous: only here so the test routes mirror production (every auth route is rate limited)
+const testLimiter = rateLimit({ windowMs: 60 * 1000, limit: 100000, standardHeaders: false, legacyHeaders: false });
+
 const app = express();
 app.use(cookieParser());
 app.use(csurf({ cookie: getCsrfCookieOptions() }));
 app.use(express.json());
-app.get("/api/csrf-token", (req, res) => res.json({ csrfToken: req.csrfToken() }));
-app.post("/api/auth/google", googleAuth);
-app.post("/api/auth/demo", demoAuth);
-app.post("/api/auth/refresh", refreshAuth);
+app.get("/api/csrf-token", testLimiter, (req, res) => res.json({ csrfToken: req.csrfToken() }));
+app.post("/api/auth/google", testLimiter, googleAuth);
+app.post("/api/auth/demo", testLimiter, demoAuth);
+app.post("/api/auth/refresh", testLimiter, refreshAuth);
 app.use((err, _req, res, next) => {
   if (err.code === "EBADCSRFTOKEN") return res.status(403).json({ message: "Invalid CSRF token." });
   return next(err);
