@@ -158,3 +158,8 @@ env/
 
 # Filled-in Kubernetes Secret (see k8s/secret.example.yaml)
 k8s/secret.yaml
+
+# Playwright artifacts
+client/test-results/
+client/playwright-report/
+playwright/.cache/

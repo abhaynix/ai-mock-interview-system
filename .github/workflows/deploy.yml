@@ -42,9 +42,39 @@ jobs:
           cache-dependency-path: client/package-lock.json
       - run: npm ci
       - run: npm run lint
+      - run: npm test
       - run: npm run build
         env:
           VITE_SERVER_URL: http://localhost:8000
+      - run: npm run check:bundle
+
+  e2e-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+      - name: Install server dependencies
+        working-directory: server
+        run: npm ci
+      - name: Install client dependencies & Playwright Chromium
+        working-directory: client
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Build client for E2E
+        working-directory: client
+        env:
+          VITE_SERVER_URL: http://127.0.0.1:4173
+        run: npm run build
+      - name: Run Playwright E2E smoke & performance tests
+        working-directory: client
+        run: npm run test:e2e
 
   validate-compose:
     runs-on: ubuntu-latest
@@ -76,7 +106,7 @@ jobs:
   build-images:
     name: build and push (linux/arm64)
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [test-server, test-client, validate-compose, validate-k8s]
+    needs: [test-server, test-client, e2e-smoke, validate-compose, validate-k8s]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:

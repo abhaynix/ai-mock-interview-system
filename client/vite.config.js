@@ -27,4 +27,38 @@ export default defineConfig({
   preview: {
     headers: coopHeaders,
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined
+          if (
+            id.includes('/node_modules/react/') ||
+            id.includes('/node_modules/react-dom/') ||
+            id.includes('/node_modules/react-router') ||
+            id.includes('/node_modules/scheduler/')
+          ) {
+            return 'vendor-react'
+          }
+          if (
+            id.includes('/node_modules/@reduxjs/toolkit/') ||
+            id.includes('/node_modules/react-redux/') ||
+            id.includes('/node_modules/redux') ||
+            id.includes('/node_modules/immer/') ||
+            id.includes('/node_modules/axios/')
+          ) {
+            return 'vendor-state'
+          }
+          if (
+            id.includes('/node_modules/@base-ui/') ||
+            id.includes('/node_modules/@ui-sdk/') ||
+            id.includes('/node_modules/sonner/')
+          ) {
+            return 'vendor-ui'
+          }
+          return undefined
+        },
+      },
+    },
+  },
 })

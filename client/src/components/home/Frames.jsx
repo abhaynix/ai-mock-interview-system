@@ -6,7 +6,7 @@ import { SiNodedotjs, SiPostgresql, SiReact, SiTypescript } from "react-icons/si
 // so the whole frame is hidden from assistive tech and has no caption.
 
 const frameClass =
-  "w-full overflow-hidden rounded-[var(--radius-xl)] border border-border bg-card text-card-foreground shadow-[var(--shadow-md)]";
+  "w-full overflow-hidden rounded-[var(--radius-xl)] border border-border bg-card text-card-foreground shadow-[var(--shadow-md)] [contain:layout_style_paint]";
 
 const WAVE = [4, 7, 12, 9, 16, 11, 20, 14, 8, 17, 12, 6, 10, 18, 13, 7, 15, 9, 5, 11, 7, 4];
 

@@ -227,6 +227,7 @@ const voices = {
 
 function play(voice) {
   if (!soundOn || typeof window === 'undefined') return
+  loadSoftClick()
   const c = audio()
   if (!c || !master) return
   voices[voice](c, master, c.currentTime + 0.002)
@@ -359,7 +360,6 @@ let lastPopAt = 0
 export function installUiSounds() {
   if (installed || typeof document === 'undefined') return () => {}
   installed = true
-  loadSoftClick()
   const teardown = []
   const listen = (type, handler, options) => {
     document.addEventListener(type, handler, options)
@@ -383,7 +383,7 @@ export function installUiSounds() {
   listen(
     'pointerdown',
     (event) => {
-      if (event.button !== 0) return
+      if (!soundOn || event.button !== 0) return
       const hit = soundOf(event.target)
       if (!hit || hit.el.closest(DISABLED)) return
       downKey = hit.el
@@ -401,6 +401,7 @@ export function installUiSounds() {
   listen(
     'click',
     (event) => {
+      if (!soundOn) return
       const hit = soundOf(event.target)
       if (!hit || hit.el.closest(DISABLED)) return
       if (hit.el === downKey) {
@@ -430,6 +431,7 @@ export function installUiSounds() {
     return true
   }
   const popups = new MutationObserver((records) => {
+    if (!soundOn) return
     let open = false
     for (const record of records) {
       if (record.type === 'attributes') {
@@ -457,6 +459,7 @@ export function installUiSounds() {
   listen(
     'focusin',
     (event) => {
+      if (!soundOn) return
       const el = event.target
       if (el instanceof HTMLInputElement && el.type === 'range') last.set(el, Number(el.value))
     },
@@ -465,6 +468,7 @@ export function installUiSounds() {
   listen(
     'input',
     (event) => {
+      if (!soundOn) return
       const target = event.target
       const root = target?.closest('[data-slot="slider"]') ?? (target instanceof HTMLInputElement && target.type === 'range' ? target : null)
       if (!root || root.closest('[data-silent], [data-own-sound]')) return

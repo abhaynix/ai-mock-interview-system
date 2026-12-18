@@ -7,7 +7,6 @@
 
 html {
   accent-color: var(--primary);
-  scroll-behavior: smooth;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -399,6 +398,11 @@ html.dark {
   width: min(100% - 2 * var(--gut), 1280px);
   margin-inline: auto;
 }
+/* Skip off-screen layout/paint for below-the-fold marketing sections until scrolled near view. */
+.section-lazy {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 640px;
+}
 /* Reading pages keep the same left edge and a comfortable measure. */
 .wrap-narrow > * {
   max-width: 48rem;
@@ -468,6 +472,9 @@ h1, h2, h3 {
 @keyframes soft-pulse {
   0%, 100% { opacity: 0.55; transform: scale(1); }
   50% { opacity: 1; transform: scale(1.12); }
+}
+.wave {
+  contain: layout style paint;
 }
 .wave > i {
   display: block;

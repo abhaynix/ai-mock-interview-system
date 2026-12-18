@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { lazy, memo, Suspense, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -18,8 +18,8 @@ import api from "../api";
 import { appConfig } from "../config";
 import { selectUser, setUserData } from "../redux/userSlice";
 import { isAdminUser } from "../utils/adminFormat";
-import AuthModel from "./AuthModel";
-import BuyCreditsModal from "./BuyCreditsModal";
+const AuthModel = lazy(() => import("./AuthModel"));
+const BuyCreditsModal = lazy(() => import("./BuyCreditsModal"));
 
 import { ThemeToggle } from "@/components/theme-switcher";
 import { SoundToggle } from "@/components/sound-toggle";
@@ -367,14 +367,18 @@ function NavBar() {
 
       {/* Modals */}
       {showAuth && (
-        <AuthModel onClose={() => setShowAuth(false)} />
+        <Suspense fallback={null}>
+          <AuthModel onClose={() => setShowAuth(false)} />
+        </Suspense>
       )}
 
       {showBuyCredits && (
-        <BuyCreditsModal onClose={() => setShowBuyCredits(false)} />
+        <Suspense fallback={null}>
+          <BuyCreditsModal onClose={() => setShowBuyCredits(false)} />
+        </Suspense>
       )}
     </header>
   );
 }
 
-export default NavBar;
+export default memo(NavBar);

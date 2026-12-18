@@ -32,4 +32,22 @@ export default defineConfig([
       'react-refresh/only-export-components': 'off',
     },
   },
+  {
+    files: [
+      '*.config.js',
+      'scripts/**/*.{js,mjs}',
+      'e2e/**/*.{js,mjs}',
+      'src/**/*.test.{js,jsx}',
+      'src/test/**/*.{js,jsx}',
+    ],
+    languageOptions: {
+      globals: {
+        ...globals.browser,
+        ...globals.node,
+      },
+    },
+    rules: {
+      'react-refresh/only-export-components': 'off',
+    },
+  },
 ])
