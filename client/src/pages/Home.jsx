@@ -1,90 +1,62 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
+import api from "../api";
 import AuthModel from "../components/AuthModel";
-import { appConfig } from "../config";
+import BuyCreditsModal from "../components/BuyCreditsModal";
+import { CreditsFrame, ModeFrame, ResumeFrame, RubricFrame, VoiceFrame } from "../components/home/Frames";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
-import { Separator } from "@/components/ui/separator";
 
 const DISMISS_PROFILE_PROMPT_KEY = "dismissProfilePrompt";
 
-const WORKFLOW_ITEMS = [
+const STEPS = [
   {
-    title: "Upload your PDF resume once",
+    title: "Upload your resume once",
     description:
-      "We extract your target role, years of experience, skills, and projects into your saved profile without deducting credits, so future sessions pre-fill in one click.",
+      "We read your target role, experience, skills and projects into a saved profile. Reading the PDF costs no credits.",
   },
   {
-    title: "Answer 5 timed questions by voice or text",
+    title: "Answer five timed questions",
     description:
-      "Each session generates 5 questions (easy to hard) scoped to your stack, with a live countdown timer and browser speech-to-text.",
+      "Questions run from easy to hard and match your stack. At least two refer to your own projects. Speak with browser speech-to-text, or type.",
   },
   {
-    title: "Inspect per-question scores and export PDF",
+    title: "Review the report",
     description:
-      "Every response is graded on accuracy, relevance, completeness, communication, and confidence, paired with a suggested answer you can download as a PDF.",
-  },
-];
-
-const CAPABILITIES = [
-  {
-    title: "Five-metric answer grading",
-    description:
-      "Scores each response from 0 to 10 across technical accuracy, relevance, completeness, communication quality, and confidence—never a single vague number.",
-  },
-  {
-    title: "No repeat questions across sessions",
-    description:
-      "When you reuse your saved resume profile, PrepVisor checks your last 15 asked questions and steers new prompts away from topics you already answered.",
-  },
-  {
-    title: "Resume-grounded follow-ups",
-    description:
-      "At least two questions per session reference the specific projects and skills parsed from your PDF instead of generic textbook trivia.",
-  },
-  {
-    title: "Complete history & PDF archive",
-    description:
-      "Resume incomplete sessions from where you left off, compare average scores over time, or export any report to PDF.",
+      "Every answer gets a score, strengths, gaps and a suggested answer. Export the full report as a PDF.",
   },
 ];
 
-const MODES = [
+const ROUNDS = [
   {
     mode: "Technical",
     title: "Technical round",
-    description:
-      "Language fundamentals, debugging scenarios, and implementation trade-offs tailored to your listed stack.",
+    description: "Language fundamentals, debugging scenarios and implementation trade-offs for your stack.",
   },
   {
     mode: "Behavioral",
-    title: "Behavioral (HR)",
-    description:
-      "STAR-format prompts probing ownership, conflict resolution, and decisions from your past projects.",
+    title: "Behavioral round",
+    description: "STAR-style prompts about ownership, conflict and decisions from your past projects.",
   },
   {
     mode: "System Design",
-    title: "System design",
-    description:
-      "Scalability, caching, data modeling, and architecture trade-offs calibrated to your experience level.",
+    title: "System design round",
+    description: "Scaling, caching, data modeling and architecture trade-offs for your experience level.",
   },
 ];
 
-const SAMPLE_RUBRIC = [
-  { label: "Technical accuracy", score: 9 },
-  { label: "Relevance", score: 9 },
-  { label: "Completeness", score: 8 },
-  { label: "Communication", score: 8 },
-  { label: "Confidence", score: 8 },
-];
+const sectionClass =
+  "flex min-h-[calc(100svh-var(--nav-h))] items-center border-b border-border py-20 lg:py-28";
+const h2Class =
+  "text-xl leading-snug font-semibold tracking-[-0.005em] text-foreground md:text-[32px] md:leading-[1.25]";
 
 function Home() {
   const { userData } = useSelector((state) => state.user);
   const [showAuth, setShowAuth] = useState(false);
+  const [showBuyCredits, setShowBuyCredits] = useState(false);
+  const [packs, setPacks] = useState({ loading: true, items: [] });
   const [profilePromptDismissed, setProfilePromptDismissed] = useState(() => {
     try {
       return sessionStorage.getItem(DISMISS_PROFILE_PROMPT_KEY) === "1";
@@ -93,6 +65,23 @@ function Home() {
     }
   });
   const navigate = useNavigate();
+
+  useEffect(() => {
+    let active = true;
+    api
+      .get("/api/payment/packs")
+      .then(({ data }) => {
+        if (!active) return;
+        const items = data?.configured && Array.isArray(data.packs) ? data.packs : [];
+        setPacks({ loading: false, items });
+      })
+      .catch(() => {
+        if (active) setPacks({ loading: false, items: [] });
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const showProfilePrompt =
     Boolean(userData) &&
@@ -125,233 +114,214 @@ function Home() {
     navigate("/dashboard");
   };
 
+  const handleBuyCredits = () => {
+    if (!userData) {
+      setShowAuth(true);
+      return;
+    }
+    setShowBuyCredits(true);
+  };
+
   return (
-    <div className="flex-1 bg-background">
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 md:py-16 space-y-20">
-        {showProfilePrompt && (
-          <Card className="border-primary/40 bg-card">
-            <CardContent className="flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between">
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <Badge variant="secondary" className="tabular-nums">
-                    {userData?.profileCompleteness ?? 0}% complete
-                  </Badge>
-                  <span className="text-xs font-medium text-primary">
-                    Saved profile
-                  </span>
-                </div>
-                <p className="text-base font-semibold text-foreground">
-                  Complete your profile in 10s by uploading your resume
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  Save your role, skills, and projects once so future mock interviews auto-fill in 1 click.
-                </p>
-              </div>
-              <div className="flex shrink-0 flex-wrap items-center gap-2.5">
-                <Button type="button" size="sm" onClick={() => navigate("/profile")}>
-                  Complete Profile
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleDismissProfilePrompt}
-                >
-                  Do this later
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Hero: concrete positioning + live product preview */}
-        <section className="grid gap-10 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
-          <div className="space-y-6">
-            <h1 className="font-heading text-balance text-3xl font-semibold tracking-[-0.028em] text-foreground sm:text-5xl sm:leading-[1.08]">
-              Rehearse 5 resume-grounded interview questions before your real panel.
-            </h1>
-
-            <p className="max-w-xl text-base leading-relaxed text-muted-foreground sm:text-lg">
-              {appConfig.brandName} reads your PDF resume, runs a timed Technical, Behavioral, or
-              System Design round by voice or text, and grades every answer on a 5-point rubric.
+    <>
+      {showProfilePrompt && (
+        <section aria-label="Saved profile" className="border-b border-border bg-card">
+          <div className="wrap flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-[15px] text-foreground">
+              <Badge variant="secondary" className="mr-2 tabular-nums">
+                {userData?.profileCompleteness ?? 0}% complete
+              </Badge>
+              Upload your resume to fill your saved profile and start future sessions in one click.
             </p>
-
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <Button type="button" size="lg" onClick={handlePrimaryAction}>
-                {userData ? "Start 5-question interview" : "Start a mock interview"}
-                <ArrowRight className="size-4" aria-hidden="true" />
+            <div className="flex shrink-0 items-center gap-2">
+              <Button type="button" size="sm" onClick={() => navigate("/profile")}>
+                Complete profile
               </Button>
-              <Button type="button" variant="outline" size="lg" onClick={handleSecondaryAction}>
-                {userData ? "Open dashboard" : "Sign in with Google"}
+              <Button type="button" variant="ghost" size="sm" onClick={handleDismissProfilePrompt}>
+                Do this later
               </Button>
             </div>
-
-            <p className="text-xs text-muted-foreground tabular-nums">
-              100 free credits on signup · 50 credits per 5-question session · Exportable PDF reports
-            </p>
           </div>
+        </section>
+      )}
 
-          {/* Product Preview: actual session & rubric structure */}
-          <Card aria-label="Sample interview session and scoring rubric" className="rounded-[var(--radius-lg)] border-border bg-[var(--surface-elevated)] shadow-[var(--shadow-md)]">
-            <CardHeader className="space-y-3 border-b border-border pb-4">
-              <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-                <span className="font-medium text-foreground">Frontend Engineer · Technical</span>
-                <span className="tabular-nums">Question 2 of 5 · 1:30</span>
-              </div>
-              <p className="text-sm font-medium leading-snug text-foreground">
-                &ldquo;How do you diagnose and prevent unnecessary re-renders in a large React
-                application?&rdquo;
+      {/* App.jsx supplies <main>; every part of it here is a <section>. */}
+        {/* Hero: alone on the first screen */}
+        <section className="flex min-h-[calc(100svh-var(--nav-h))] items-center border-b border-border py-16 lg:py-20">
+          <div className="wrap grid items-start gap-12 lg:grid-cols-12 lg:gap-x-6">
+            <div data-enter className="space-y-6 lg:col-span-5">
+              <h1 style={{ "--i": 0 }} className="display text-balance text-foreground md:!text-[56px]">
+                Mock interviews built from your resume
+              </h1>
+              <p style={{ "--i": 1 }} className="max-w-xl text-lg leading-[1.56] text-muted-foreground">
+                Upload a PDF, then answer five timed questions about your own projects, by voice or
+                text. Every answer is scored on five measures and comes with a model answer.
               </p>
-            </CardHeader>
-            <CardContent className="space-y-4 pt-5">
-              <div className="flex items-baseline justify-between">
-                <span className="text-xs font-medium text-muted-foreground">
-                  Session evaluation preview
-                </span>
-                <span className="text-lg font-semibold tabular-nums text-primary">
-                  8.4 / 10
-                </span>
-              </div>
-              <div className="space-y-2.5">
-                {SAMPLE_RUBRIC.map((metric) => (
-                  <div key={metric.label} className="space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-muted-foreground">{metric.label}</span>
-                      <span className="font-medium tabular-nums text-foreground">
-                        {metric.score}/10
-                      </span>
-                    </div>
-                    <Progress value={metric.score * 10} className="h-1.5" />
-                  </div>
-                ))}
-              </div>
-              <p className="border-t border-border pt-3 text-xs leading-relaxed text-muted-foreground">
-                Includes strengths, gaps, and a model answer for every question, saved to your
-                history and downloadable as a PDF.
-              </p>
-            </CardContent>
-          </Card>
-        </section>
-
-        <Separator />
-
-        {/* Workflow */}
-        <section aria-labelledby="workflow-heading" className="space-y-6">
-          <h2
-            id="workflow-heading"
-            className="font-heading text-balance text-2xl font-semibold tracking-[-0.018em] text-foreground sm:text-3xl"
-          >
-            From PDF resume to graded report in three steps
-          </h2>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            {WORKFLOW_ITEMS.map((item) => (
-              <Card key={item.title} className="bg-card">
-                <CardHeader>
-                  <CardTitle>{item.title}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-sm leading-relaxed text-muted-foreground">
-                    {item.description}
-                  </p>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </section>
-
-        {/* Capabilities */}
-        <section aria-labelledby="capabilities-heading" className="space-y-6">
-          <h2
-            id="capabilities-heading"
-            className="font-heading text-balance text-2xl font-semibold tracking-[-0.018em] text-foreground sm:text-3xl"
-          >
-            What each session checks
-          </h2>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            {CAPABILITIES.map((cap) => (
-              <Card key={cap.title} className="bg-card">
-                <CardHeader>
-                  <CardTitle>{cap.title}</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <p className="text-sm leading-relaxed text-muted-foreground">
-                    {cap.description}
-                  </p>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </section>
-
-        {/* Modes */}
-        <section aria-labelledby="modes-heading" className="space-y-6">
-          <h2
-            id="modes-heading"
-            className="font-heading text-balance text-2xl font-semibold tracking-[-0.018em] text-foreground sm:text-3xl"
-          >
-            Choose the round you are preparing for
-          </h2>
-
-          <div className="divide-y divide-border overflow-hidden rounded-[var(--radius-md)] border border-border bg-[var(--surface-elevated)] shadow-[var(--shadow-sm)]">
-            {MODES.map((item) => (
-              <div
-                key={item.mode}
-                className="flex flex-col gap-3 p-6 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-2.5">
-                    <h3 className="text-sm font-semibold text-foreground">
-                      {item.title}
-                    </h3>
-                    <Badge variant="outline">{item.mode}</Badge>
-                  </div>
-                  <p className="max-w-2xl text-sm leading-relaxed text-muted-foreground">
-                    {item.description}
-                  </p>
-                </div>
+              <div style={{ "--i": 2 }} className="flex flex-col gap-3 pt-2 sm:flex-row">
+                <Button type="button" size="lg" onClick={handlePrimaryAction} className="min-h-11 sm:min-h-0">
+                  {userData ? "Start a 5-question interview" : "Start a mock interview"}
+                  <ArrowRight className="size-4" aria-hidden="true" />
+                </Button>
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
-                  onClick={handlePrimaryAction}
-                  className="shrink-0 self-start sm:self-center"
+                  size="lg"
+                  onClick={handleSecondaryAction}
+                  className="min-h-11 sm:min-h-0"
                 >
-                  Start {item.mode}
+                  {userData ? "Open dashboard" : "Sign in with Google"}
                 </Button>
               </div>
-            ))}
-          </div>
-        </section>
-
-        {/* Bottom CTA */}
-        <section className="rounded-[var(--radius-lg)] border border-border bg-[var(--surface-elevated)] p-6 shadow-[var(--shadow-sm)] sm:p-10">
-          <div className="flex flex-col gap-6 sm:flex-row sm:items-center sm:justify-between">
-            <div className="space-y-2">
-              <h2 className="text-balance text-xl font-semibold tracking-tight text-foreground sm:text-2xl">
-                Your first two mock interviews are on us
-              </h2>
-              <p className="max-w-xl text-sm text-muted-foreground">
-                Sign in to receive 100 free credits (enough for two full 5-question rounds), plus
-                +200 credits whenever a friend joins through your referral link.
+              <p style={{ "--i": 3 }} className="text-[13px] text-[var(--tertiary-foreground)]">
+                New accounts start with 100 free credits. A session uses 50.
               </p>
             </div>
-            <Button
-              type="button"
-              size="lg"
-              onClick={handlePrimaryAction}
-              className="shrink-0 self-start sm:self-center"
-            >
-              {userData ? "Start new session" : "Claim 100 free credits"}
-              <ArrowRight className="size-4" aria-hidden="true" />
-            </Button>
+            <div data-enter className="lg:col-span-6 lg:col-start-7">
+              <VoiceFrame style={{ "--i": 2 }} />
+            </div>
           </div>
         </section>
-      </div>
+
+        {/* How it works */}
+        <section aria-labelledby="how-heading" className={sectionClass}>
+          <div className="wrap grid items-start gap-12 lg:grid-cols-12 lg:gap-x-6">
+            <div className="space-y-10 lg:col-span-5">
+              <h2 id="how-heading" className={h2Class}>
+                From PDF to scored report in three steps
+              </h2>
+              <ol className="space-y-6">
+                {STEPS.map((step, index) => (
+                  <li key={step.title} className="grid grid-cols-[2rem_1fr] gap-x-3">
+                    <span className="font-mono text-[15px] tabular-nums text-[var(--tertiary-foreground)]">
+                      {String(index + 1).padStart(2, "0")}
+                    </span>
+                    <div className="space-y-1.5">
+                      <h3 className="text-base font-semibold text-foreground">{step.title}</h3>
+                      <p className="max-w-lg text-base leading-relaxed text-muted-foreground">
+                        {step.description}
+                      </p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <div className="lg:col-span-6 lg:col-start-7">
+              <ResumeFrame />
+            </div>
+          </div>
+        </section>
+
+        {/* Rubric */}
+        <section aria-labelledby="rubric-heading" className={sectionClass}>
+          <div className="wrap grid items-start gap-12 lg:grid-cols-12 lg:gap-x-6">
+            <div className="space-y-6 lg:col-span-5">
+              <h2 id="rubric-heading" className={h2Class}>
+                The report scores every answer on five measures
+              </h2>
+              <p className="max-w-lg text-base leading-relaxed text-muted-foreground">
+                Technical accuracy, relevance, completeness, communication and confidence, each out
+                of ten. New sessions skip topics from your last 15 questions, so you keep practising
+                new ground. Past sessions stay in your history, and you can resume an unfinished one.
+              </p>
+            </div>
+            <div className="lg:col-span-6 lg:col-start-7">
+              <RubricFrame />
+            </div>
+          </div>
+        </section>
+
+        {/* Rounds */}
+        <section aria-labelledby="rounds-heading" className={sectionClass}>
+          <div className="wrap grid items-start gap-12 lg:grid-cols-12 lg:gap-x-6">
+            <div className="space-y-10 lg:col-span-5">
+              <h2 id="rounds-heading" className={h2Class}>
+                Choose a technical, behavioral or system design round
+              </h2>
+              <ul className="divide-y divide-border border-y border-border">
+                {ROUNDS.map((round) => (
+                  <li key={round.mode}>
+                    <button
+                      type="button"
+                      onClick={handlePrimaryAction}
+                      aria-label={`Start ${round.title.toLowerCase()}`}
+                      className="group flex min-h-11 w-full items-center justify-between gap-6 py-5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      <span className="space-y-1">
+                        <span className="block text-base font-semibold text-foreground">{round.title}</span>
+                        <span className="block text-[15px] leading-relaxed text-muted-foreground">
+                          {round.description}
+                        </span>
+                      </span>
+                      <ArrowRight
+                        className="size-5 shrink-0 text-muted-foreground transition-transform duration-200 group-hover:translate-x-1 group-hover:text-foreground motion-reduce:transition-none"
+                        aria-hidden="true"
+                      />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="lg:col-span-6 lg:col-start-7">
+              <ModeFrame />
+            </div>
+          </div>
+        </section>
+
+        {/* Credits and close */}
+        <section aria-labelledby="credits-heading" className="flex min-h-[calc(100svh-var(--nav-h))] items-center py-20 lg:py-28">
+          <div className="wrap grid items-start gap-12 lg:grid-cols-12 lg:gap-x-6">
+            <div className="space-y-6 lg:col-span-6">
+              <h2 id="credits-heading" className={h2Class}>
+                Credits pay for each session, with no subscription
+              </h2>
+              <p className="max-w-lg text-base leading-relaxed text-muted-foreground">
+                A session uses 50 credits. New accounts get 100, enough for two sessions, and you
+                earn 200 more each time a friend joins through your referral link. Buy more when
+                you need them. Credits never expire.
+              </p>
+              <div className="flex flex-col gap-3 pt-2 sm:flex-row">
+                <Button type="button" size="lg" onClick={handlePrimaryAction} className="min-h-11 sm:min-h-0">
+                  {userData ? "Start a new session" : "Get 100 free credits"}
+                  <ArrowRight className="size-4" aria-hidden="true" />
+                </Button>
+                {userData && (
+                  <Button type="button" variant="outline" size="lg" onClick={handleBuyCredits} className="min-h-11 sm:min-h-0">
+                    Buy credits
+                  </Button>
+                )}
+              </div>
+            </div>
+            <div className="space-y-8 lg:col-span-6 lg:col-start-7">
+              <CreditsFrame />
+              {packs.loading ? null : packs.items.length > 0 ? (
+                <ul className="divide-y divide-border border-y border-border">
+                  {packs.items.map((pack) => (
+                    <li key={pack.id} className="flex items-baseline justify-between gap-6 py-5">
+                      <div className="space-y-1">
+                        <p className="text-base font-semibold text-foreground">{pack.name}</p>
+                        <p className="text-[15px] tabular-nums text-muted-foreground">
+                          {pack.credits} credits &middot; {Math.floor(pack.credits / 50)} sessions
+                        </p>
+                      </div>
+                      <p className="font-mono text-xl font-medium tabular-nums text-foreground">
+                        &#8377;{pack.amountInr}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-base leading-relaxed text-muted-foreground">
+                  Credit packs are not on sale right now. Your free credits and referral credits
+                  still work.
+                </p>
+              )}
+            </div>
+          </div>
+        </section>
 
       {showAuth && <AuthModel onClose={() => setShowAuth(false)} />}
-    </div>
+      {showBuyCredits && <BuyCreditsModal onClose={() => setShowBuyCredits(false)} />}
+    </>
   );
 }
 
