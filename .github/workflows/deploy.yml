@@ -181,6 +181,7 @@ jobs:
             VITE_FIREBASE_APP_ID=${{ secrets.VITE_FIREBASE_APP_ID }}
             VITE_BRAND_NAME=${{ secrets.VITE_BRAND_NAME }}
             VITE_SUPPORT_EMAIL=${{ secrets.VITE_SUPPORT_EMAIL }}
+            VITE_SITE_URL=${{ secrets.VITE_SITE_URL || secrets.VITE_SERVER_URL }}
           tags: |
             ghcr.io/abhaynix/ai-mock-interview-web:${{ github.sha }}
             ghcr.io/abhaynix/ai-mock-interview-web:latest

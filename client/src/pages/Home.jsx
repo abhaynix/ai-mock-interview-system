@@ -5,6 +5,7 @@ import { ArrowRight } from "lucide-react";
 import api from "../api";
 import { selectUser } from "../redux/userSlice";
 import { CreditsFrame, ModeFrame, ResumeFrame, RubricFrame, VoiceFrame } from "../components/home/Frames";
+import { FAQ } from "../seo/siteSeo";
 
 const AuthModel = lazy(() => import("../components/AuthModel"));
 const BuyCreditsModal = lazy(() => import("../components/BuyCreditsModal"));
@@ -318,6 +319,27 @@ function Home() {
                 </p>
               )}
             </div>
+          </div>
+        </section>
+
+        {/* FAQ: same copy as the FAQPage JSON-LD in index.html (src/seo/siteSeo.js) */}
+        <section aria-labelledby="faq-heading" className="section-lazy border-t border-border py-20 lg:py-28">
+          <div className="wrap grid items-start gap-12 lg:grid-cols-12 lg:gap-x-6">
+            <div className="lg:col-span-5">
+              <h2 id="faq-heading" className={h2Class}>
+                Questions about the mock interview
+              </h2>
+            </div>
+            <dl className="divide-y divide-border border-y border-border lg:col-span-6 lg:col-start-7">
+              {FAQ.map((item) => (
+                <div key={item.question} className="space-y-2 py-5">
+                  <dt>
+                    <h3 className="text-base font-semibold text-foreground">{item.question}</h3>
+                  </dt>
+                  <dd className="max-w-lg text-base leading-relaxed text-muted-foreground">{item.answer}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
         </section>
 
