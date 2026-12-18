@@ -237,11 +237,22 @@ export function createMockPrisma() {
         }
         return { count };
       },
-      deleteMany: async () => {
+      delete: async ({ where }) => {
         const s = getState();
-        const count = s.users.length;
-        s.users = [];
-        return { count };
+        const idx = s.users.findIndex((u) => matchWhere(u, where));
+        if (idx === -1) {
+          const err = new Error("Record to delete does not exist.");
+          err.code = "P2025";
+          throw err;
+        }
+        const [removed] = s.users.splice(idx, 1);
+        return { ...removed };
+      },
+      deleteMany: async ({ where } = {}) => {
+        const s = getState();
+        const before = s.users.length;
+        s.users = s.users.filter((row) => !matchWhere(row, where));
+        return { count: before - s.users.length };
       },
     },
     resume: {
@@ -275,11 +286,11 @@ export function createMockPrisma() {
         const s = getState();
         return s.resumes.filter((r) => matchWhere(r, where)).map((r) => ({ ...r }));
       },
-      deleteMany: async () => {
+      deleteMany: async ({ where } = {}) => {
         const s = getState();
-        const count = s.resumes.length;
-        s.resumes = [];
-        return { count };
+        const before = s.resumes.length;
+        s.resumes = s.resumes.filter((row) => !matchWhere(row, where));
+        return { count: before - s.resumes.length };
       },
     },
     interview: {
@@ -375,11 +386,11 @@ export function createMockPrisma() {
         s.interviews[idx] = next;
         return hydrateInterview(next, include, s);
       },
-      deleteMany: async () => {
+      deleteMany: async ({ where } = {}) => {
         const s = getState();
-        const count = s.interviews.length;
-        s.interviews = [];
-        return { count };
+        const before = s.interviews.length;
+        s.interviews = s.interviews.filter((row) => !matchWhere(row, where));
+        return { count: before - s.interviews.length };
       },
     },
     question: {
@@ -409,11 +420,11 @@ export function createMockPrisma() {
         const s = getState();
         return s.questions.filter((q) => matchWhere(q, where)).map((q) => ({ ...q }));
       },
-      deleteMany: async () => {
+      deleteMany: async ({ where } = {}) => {
         const s = getState();
-        const count = s.questions.length;
-        s.questions = [];
-        return { count };
+        const before = s.questions.length;
+        s.questions = s.questions.filter((row) => !matchWhere(row, where));
+        return { count: before - s.questions.length };
       },
     },
     answer: {
@@ -452,11 +463,11 @@ export function createMockPrisma() {
         const s = getState();
         return s.answers.filter((a) => matchWhere(a, where)).map((a) => ({ ...a }));
       },
-      deleteMany: async () => {
+      deleteMany: async ({ where } = {}) => {
         const s = getState();
-        const count = s.answers.length;
-        s.answers = [];
-        return { count };
+        const before = s.answers.length;
+        s.answers = s.answers.filter((row) => !matchWhere(row, where));
+        return { count: before - s.answers.length };
       },
     },
     creditTransaction: {
@@ -486,11 +497,11 @@ export function createMockPrisma() {
         const s = getState();
         return s.creditTransactions.filter((t) => matchWhere(t, where)).map((t) => ({ ...t }));
       },
-      deleteMany: async () => {
+      deleteMany: async ({ where } = {}) => {
         const s = getState();
-        const count = s.creditTransactions.length;
-        s.creditTransactions = [];
-        return { count };
+        const before = s.creditTransactions.length;
+        s.creditTransactions = s.creditTransactions.filter((row) => !matchWhere(row, where));
+        return { count: before - s.creditTransactions.length };
       },
     },
     referral: {
@@ -542,11 +553,11 @@ export function createMockPrisma() {
         }
         return rows;
       },
-      deleteMany: async () => {
+      deleteMany: async ({ where } = {}) => {
         const s = getState();
-        const count = s.referrals.length;
-        s.referrals = [];
-        return { count };
+        const before = s.referrals.length;
+        s.referrals = s.referrals.filter((row) => !matchWhere(row, where));
+        return { count: before - s.referrals.length };
       },
     },
     payment: {
@@ -623,11 +634,11 @@ export function createMockPrisma() {
         }
         return { count };
       },
-      deleteMany: async () => {
+      deleteMany: async ({ where } = {}) => {
         const s = getState();
-        const count = s.payments.length;
-        s.payments = [];
-        return { count };
+        const before = s.payments.length;
+        s.payments = s.payments.filter((row) => !matchWhere(row, where));
+        return { count: before - s.payments.length };
       },
     },
     refreshToken: {
@@ -672,11 +683,11 @@ export function createMockPrisma() {
         }
         return { count };
       },
-      deleteMany: async () => {
+      deleteMany: async ({ where } = {}) => {
         const s = getState();
-        const count = s.refreshTokens.length;
-        s.refreshTokens = [];
-        return { count };
+        const before = s.refreshTokens.length;
+        s.refreshTokens = s.refreshTokens.filter((row) => !matchWhere(row, where));
+        return { count: before - s.refreshTokens.length };
       },
     },
     adminAuditLog: {
@@ -721,11 +732,11 @@ export function createMockPrisma() {
         const s = getState();
         return s.adminAuditLogs.filter((l) => matchWhere(l, where)).length;
       },
-      deleteMany: async () => {
+      deleteMany: async ({ where } = {}) => {
         const s = getState();
-        const count = s.adminAuditLogs.length;
-        s.adminAuditLogs = [];
-        return { count };
+        const before = s.adminAuditLogs.length;
+        s.adminAuditLogs = s.adminAuditLogs.filter((row) => !matchWhere(row, where));
+        return { count: before - s.adminAuditLogs.length };
       },
     },
   });

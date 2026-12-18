@@ -71,7 +71,7 @@ export function normalizePrivateKey(raw) {
   return key.replace(/\\n/g, "\n").trim();
 }
 
-function getAdminAuth() {
+export function getAdminAuth() {
   if (!getApps().length) {
     const projectId = process.env.FIREBASE_PROJECT_ID?.trim();
     const clientEmail = process.env.FIREBASE_CLIENT_EMAIL?.trim();
@@ -160,7 +160,7 @@ export function serializeUser(user) {
   };
 }
 
-function clearAuthCookies(res) {
+export function clearAuthCookies(res) {
   const cookieOpts = getCookieOptions();
   res.clearCookie("token", cookieOpts);
   res.clearCookie("refreshToken", cookieOpts);

@@ -1,7 +1,7 @@
 import prisma from "../config/prisma.js";
 import logger from "../config/logger.js";
 import { getCookieOptions } from "../config/cookies.js";
-import { serializeUser } from "./auth.controller.js";
+import { clearAuthCookies, getAdminAuth, serializeUser } from "./auth.controller.js";
 import {
   REFERRAL_BONUS_CREDITS,
   ensureUserReferralCode,
@@ -26,6 +26,7 @@ import {
 import {
   VALID_ACTIVITY_STATES,
   isValidActivityState,
+  clearPresence,
   recordActivity,
 } from "../services/presence.service.js";
 
@@ -420,5 +421,89 @@ export const recordUserActivity = async (req, res) => {
   } catch (error) {
     logger.error({ err: error }, "record user activity failed");
     return res.status(500).json({ message: "Internal server error." });
+  }
+};
+
+export const ACCOUNT_DELETE_CONFIRMATION = "DELETE";
+
+// Irreversible. Removes the user and everything they own in one transaction.
+// Every relation to User is ON DELETE CASCADE (or SET NULL for audit-log
+// targets), so the explicit deletes below only make the order and intent clear.
+export const deleteCurrentUserAccount = async (req, res) => {
+  try {
+    if (req.body?.confirmation !== ACCOUNT_DELETE_CONFIRMATION) {
+      return res
+        .status(400)
+        .json({ message: `Type ${ACCOUNT_DELETE_CONFIRMATION} to confirm account deletion.` });
+    }
+
+    const userId = req.userId;
+    const user = await prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, firebaseUid: true, role: true },
+    });
+
+    if (!user) {
+      clearAuthCookies(res);
+      return res.status(404).json({ message: "Account not found." });
+    }
+
+    // Admin audit logs cascade from the acting admin, so deleting an admin
+    // would erase the trail of what they did.
+    if (user.role === "admin" || user.role === "superadmin") {
+      return res
+        .status(403)
+        .json({ message: "Admin accounts cannot be deleted here. Contact another administrator." });
+    }
+
+    try {
+      await prisma.$transaction(async (tx) => {
+        await tx.refreshToken.deleteMany({ where: { userId } });
+        await tx.creditTransaction.deleteMany({ where: { userId } });
+        await tx.interview.deleteMany({ where: { userId } }); // questions + answers cascade
+        await tx.resume.deleteMany({ where: { userId } });
+        await tx.payment.deleteMany({ where: { userId } });
+        await tx.referral.deleteMany({
+          where: { OR: [{ referrerUserId: userId }, { referredUserId: userId }] },
+        });
+        await tx.user.delete({ where: { id: userId } });
+      });
+    } catch (err) {
+      if (err?.code === "P2025") {
+        // Deleted by a concurrent request: same outcome for the caller
+        clearAuthCookies(res);
+        return res.status(404).json({ message: "Account not found." });
+      }
+      throw err;
+    }
+
+    // The data is gone. Nothing below may turn this into a failed request.
+    if (user.firebaseUid) {
+      try {
+        await getAdminAuth().deleteUser(user.firebaseUid);
+      } catch (err) {
+        const code = err?.code || err?.errorInfo?.code;
+        if (code === "auth/user-not-found") {
+          logger.info({ userId }, "firebase user already deleted");
+        } else {
+          logger.warn({ userId, code, err: err?.message }, "firebase user delete failed");
+        }
+      }
+    } else {
+      logger.warn({ userId }, "no firebase uid stored; firebase user not deleted");
+    }
+
+    try {
+      await clearPresence(userId);
+    } catch (err) {
+      logger.warn({ userId, err: err?.message }, "presence cleanup failed after account delete");
+    }
+
+    clearAuthCookies(res);
+    logger.info({ userId }, "account deleted");
+    return res.status(200).json({ message: "Account deleted." });
+  } catch (error) {
+    logger.error({ err: error }, "delete account failed");
+    return res.status(500).json({ message: "Could not delete your account. Please try again." });
   }
 };
