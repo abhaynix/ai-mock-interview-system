@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
 import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
   CheckCircle2,
+  CreditCard,
   FileUp,
   Plus,
   Save,
@@ -25,6 +26,9 @@ import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import PaymentHistoryCard from "@/components/PaymentHistoryCard";
+
+const BuyCreditsModal = lazy(() => import("@/components/BuyCreditsModal"));
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const MAX_LIST_ITEMS = 15;
@@ -84,6 +88,8 @@ export default function Profile() {
   const [uploadingResume, setUploadingResume] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
   const [savedBanner, setSavedBanner] = useState(false);
+  const [showBuyCredits, setShowBuyCredits] = useState(false);
+  const [historyRefreshKey, setHistoryRefreshKey] = useState(0);
 
   const syncFormFromProfile = (profile) => {
     if (!profile) return;
@@ -440,8 +446,12 @@ export default function Profile() {
       </Card>
 
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <CardTitle>Account details</CardTitle>
+          <Button type="button" size="sm" onClick={() => setShowBuyCredits(true)}>
+            <CreditCard className="size-3.5" aria-hidden="true" />
+            Buy Credits
+          </Button>
         </CardHeader>
         <CardContent>
           <dl className="grid gap-5 sm:grid-cols-2">
@@ -450,7 +460,7 @@ export default function Profile() {
                 Available credits
               </dt>
               <dd className="mt-1.5 font-mono text-lg font-semibold tabular-nums text-foreground">
-                {stats?.credits ?? user?.credits ?? 0}
+                {user?.credits ?? stats?.credits ?? 0}
               </dd>
             </div>
             <div>
@@ -482,6 +492,11 @@ export default function Profile() {
           </dl>
         </CardContent>
       </Card>
+
+      <PaymentHistoryCard
+        onBuyCredits={() => setShowBuyCredits(true)}
+        refreshKey={historyRefreshKey}
+      />
 
       <Card>
         <CardHeader>
@@ -535,6 +550,15 @@ export default function Profile() {
           </div>
         </CardContent>
       </Card>
+
+      {showBuyCredits && (
+        <Suspense fallback={null}>
+          <BuyCreditsModal
+            onClose={() => setShowBuyCredits(false)}
+            onPaymentSuccess={() => setHistoryRefreshKey((k) => k + 1)}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

@@ -55,6 +55,7 @@ enum PaymentStatus {
   created
   paid
   failed
+  cancelled
 }
 
 enum ReferralStatus {
@@ -93,6 +94,7 @@ model User {
   resumes                Resume[]
   creditTransactions     CreditTransaction[]
   payments               Payment[]
+  paymentEvents          PaymentEvent[]
   refreshTokens          RefreshToken[]
   referralsGiven         Referral[]          @relation("ReferralsGiven")
   referralReceived       Referral?           @relation("ReferralReceived")
@@ -269,19 +271,53 @@ model Payment {
   id                String        @id @default(uuid()) @db.Uuid
   userId            String        @map("user_id") @db.Uuid
   packId            String        @map("pack_id")
+  packName          String?       @map("pack_name")
   amountPaise       Int           @map("amount_paise")
+  currency          String        @default("INR")
   credits           Int
   razorpayOrderId   String        @unique @map("razorpay_order_id")
   razorpayPaymentId String?       @unique @map("razorpay_payment_id")
   status            PaymentStatus @default(created)
+  errorCode         String?       @map("error_code")
+  errorReason       String?       @map("error_reason")
+  lastEvent         String?       @map("last_event")
+  eventMetadata     Json          @default("{}") @map("event_metadata") @db.JsonB
   createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user   User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  events PaymentEvent[]
 
   @@index([userId, createdAt(sort: Desc)])
   @@index([status])
   @@map("payments")
+}
+
+model PaymentEvent {
+  id                String        @id @default(uuid()) @db.Uuid
+  paymentId         String?       @map("payment_id") @db.Uuid
+  userId            String        @map("user_id") @db.Uuid
+  eventName         String        @map("event_name")
+  packId            String        @map("pack_id")
+  packName          String        @map("pack_name")
+  amountInr         Int           @map("amount_inr")
+  amountPaise       Int           @map("amount_paise")
+  currency          String        @default("INR")
+  creditsAdded      Int           @default(0) @map("credits_added")
+  razorpayOrderId   String?       @map("razorpay_order_id")
+  razorpayPaymentId String?       @map("razorpay_payment_id")
+  status            PaymentStatus
+  errorCode         String?       @map("error_code")
+  errorReason       String?       @map("error_reason")
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payment Payment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([razorpayOrderId])
+  @@index([eventName, createdAt(sort: Desc)])
+  @@map("payment_events")
 }
 
 model AdminAuditLog {

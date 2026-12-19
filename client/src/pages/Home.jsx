@@ -301,7 +301,14 @@ function Home() {
                   {packs.items.map((pack) => (
                     <li key={pack.id} className="flex items-baseline justify-between gap-6 py-5">
                       <div className="space-y-1">
-                        <p className="text-base font-semibold text-foreground">{pack.name}</p>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-base font-semibold text-foreground">{pack.name}</p>
+                          {(pack.badge || pack.highlight) && (
+                            <Badge variant={pack.highlight ? "default" : "secondary"}>
+                              {pack.badge || "Most Popular"}
+                            </Badge>
+                          )}
+                        </div>
                         <p className="text-[15px] tabular-nums text-muted-foreground">
                           {pack.credits} credits &middot; {Math.floor(pack.credits / 50)} sessions
                         </p>

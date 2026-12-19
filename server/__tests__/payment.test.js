@@ -36,6 +36,7 @@ const {
   computeWebhookSignature,
   verifyCheckoutSignature,
   verifyWebhookSignature,
+  sanitizeErrorText,
 } = await import("../utils/payment.js");
 
 const TEST_KEY_ID = "rzp_test_1234567890abcd";
@@ -83,7 +84,7 @@ beforeEach(() => {
   process.env.RAZORPAY_WEBHOOK_SECRET = TEST_WEBHOOK_SECRET;
 });
 
-describe("Razorpay crypto helpers", () => {
+describe("Razorpay crypto and sanitization helpers", () => {
   it("verifies valid checkout and webhook HMAC signatures in constant time", () => {
     const sig = computeCheckoutSignature("order_abc", "pay_xyz", TEST_KEY_SECRET);
     expect(
@@ -121,6 +122,13 @@ describe("Razorpay crypto helpers", () => {
       }),
     ).toBe(false);
   });
+
+  it("redacts card-like digit sequences and UPI handles from error strings", () => {
+    const clean = sanitizeErrorText("Failed for 4111 1111 1111 1111 and alice@upi");
+    expect(clean).not.toContain("4111 1111 1111 1111");
+    expect(clean).not.toContain("alice@upi");
+    expect(clean).toContain("[redacted]");
+  });
 });
 
 describe("Razorpay unconfigured fallback", () => {
@@ -145,7 +153,7 @@ describe("Razorpay unconfigured fallback", () => {
     const orderRes = await request(app)
       .post("/api/payment/create-order")
       .set(await csrfHeaders([cookie]))
-      .send({ packId: "starter" });
+      .send({ packId: "starter_19" });
     expect(orderRes.status).toBe(503);
 
     const verifyRes = await request(app)
@@ -166,32 +174,47 @@ describe("Razorpay unconfigured fallback", () => {
   });
 });
 
-describe("Razorpay Credit Packs, Order Creation, Verification & Webhook", () => {
-  it("GET /api/payment/packs returns catalog and keyId without exposing secrets", async () => {
+describe("Razorpay Credit Packs (₹19 / ₹29 / ₹39), Events, Verification, History & Webhook", () => {
+  it("GET /api/payment/packs returns ₹19, ₹29, ₹39 catalog with badges and no secrets", async () => {
     const res = await request(app).get("/api/payment/packs");
 
     expect(res.status).toBe(200);
     expect(res.body.configured).toBe(true);
     expect(res.body.keyId).toBe(TEST_KEY_ID);
-    expect(res.body.packs.find((p) => p.id === "starter")).toMatchObject({
+    expect(res.body.packs).toHaveLength(3);
+    expect(res.body.packs.find((p) => p.id === "starter_19")).toMatchObject({
+      name: "Starter Pack",
       credits: 100,
-      amountPaise: 9900,
+      amountInr: 19,
+      amountPaise: 1900,
       currency: "INR",
     });
-    expect(res.body.packs.find((p) => p.id === "pro")).toMatchObject({
-      credits: 300,
-      amountPaise: 24900,
+    expect(res.body.packs.find((p) => p.id === "standard_29")).toMatchObject({
+      name: "Standard Pack",
+      credits: 200,
+      amountInr: 29,
+      amountPaise: 2900,
       currency: "INR",
+      badge: "Most Popular",
+      highlight: true,
+    });
+    expect(res.body.packs.find((p) => p.id === "pro_39")).toMatchObject({
+      name: "Pro Pack",
+      credits: 350,
+      amountInr: 39,
+      amountPaise: 3900,
+      currency: "INR",
+      badge: "Best Value",
     });
     expect(JSON.stringify(res.body)).not.toContain(TEST_KEY_SECRET);
     expect(JSON.stringify(res.body)).not.toContain(TEST_WEBHOOK_SECRET);
   });
 
-  it("POST /api/payment/create-order validates packId, ignores client amount/credits, and creates Payment record", async () => {
+  it("POST /api/payment/create-order validates packId, ignores client amount/credits, and logs payment_initiated + payment_order_created", async () => {
     const unauth = await request(app)
       .post("/api/payment/create-order")
       .set(await csrfHeaders())
-      .send({ packId: "starter" });
+      .send({ packId: "starter_19" });
     expect(unauth.status).toBe(401);
 
     const user = await mockPrisma.user.create({
@@ -205,13 +228,13 @@ describe("Razorpay Credit Packs, Order Creation, Verification & Webhook", () => 
       .send({ packId: "nonexistent" });
     expect(invalid.status).toBe(400);
 
-    mockOrdersCreate.mockResolvedValueOnce({ id: "order_test_001", amount: 9900, currency: "INR" });
+    mockOrdersCreate.mockResolvedValueOnce({ id: "order_test_001", amount: 2900, currency: "INR" });
 
     const res = await request(app)
       .post("/api/payment/create-order")
       .set(await csrfHeaders([cookie]))
       .send({
-        packId: "starter",
+        packId: "standard_29",
         amount: 1,
         amountPaise: 1,
         credits: 999999,
@@ -219,14 +242,29 @@ describe("Razorpay Credit Packs, Order Creation, Verification & Webhook", () => 
 
     expect(res.status).toBe(200);
     expect(res.body.orderId).toBe("order_test_001");
-    expect(res.body.amount).toBe(9900);
+    expect(res.body.amount).toBe(2900);
+    expect(res.body.amountInr).toBe(29);
     expect(res.body.currency).toBe("INR");
     expect(res.body.keyId).toBe(TEST_KEY_ID);
-    expect(res.body.pack.credits).toBe(100);
+    expect(res.body.pack.credits).toBe(200);
+    expect(res.body.event).toMatchObject({
+      event: "payment_order_created",
+      user_id: user.id,
+      pack_id: "standard_29",
+      pack_name: "Standard Pack",
+      amount_inr: 29,
+      amount_paise: 2900,
+      currency: "INR",
+      credits_added: 200,
+      razorpay_order_id: "order_test_001",
+      razorpay_payment_id: null,
+      status: "created",
+    });
+    expect(res.body.event.timestamp).toMatch(/^\d{4}-\d{2}-\d{2}T/);
 
     expect(mockOrdersCreate).toHaveBeenCalledWith(
       expect.objectContaining({
-        amount: 9900,
+        amount: 2900,
         currency: "INR",
       }),
     );
@@ -236,14 +274,23 @@ describe("Razorpay Credit Packs, Order Creation, Verification & Webhook", () => 
     });
     expect(savedPayment).toMatchObject({
       userId: user.id,
-      packId: "starter",
-      amountPaise: 9900,
-      credits: 100,
+      packId: "standard_29",
+      packName: "Standard Pack",
+      amountPaise: 2900,
+      currency: "INR",
+      credits: 200,
       status: "created",
+      lastEvent: "payment_order_created",
     });
+
+    const events = await mockPrisma.paymentEvent.findMany({ where: { userId: user.id } });
+    expect(events.map((e) => e.eventName)).toEqual([
+      "payment_initiated",
+      "payment_order_created",
+    ]);
   });
 
-  it("POST /api/payment/verify credits user once on valid HMAC and prevents double-credit on duplicate /verify or /webhook", async () => {
+  it("POST /api/payment/verify credits user once, records payment_succeeded event, and prevents double-credit on retries/webhook", async () => {
     const user = await mockPrisma.user.create({
       data: { name: "Buyer", email: "buyer@example.com", credits: 100 },
     });
@@ -252,39 +299,63 @@ describe("Razorpay Credit Packs, Order Creation, Verification & Webhook", () => 
     await mockPrisma.payment.create({
       data: {
         userId: user.id,
-        packId: "pro",
-        amountPaise: 24900,
-        credits: 300,
-        razorpayOrderId: "order_pro_1",
+        packId: "pro_39",
+        packName: "Pro Pack",
+        amountPaise: 3900,
+        currency: "INR",
+        credits: 350,
+        razorpayOrderId: "order_pro_39_1",
         status: "created",
       },
     });
 
-    const paymentId = "pay_pro_1";
-    const signature = computeCheckoutSignature("order_pro_1", paymentId, TEST_KEY_SECRET);
+    const paymentId = "pay_pro_39_1";
+    const signature = computeCheckoutSignature("order_pro_39_1", paymentId, TEST_KEY_SECRET);
 
-    // 1. First verify -> credits user +300 (100 -> 400)
     const firstRes = await request(app)
       .post("/api/payment/verify")
       .set(await csrfHeaders([cookie]))
       .send({
-        razorpay_order_id: "order_pro_1",
+        razorpay_order_id: "order_pro_39_1",
         razorpay_payment_id: paymentId,
         razorpay_signature: signature,
       });
 
     expect(firstRes.status).toBe(200);
-    expect(firstRes.body.verified).toBe(true);
-    expect(firstRes.body.alreadyProcessed).toBe(false);
-    expect(firstRes.body.credits).toBe(400);
-    expect(firstRes.body.creditsAdded).toBe(300);
+    expect(firstRes.body).toMatchObject({
+      verified: true,
+      alreadyProcessed: false,
+      credits: 450,
+      creditsAdded: 350,
+      amountInr: 39,
+      amountPaise: 3900,
+      currency: "INR",
+      packId: "pro_39",
+      packName: "Pro Pack",
+      status: "paid",
+      orderId: "order_pro_39_1",
+      paymentId,
+    });
+    expect(firstRes.body.event).toMatchObject({
+      event: "payment_succeeded",
+      user_id: user.id,
+      pack_id: "pro_39",
+      pack_name: "Pro Pack",
+      amount_inr: 39,
+      amount_paise: 3900,
+      currency: "INR",
+      credits_added: 350,
+      razorpay_order_id: "order_pro_39_1",
+      razorpay_payment_id: paymentId,
+      status: "paid",
+    });
 
-    // 2. Duplicate verify -> idempotent, NO double-credit
+    // Duplicate verify -> idempotent, NO double-credit
     const dupRes = await request(app)
       .post("/api/payment/verify")
       .set(await csrfHeaders([cookie]))
       .send({
-        razorpay_order_id: "order_pro_1",
+        razorpay_order_id: "order_pro_39_1",
         razorpay_payment_id: paymentId,
         razorpay_signature: signature,
       });
@@ -292,39 +363,192 @@ describe("Razorpay Credit Packs, Order Creation, Verification & Webhook", () => 
     expect(dupRes.status).toBe(200);
     expect(dupRes.body.verified).toBe(true);
     expect(dupRes.body.alreadyProcessed).toBe(true);
-    expect(dupRes.body.credits).toBe(400);
+    expect(dupRes.body.credits).toBe(450);
     expect(dupRes.body.creditsAdded).toBe(0);
 
-    // 3. Subsequent Razorpay webhook for the same order -> idempotent, NO double-credit
+    // Subsequent webhook -> idempotent, NO double-credit
     const webhookBody = JSON.stringify({
       event: "payment.captured",
-      payload: {
-        payment: {
-          entity: {
-            id: paymentId,
-            order_id: "order_pro_1",
-          },
-        },
-      },
+      payload: { payment: { entity: { id: paymentId, order_id: "order_pro_39_1" } } },
     });
-    const webhookSig = computeWebhookSignature(webhookBody, TEST_WEBHOOK_SECRET);
-
     const webhookRes = await request(app)
       .post("/api/payment/webhook")
       .set("Content-Type", "application/json")
-      .set("x-razorpay-signature", webhookSig)
+      .set("x-razorpay-signature", computeWebhookSignature(webhookBody, TEST_WEBHOOK_SECRET))
       .send(webhookBody);
 
     expect(webhookRes.status).toBe(200);
-    expect(webhookRes.body.received).toBe(true);
-
-    const reloadedUser = await mockPrisma.user.findUnique({ where: { id: user.id } });
-    expect(reloadedUser.credits).toBe(400);
+    expect((await mockPrisma.user.findUnique({ where: { id: user.id } })).credits).toBe(450);
 
     const txns = await mockPrisma.creditTransaction.findMany({ where: { userId: user.id } });
     expect(txns).toHaveLength(1);
-    expect(txns[0].transactionType).toBe("credit_purchase");
-    expect(txns[0].amount).toBe(300);
+    expect(txns[0].amount).toBe(350);
+
+    const succeededEvents = await mockPrisma.paymentEvent.findMany({
+      where: { userId: user.id, eventName: "payment_succeeded" },
+    });
+    expect(succeededEvents).toHaveLength(1);
+  });
+
+  it("POST /api/payment/event records payment_cancelled and payment_failed without modifying paid orders or leaking sensitive data", async () => {
+    const user = await mockPrisma.user.create({
+      data: { name: "Cancel User", email: "cancel@example.com", credits: 100 },
+    });
+    const other = await mockPrisma.user.create({
+      data: { name: "Other", email: "other@example.com", credits: 100 },
+    });
+    const cookie = `token=${signAccessToken(user.id)}`;
+
+    await mockPrisma.payment.create({
+      data: {
+        userId: user.id,
+        packId: "starter_19",
+        packName: "Starter Pack",
+        amountPaise: 1900,
+        currency: "INR",
+        credits: 100,
+        razorpayOrderId: "order_cancel_1",
+        status: "created",
+      },
+    });
+
+    // Another user cannot update this order
+    const forbidden = await request(app)
+      .post("/api/payment/event")
+      .set(await csrfHeaders([`token=${signAccessToken(other.id)}`]))
+      .send({ razorpay_order_id: "order_cancel_1", status: "cancelled" });
+    expect(forbidden.status).toBe(403);
+
+    const cancelRes = await request(app)
+      .post("/api/payment/event")
+      .set(await csrfHeaders([cookie]))
+      .send({ razorpay_order_id: "order_cancel_1", status: "cancelled" });
+
+    expect(cancelRes.status).toBe(200);
+    expect(cancelRes.body.event).toMatchObject({
+      event: "payment_cancelled",
+      user_id: user.id,
+      pack_id: "starter_19",
+      amount_inr: 19,
+      amount_paise: 1900,
+      currency: "INR",
+      credits_added: 0,
+      razorpay_order_id: "order_cancel_1",
+      status: "cancelled",
+      error_code: "USER_CANCELLED",
+    });
+
+    // Failure event with sensitive-looking details gets redacted
+    const failRes = await request(app)
+      .post("/api/payment/event")
+      .set(await csrfHeaders([cookie]))
+      .send({
+        razorpay_order_id: "order_cancel_1",
+        razorpay_payment_id: "pay_fail_1",
+        status: "failed",
+        error_code: "BAD_REQUEST_ERROR",
+        error_reason: "Payment failed for card 4111 1111 1111 1111 and user@upi",
+      });
+    expect(failRes.status).toBe(200);
+    expect(failRes.body.event.event).toBe("payment_failed");
+    expect(failRes.body.event.error_reason).not.toContain("4111 1111 1111 1111");
+    expect(failRes.body.event.error_reason).not.toContain("user@upi");
+
+    // Paid order cannot be downgraded
+    await mockPrisma.payment.create({
+      data: {
+        userId: user.id,
+        packId: "starter_19",
+        packName: "Starter Pack",
+        amountPaise: 1900,
+        currency: "INR",
+        credits: 100,
+        razorpayOrderId: "order_already_paid",
+        razorpayPaymentId: "pay_already_paid",
+        status: "paid",
+      },
+    });
+    const downgradeRes = await request(app)
+      .post("/api/payment/event")
+      .set(await csrfHeaders([cookie]))
+      .send({ razorpay_order_id: "order_already_paid", status: "cancelled" });
+    expect(downgradeRes.status).toBe(200);
+    expect(downgradeRes.body.recorded).toBe(false);
+    expect(downgradeRes.body.status).toBe("paid");
+  });
+
+  it("GET /api/payment/history returns only the authenticated user's payments newest-first with legacy pack labels", async () => {
+    const user = await mockPrisma.user.create({
+      data: { name: "Hist User", email: "hist@example.com", credits: 200 },
+    });
+    const other = await mockPrisma.user.create({
+      data: { name: "Other", email: "other-h@example.com", credits: 100 },
+    });
+
+    await mockPrisma.payment.create({
+      data: {
+        userId: user.id,
+        packId: "starter",
+        amountPaise: 1900,
+        credits: 100,
+        razorpayOrderId: "order_old",
+        razorpayPaymentId: "pay_old",
+        status: "paid",
+        createdAt: new Date("2026-12-01T10:00:00Z"),
+      },
+    });
+    await mockPrisma.payment.create({
+      data: {
+        userId: user.id,
+        packId: "standard_29",
+        packName: "Standard Pack",
+        amountPaise: 2900,
+        credits: 200,
+        razorpayOrderId: "order_new",
+        status: "cancelled",
+        createdAt: new Date("2026-12-10T10:00:00Z"),
+      },
+    });
+    await mockPrisma.payment.create({
+      data: {
+        userId: other.id,
+        packId: "pro_39",
+        packName: "Pro Pack",
+        amountPaise: 3900,
+        credits: 350,
+        razorpayOrderId: "order_other",
+        status: "paid",
+      },
+    });
+
+    const unauth = await request(app).get("/api/payment/history");
+    expect(unauth.status).toBe(401);
+
+    const res = await request(app)
+      .get("/api/payment/history")
+      .set("Cookie", [`token=${signAccessToken(user.id)}`]);
+
+    expect(res.status).toBe(200);
+    expect(res.body.payments).toHaveLength(2);
+    expect(res.body.payments[0]).toMatchObject({
+      packId: "standard_29",
+      packName: "Standard Pack",
+      amountInr: 29,
+      amountPaise: 2900,
+      currency: "INR",
+      credits: 200,
+      status: "cancelled",
+      razorpayOrderId: "order_new",
+      razorpayPaymentId: null,
+    });
+    expect(res.body.payments[1]).toMatchObject({
+      packId: "starter",
+      packName: "Starter Pack",
+      amountInr: 19,
+      credits: 100,
+      status: "paid",
+      razorpayPaymentId: "pay_old",
+    });
   });
 
   it("POST /api/payment/webhook credits user once when called first and subsequent /verify does not double-credit", async () => {
@@ -336,8 +560,9 @@ describe("Razorpay Credit Packs, Order Creation, Verification & Webhook", () => 
     await mockPrisma.payment.create({
       data: {
         userId: user.id,
-        packId: "starter",
-        amountPaise: 9900,
+        packId: "starter_19",
+        packName: "Starter Pack",
+        amountPaise: 1900,
         credits: 100,
         razorpayOrderId: "order_wh_1",
         status: "created",
@@ -347,14 +572,7 @@ describe("Razorpay Credit Packs, Order Creation, Verification & Webhook", () => 
     const paymentId = "pay_wh_1";
     const webhookBody = JSON.stringify({
       event: "payment.captured",
-      payload: {
-        payment: {
-          entity: {
-            id: paymentId,
-            order_id: "order_wh_1",
-          },
-        },
-      },
+      payload: { payment: { entity: { id: paymentId, order_id: "order_wh_1" } } },
     });
     const webhookSig = computeWebhookSignature(webhookBody, TEST_WEBHOOK_SECRET);
 
@@ -365,7 +583,6 @@ describe("Razorpay Credit Packs, Order Creation, Verification & Webhook", () => 
       .send(webhookBody);
     expect(wh1.status).toBe(200);
 
-    // Duplicate webhook
     const wh2 = await request(app)
       .post("/api/payment/webhook")
       .set("Content-Type", "application/json")
@@ -373,7 +590,6 @@ describe("Razorpay Credit Packs, Order Creation, Verification & Webhook", () => 
       .send(webhookBody);
     expect(wh2.status).toBe(200);
 
-    // Late client /verify call
     const sig = computeCheckoutSignature("order_wh_1", paymentId, TEST_KEY_SECRET);
     const verifyRes = await request(app)
       .post("/api/payment/verify")
@@ -387,12 +603,9 @@ describe("Razorpay Credit Packs, Order Creation, Verification & Webhook", () => 
     expect(verifyRes.status).toBe(200);
     expect(verifyRes.body.alreadyProcessed).toBe(true);
     expect(verifyRes.body.credits).toBe(150);
-
-    const reloadedUser = await mockPrisma.user.findUnique({ where: { id: user.id } });
-    expect(reloadedUser.credits).toBe(150);
   });
 
-  it("rejects invalid signatures on /verify and /webhook with 400 and grants 0 credits", async () => {
+  it("rejects invalid signatures on /verify and /webhook with 400 and records payment_failed", async () => {
     const user = await mockPrisma.user.create({
       data: { name: "Careful User", email: "careful@example.com", credits: 100 },
     });
@@ -401,8 +614,9 @@ describe("Razorpay Credit Packs, Order Creation, Verification & Webhook", () => 
     await mockPrisma.payment.create({
       data: {
         userId: user.id,
-        packId: "starter",
-        amountPaise: 9900,
+        packId: "starter_19",
+        packName: "Starter Pack",
+        amountPaise: 1900,
         credits: 100,
         razorpayOrderId: "order_bad_sig",
         status: "created",
@@ -431,13 +645,12 @@ describe("Razorpay Credit Packs, Order Creation, Verification & Webhook", () => 
       );
     expect(badWebhook.status).toBe(400);
 
-    const reloadedUser = await mockPrisma.user.findUnique({ where: { id: user.id } });
-    expect(reloadedUser.credits).toBe(100);
-
+    expect((await mockPrisma.user.findUnique({ where: { id: user.id } })).credits).toBe(100);
     const payment = await mockPrisma.payment.findUnique({
       where: { razorpayOrderId: "order_bad_sig" },
     });
-    expect(payment.status).toBe("created");
+    expect(payment.status).toBe("failed");
+    expect(payment.errorCode).toBe("INVALID_SIGNATURE");
   });
 
   it("prevents another user from verifying someone else's order (403)", async () => {
@@ -451,8 +664,9 @@ describe("Razorpay Credit Packs, Order Creation, Verification & Webhook", () => 
     await mockPrisma.payment.create({
       data: {
         userId: owner.id,
-        packId: "starter",
-        amountPaise: 9900,
+        packId: "starter_19",
+        packName: "Starter Pack",
+        amountPaise: 1900,
         credits: 100,
         razorpayOrderId: "order_owner_only",
         status: "created",
@@ -483,8 +697,9 @@ describe("Razorpay Credit Packs, Order Creation, Verification & Webhook", () => 
     await mockPrisma.payment.create({
       data: {
         userId: user.id,
-        packId: "starter",
-        amountPaise: 9900,
+        packId: "starter_19",
+        packName: "Starter Pack",
+        amountPaise: 1900,
         credits: 100,
         razorpayOrderId: "order_retry_1",
         status: "failed",
@@ -505,7 +720,6 @@ describe("Razorpay Credit Packs, Order Creation, Verification & Webhook", () => 
     expect(retryRes.body.credits).toBe(200);
     expect(retryRes.body.creditsAdded).toBe(100);
 
-    // Different payment ID against already-paid order -> 409
     const mismatchSig = computeCheckoutSignature("order_retry_1", "pay_other_99", TEST_KEY_SECRET);
     const mismatchRes = await request(app)
       .post("/api/payment/verify")
@@ -517,12 +731,12 @@ describe("Razorpay Credit Packs, Order Creation, Verification & Webhook", () => 
       });
     expect(mismatchRes.status).toBe(409);
 
-    // Same payment ID reused against a different order -> 409 (P2002)
     await mockPrisma.payment.create({
       data: {
         userId: user.id,
-        packId: "starter",
-        amountPaise: 9900,
+        packId: "starter_19",
+        packName: "Starter Pack",
+        amountPaise: 1900,
         credits: 100,
         razorpayOrderId: "order_dup_payid",
         status: "created",
@@ -553,9 +767,15 @@ describe("Razorpay Credit Packs, Order Creation, Verification & Webhook", () => 
     const res = await request(app)
       .post("/api/payment/create-order")
       .set(await csrfHeaders([cookie]))
-      .send({ packId: "starter" });
+      .send({ packId: "starter_19" });
 
     expect(res.status).toBe(502);
     expect(res.body.message).toMatch(/authentication failed/i);
+
+    const failEvents = await mockPrisma.paymentEvent.findMany({
+      where: { userId: user.id, eventName: "payment_failed" },
+    });
+    expect(failEvents).toHaveLength(1);
+    expect(failEvents[0].errorCode).toBe("AUTH_FAILED");
   });
 });

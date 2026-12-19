@@ -1,9 +1,10 @@
-import React, { useState } from "react";
+import React, { lazy, Suspense, useState } from "react";
 import {
   AlertCircle,
   Briefcase,
   CheckCircle2,
   Cpu,
+  CreditCard,
   FileUp,
   Layers,
   Mic,
@@ -27,6 +28,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+
+const BuyCreditsModal = lazy(() => import("@/components/BuyCreditsModal"));
 
 // Must match the contract enforced by POST /api/interview/generate-question.
 const MAX_LIST_ITEMS = 15;
@@ -73,6 +76,7 @@ function Step1SetUp({ onStart }) {
   const [isDragging, setIsDragging] = useState(false);
   const [isUploadOpen, setIsUploadOpen] = useState(false);
   const [analysisResult, setAnalysisResult] = useState(null);
+  const [showBuyCredits, setShowBuyCredits] = useState(false);
 
   const handleModeKeyDown = (e) => {
     const currentIndex = MODES.findIndex((m) => m.id === mode);
@@ -550,9 +554,24 @@ function Step1SetUp({ onStart }) {
             {!hasEnoughCredits && (
               <Alert variant="destructive" role="alert">
                 <AlertCircle className="size-4" aria-hidden="true" />
-                <AlertDescription>
-                  You need at least 50 credits to start an interview. Use Buy Credits in the top
-                  bar to top up.
+                <AlertDescription className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <span>
+                    You have{" "}
+                    <strong className="font-semibold tabular-nums">
+                      {userData?.credits ?? 0} credits
+                    </strong>{" "}
+                    and need at least 50 credits to start a mock interview.
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setShowBuyCredits(true)}
+                    className="shrink-0 bg-background text-foreground hover:bg-muted"
+                  >
+                    <CreditCard className="size-3.5" aria-hidden="true" />
+                    Buy Credits (from ₹19)
+                  </Button>
                 </AlertDescription>
               </Alert>
             )}
@@ -783,6 +802,12 @@ function Step1SetUp({ onStart }) {
           </Button>
         </DialogContent>
       </Dialog>
+
+      {showBuyCredits && (
+        <Suspense fallback={null}>
+          <BuyCreditsModal onClose={() => setShowBuyCredits(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }

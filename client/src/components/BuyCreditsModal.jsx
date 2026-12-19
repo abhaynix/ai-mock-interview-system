@@ -1,8 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { useDispatch, useSelector } from "react-redux";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { CreditCard, ShieldCheck, AlertCircle } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowRight,
+  CheckCircle2,
+  CreditCard,
+  RotateCcw,
+  ShieldCheck,
+  XCircle,
+} from "lucide-react";
 import api from "../api";
 import { appConfig, paymentConfig } from "../config";
 import { selectUser, setUserData } from "../redux/userSlice";
@@ -18,6 +26,7 @@ import { Badge } from "@/components/ui/badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
+import { Spinner } from "@/components/ui/spinner";
 
 const RAZORPAY_SCRIPT_URL = "https://checkout.razorpay.com/v1/checkout.js";
 
@@ -38,10 +47,14 @@ function loadRazorpayCheckoutScript() {
     const existing = document.querySelector(`script[src="${RAZORPAY_SCRIPT_URL}"]`);
     if (existing) {
       existing.addEventListener("load", () => resolve(Boolean(window.Razorpay)), { once: true });
-      existing.addEventListener("error", () => {
-        razorpayScriptPromise = null;
-        resolve(false);
-      }, { once: true });
+      existing.addEventListener(
+        "error",
+        () => {
+          razorpayScriptPromise = null;
+          resolve(false);
+        },
+        { once: true },
+      );
       return;
     }
 
@@ -60,21 +73,44 @@ function loadRazorpayCheckoutScript() {
   return razorpayScriptPromise;
 }
 
-export default function BuyCreditsModal({ onClose }) {
+function formatPricePerInterview(amountInr, credits) {
+  const interviews = credits / 50;
+  if (!interviews || !Number.isFinite(amountInr)) return "—";
+  const perInterview = amountInr / interviews;
+  return Number.isInteger(perInterview)
+    ? `₹${perInterview}`
+    : `₹${perInterview.toFixed(2)}`;
+}
+
+function reportClientPaymentEvent(payload) {
+  return api.post("/api/payment/event", payload).catch(() => {});
+}
+
+export default function BuyCreditsModal({ onClose, onPaymentSuccess }) {
   const dispatch = useDispatch();
+  const navigate = useNavigate();
   const user = useSelector(selectUser);
   const onCloseRef = useRef(onClose);
+  const onSuccessRef = useRef(onPaymentSuccess);
 
   const [packs, setPacks] = useState([]);
   const [configured, setConfigured] = useState(false);
   const [keyId, setKeyId] = useState(paymentConfig.razorpayKeyId);
   const [loadingPacks, setLoadingPacks] = useState(true);
   const [statusMessage, setStatusMessage] = useState("");
+  const [statusTone, setStatusTone] = useState("default");
   const [activePackId, setActivePackId] = useState(null);
+
+  // "select" | "success" | "failed" | "cancelled"
+  const [view, setView] = useState("select");
+  const [receipt, setReceipt] = useState(null);
+  const [failureInfo, setFailureInfo] = useState(null);
+
   const checkoutOutcomeRef = useRef(null);
 
   useEffect(() => {
     onCloseRef.current = onClose;
+    onSuccessRef.current = onPaymentSuccess;
   });
 
   useEffect(() => {
@@ -89,6 +125,7 @@ export default function BuyCreditsModal({ onClose }) {
         setConfigured(isConfigured);
         setKeyId(data?.keyId || paymentConfig.razorpayKeyId);
         if (!isConfigured) {
+          setStatusTone("destructive");
           setStatusMessage(
             data?.message ||
               "Online payments are currently unavailable. Please try again later.",
@@ -102,6 +139,7 @@ export default function BuyCreditsModal({ onClose }) {
           setPacks(data.packs);
         }
         setConfigured(false);
+        setStatusTone("destructive");
         setStatusMessage(
           data?.message ||
             "Online payments are currently unavailable. Please try again later.",
@@ -116,11 +154,31 @@ export default function BuyCreditsModal({ onClose }) {
     };
   }, []);
 
+  const handleTryAgain = () => {
+    setView("select");
+    setFailureInfo(null);
+    setStatusMessage("");
+    setStatusTone("default");
+    setActivePackId(null);
+  };
+
+  const handleStartInterview = () => {
+    try {
+      sessionStorage.removeItem("activeInterviewId");
+    } catch {
+      // sessionStorage unavailable
+    }
+    onCloseRef.current();
+    navigate("/interview");
+  };
+
   const handlePurchase = async (pack) => {
     if (!configured || activePackId) return;
 
     setActivePackId(pack.id);
     setStatusMessage("");
+    setStatusTone("default");
+    setFailureInfo(null);
 
     try {
       const scriptReady = await loadRazorpayCheckoutScript();
@@ -157,9 +215,25 @@ export default function BuyCreditsModal({ onClose }) {
           ondismiss: () => {
             setActivePackId(null);
             if (!checkoutOutcomeRef.current) {
-              const msg = "Checkout cancelled. No credits were added or deducted.";
+              checkoutOutcomeRef.current = "cancelled";
+              const msg = "Checkout cancelled. No money was deducted from your account.";
+              setFailureInfo({
+                packName: pack.name,
+                amountInr: pack.amountInr,
+                orderId: orderData.orderId,
+                reason: msg,
+                code: "USER_CANCELLED",
+              });
+              setView("cancelled");
+              setStatusTone("default");
               setStatusMessage(msg);
               toast.info(msg);
+              reportClientPaymentEvent({
+                razorpay_order_id: orderData.orderId,
+                status: "cancelled",
+                error_code: "USER_CANCELLED",
+                error_reason: "Checkout was cancelled by the user.",
+              });
             }
           },
         },
@@ -172,27 +246,57 @@ export default function BuyCreditsModal({ onClose }) {
               razorpay_signature: response.razorpay_signature,
             });
 
+            let newBalance = verifyData?.credits;
             if (user && typeof verifyData?.credits === "number") {
               dispatch(setUserData({ ...user, credits: verifyData.credits }));
             } else {
               const { data: refreshed } = await api.get("/api/user/current-user");
               dispatch(setUserData(refreshed));
+              newBalance = refreshed?.credits;
             }
 
-            if (verifyData?.alreadyProcessed) {
+            const creditsAdded =
+              typeof verifyData?.creditsAdded === "number"
+                ? verifyData.creditsAdded
+                : verifyData?.alreadyProcessed
+                  ? 0
+                  : pack.credits;
+
+            const receiptData = {
+              alreadyProcessed: Boolean(verifyData?.alreadyProcessed),
+              packName: verifyData?.packName || pack.name,
+              amountInr: verifyData?.amountInr ?? pack.amountInr,
+              currency: verifyData?.currency || "INR",
+              creditsAdded,
+              newBalance: newBalance ?? user?.credits ?? 0,
+              orderId: verifyData?.orderId || response.razorpay_order_id,
+              paymentId: verifyData?.paymentId || response.razorpay_payment_id,
+            };
+
+            setReceipt(receiptData);
+            setView("success");
+            setStatusMessage("");
+            onSuccessRef.current?.(receiptData);
+
+            if (receiptData.alreadyProcessed) {
               toast.success("Payment verified! Your credit balance is already up to date.");
             } else {
-              const added =
-                typeof verifyData?.creditsAdded === "number"
-                  ? verifyData.creditsAdded
-                  : pack.credits;
-              toast.success(`Payment verified! +${added} credits added to your account.`);
+              toast.success(`Payment verified! +${creditsAdded} credits added to your account.`);
             }
-            onCloseRef.current();
           } catch (verifyError) {
             const msg =
               verifyError.response?.data?.message ||
               "Payment verification failed. Contact support if you were charged.";
+            setFailureInfo({
+              packName: pack.name,
+              amountInr: pack.amountInr,
+              orderId: response.razorpay_order_id || orderData.orderId,
+              paymentId: response.razorpay_payment_id || null,
+              reason: msg,
+              code: "VERIFY_FAILED",
+            });
+            setView("failed");
+            setStatusTone("destructive");
             setStatusMessage(msg);
             toast.error(msg);
           } finally {
@@ -204,12 +308,31 @@ export default function BuyCreditsModal({ onClose }) {
       const checkout = new window.Razorpay(options);
       checkout.on("payment.failed", (failure) => {
         checkoutOutcomeRef.current = "failed";
+        const code = failure?.error?.code || "PAYMENT_FAILED";
         const reason =
           failure?.error?.description ||
-          "Payment could not be completed. No credits were deducted.";
+          "Payment could not be completed. No money was deducted (if debited, it will be auto-refunded).";
+        const paymentId = failure?.error?.metadata?.payment_id || null;
+        setFailureInfo({
+          packName: pack.name,
+          amountInr: pack.amountInr,
+          orderId: failure?.error?.metadata?.order_id || orderData.orderId,
+          paymentId,
+          reason,
+          code,
+        });
+        setView("failed");
+        setStatusTone("destructive");
         setStatusMessage(reason);
         toast.error(reason);
         setActivePackId(null);
+        reportClientPaymentEvent({
+          razorpay_order_id: orderData.orderId,
+          razorpay_payment_id: paymentId,
+          status: "failed",
+          error_code: code,
+          error_reason: reason,
+        });
       });
       checkout.open();
     } catch (error) {
@@ -217,6 +340,7 @@ export default function BuyCreditsModal({ onClose }) {
         error.response?.data?.message ||
         error.message ||
         "Unable to start checkout right now.";
+      setStatusTone("destructive");
       setStatusMessage(msg);
       toast.error(msg);
       setActivePackId(null);
@@ -226,130 +350,289 @@ export default function BuyCreditsModal({ onClose }) {
   return (
     <Dialog open onOpenChange={(open) => { if (!open) onCloseRef.current(); }}>
       <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto p-6 sm:p-8">
-        <DialogHeader>
-          <div className="flex items-center gap-2">
-            <p className="text-xs font-medium text-primary">
-              Credit packs
-            </p>
-            {configured && keyId?.startsWith("rzp_test_") && (
-              <Badge variant="secondary">Test Mode</Badge>
+        {view === "success" && receipt ? (
+          <div className="space-y-6">
+            <DialogHeader>
+              <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
+                <CheckCircle2 className="size-5" aria-hidden="true" />
+                <span className="text-xs font-semibold uppercase tracking-wide">
+                  {receipt.alreadyProcessed ? "Payment verified" : "Payment successful"}
+                </span>
+              </div>
+              <DialogTitle>
+                {receipt.alreadyProcessed
+                  ? "Your credits are already up to date"
+                  : `+${receipt.creditsAdded} credits added!`}
+              </DialogTitle>
+              <DialogDescription>
+                Receipt for your {receipt.packName} purchase. Credits never expire.
+              </DialogDescription>
+            </DialogHeader>
+
+            <dl className="grid grid-cols-1 gap-4 rounded-[var(--radius-md)] border border-border bg-muted/30 p-5 sm:grid-cols-2">
+              <div>
+                <dt className="text-xs font-medium text-muted-foreground">Amount paid</dt>
+                <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-foreground">
+                  &#8377;{receipt.amountInr}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium text-muted-foreground">Credits added</dt>
+                <dd className="mt-1 font-mono text-lg font-semibold tabular-nums text-foreground">
+                  +{receipt.creditsAdded}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium text-muted-foreground">New balance</dt>
+                <dd className="mt-1 font-mono text-base font-semibold tabular-nums text-foreground">
+                  {receipt.newBalance} credits
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium text-muted-foreground">Pack</dt>
+                <dd className="mt-1 text-sm font-medium text-foreground">{receipt.packName}</dd>
+              </div>
+              <div className="sm:col-span-2 border-t border-border pt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <dt className="text-xs font-medium text-muted-foreground">Order ID</dt>
+                  <dd className="mt-1 break-all font-mono text-xs text-foreground">
+                    {receipt.orderId}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-medium text-muted-foreground">Payment ID</dt>
+                  <dd className="mt-1 break-all font-mono text-xs text-foreground">
+                    {receipt.paymentId}
+                  </dd>
+                </div>
+              </div>
+            </dl>
+
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  render={
+                    <Link to="/profile#payments" onClick={() => onCloseRef.current()} />
+                  }
+                >
+                  View payment history
+                </Button>
+                <Button type="button" variant="ghost" onClick={() => onCloseRef.current()}>
+                  Done
+                </Button>
+              </div>
+              <Button type="button" onClick={handleStartInterview}>
+                Start Mock Interview
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+        ) : view === "failed" || view === "cancelled" ? (
+          <div className="space-y-6">
+            <DialogHeader>
+              <div
+                className={`flex items-center gap-2 ${
+                  view === "failed" ? "text-destructive" : "text-muted-foreground"
+                }`}
+              >
+                {view === "failed" ? (
+                  <XCircle className="size-5" aria-hidden="true" />
+                ) : (
+                  <AlertCircle className="size-5" aria-hidden="true" />
+                )}
+                <span className="text-xs font-semibold uppercase tracking-wide">
+                  {view === "failed" ? "Payment failed" : "Payment cancelled"}
+                </span>
+              </div>
+              <DialogTitle>
+                {view === "failed" ? "We couldn't complete your payment" : "Checkout was cancelled"}
+              </DialogTitle>
+              <DialogDescription>
+                No money was deducted from your account. If any amount was temporarily debited,
+                your bank or Razorpay will automatically refund it within 5–7 business days.
+              </DialogDescription>
+            </DialogHeader>
+
+            {failureInfo && (
+              <Alert variant={view === "failed" ? "destructive" : "default"} role="status">
+                <AlertCircle className="size-4" aria-hidden="true" />
+                <AlertDescription className="space-y-1">
+                  <p>{failureInfo.reason}</p>
+                  {failureInfo.orderId && (
+                    <p className="font-mono text-xs opacity-80">
+                      Order ID: {failureInfo.orderId}
+                    </p>
+                  )}
+                </AlertDescription>
+              </Alert>
             )}
-          </div>
-          <DialogTitle>Buy interview credits</DialogTitle>
-          <DialogDescription>
-            Current balance:{" "}
-            <span className="font-semibold tabular-nums text-foreground">
-              {user?.credits ?? 0} credits
-            </span>{" "}
-            · Each mock interview uses 50 credits.
-          </DialogDescription>
-        </DialogHeader>
 
-        {statusMessage && (
-          <Alert role="status">
-            <AlertCircle className="size-4" aria-hidden="true" />
-            <AlertDescription>{statusMessage}</AlertDescription>
-          </Alert>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button type="button" variant="outline" onClick={() => onCloseRef.current()}>
+                Close
+              </Button>
+              <Button type="button" onClick={handleTryAgain}>
+                <RotateCcw className="size-4" aria-hidden="true" />
+                Try Again
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <>
+            <DialogHeader>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-xs font-medium text-primary">Credit packs</p>
+                {configured && keyId?.startsWith("rzp_test_") && (
+                  <Badge variant="secondary">Test Mode</Badge>
+                )}
+              </div>
+              <DialogTitle>Buy interview credits</DialogTitle>
+              <DialogDescription className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span>
+                  Current balance:{" "}
+                  <span className="font-semibold tabular-nums text-foreground">
+                    {user?.credits ?? 0} credits
+                  </span>
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>Each mock interview uses 50 credits.</span>
+              </DialogDescription>
+            </DialogHeader>
+
+            {statusMessage && (
+              <Alert variant={statusTone} role={statusTone === "destructive" ? "alert" : "status"}>
+                <AlertCircle className="size-4" aria-hidden="true" />
+                <AlertDescription>{statusMessage}</AlertDescription>
+              </Alert>
+            )}
+
+            <div>
+              {loadingPacks ? (
+                <div
+                  className="grid grid-cols-1 gap-4 md:grid-cols-3"
+                  aria-label="Loading credit packs"
+                >
+                  {[0, 1, 2].map((idx) => (
+                    <Skeleton key={idx} className="h-60 w-full" />
+                  ))}
+                </div>
+              ) : packs.length > 0 ? (
+                <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                  {packs.map((pack) => {
+                    const isProcessing = activePackId === pack.id;
+                    const interviews = pack.interviews ?? Math.floor(pack.credits / 50);
+                    const badgeLabel = pack.badge || (pack.highlight ? "Most Popular" : null);
+                    const perInterview = formatPricePerInterview(pack.amountInr, pack.credits);
+
+                    return (
+                      <div
+                        key={pack.id}
+                        className={`flex flex-col justify-between rounded-[var(--radius-md)] bg-[var(--surface-elevated)] p-5 shadow-[var(--shadow-sm)] ring-1 transition-all ${
+                          pack.highlight
+                            ? "ring-2 ring-primary shadow-[var(--shadow-md)]"
+                            : "ring-border"
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-start justify-between gap-2">
+                            <h3 className="text-sm font-semibold text-foreground">{pack.name}</h3>
+                            {badgeLabel && (
+                              <Badge variant={pack.highlight ? "default" : "secondary"}>
+                                {badgeLabel}
+                              </Badge>
+                            )}
+                          </div>
+
+                          <div className="mt-4 flex items-baseline gap-1.5">
+                            <span className="text-3xl font-semibold tracking-[-0.02em] tabular-nums text-foreground">
+                              &#8377;{pack.amountInr}
+                            </span>
+                            <span className="text-xs text-muted-foreground">one-time</span>
+                          </div>
+
+                          <p className="mt-2 text-xs font-medium tabular-nums text-primary">
+                            {pack.credits} credits{" "}
+                            <span className="font-normal text-muted-foreground">
+                              ({interviews} interviews · {perInterview}/interview)
+                            </span>
+                          </p>
+
+                          <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">
+                            {pack.description}
+                          </p>
+                        </div>
+
+                        <Button
+                          type="button"
+                          variant={pack.highlight ? "default" : "outline"}
+                          onClick={() => handlePurchase(pack)}
+                          disabled={!configured || Boolean(activePackId)}
+                          aria-label={`Buy ${pack.name} for ₹${pack.amountInr}`}
+                          className="mt-5 w-full"
+                        >
+                          {isProcessing ? (
+                            <>
+                              <Spinner className="size-3.5" />
+                              Opening checkout…
+                            </>
+                          ) : (
+                            <>
+                              <CreditCard className="size-3.5" aria-hidden="true" />
+                              {configured ? `Pay ₹${pack.amountInr}` : "Unavailable"}
+                            </>
+                          )}
+                        </Button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : !statusMessage ? (
+                <Alert variant="destructive" role="alert">
+                  <AlertCircle className="size-4" aria-hidden="true" />
+                  <AlertDescription>
+                    No credit packs are currently available. Please try again later.
+                  </AlertDescription>
+                </Alert>
+              ) : null}
+            </div>
+
+            <Separator />
+
+            <div className="flex flex-col gap-3 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                <span>Secured by Razorpay. Credits never expire.</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <Link
+                  to="/profile#payments"
+                  onClick={() => onCloseRef.current()}
+                  className="text-link hover:underline"
+                >
+                  Payment History
+                </Link>
+                <span aria-hidden="true">·</span>
+                <Link
+                  to="/refund-policy"
+                  onClick={() => onCloseRef.current()}
+                  className="text-link hover:underline"
+                >
+                  Refund Policy
+                </Link>
+                <span aria-hidden="true">·</span>
+                <Link
+                  to="/terms-of-service"
+                  onClick={() => onCloseRef.current()}
+                  className="text-link hover:underline"
+                >
+                  Terms
+                </Link>
+              </div>
+            </div>
+          </>
         )}
-
-        <div>
-          {loadingPacks ? (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-3" aria-label="Loading credit packs">
-              {[0, 1, 2].map((idx) => (
-                <Skeleton key={idx} className="h-56 w-full" />
-              ))}
-            </div>
-          ) : packs.length > 0 ? (
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-              {packs.map((pack) => {
-                const isProcessing = activePackId === pack.id;
-                const pricePerInterview = Math.round(pack.amountInr / (pack.credits / 50));
-
-                return (
-                  <div
-                    key={pack.id}
-                    className={`flex flex-col justify-between rounded-[var(--radius-md)] bg-[var(--surface-elevated)] p-5 shadow-[var(--shadow-sm)] ring-1 transition-all ${
-                      pack.highlight ? "ring-primary shadow-[var(--shadow-md)]" : "ring-border"
-                    }`}
-                  >
-                    <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <h3 className="text-sm font-semibold text-foreground">
-                          {pack.name}
-                        </h3>
-                        {pack.highlight && <Badge variant="default">Popular</Badge>}
-                      </div>
-
-                      <div className="mt-4 flex items-baseline gap-1.5">
-                        <span className="text-3xl font-semibold tracking-[-0.02em] tabular-nums text-foreground">
-                          &#8377;{pack.amountInr}
-                        </span>
-                        <span className="text-xs text-muted-foreground">one-time</span>
-                      </div>
-
-                      <p className="mt-2 text-xs font-medium tabular-nums text-primary">
-                        {pack.credits} credits{" "}
-                        <span className="font-normal text-muted-foreground">
-                          (&#8377;{pricePerInterview}/interview)
-                        </span>
-                      </p>
-
-                      <p className="mt-2.5 text-xs leading-relaxed text-muted-foreground">
-                        {pack.description}
-                      </p>
-                    </div>
-
-                    <Button
-                      type="button"
-                      variant={pack.highlight ? "default" : "outline"}
-                      onClick={() => handlePurchase(pack)}
-                      disabled={!configured || Boolean(activePackId)}
-                      aria-label={`Buy ${pack.name} for ₹${pack.amountInr}`}
-                      className="mt-5 w-full"
-                    >
-                      <CreditCard className="size-3.5" aria-hidden="true" />
-                      {isProcessing
-                        ? "Opening checkout…"
-                        : configured
-                          ? `Pay ₹${pack.amountInr}`
-                          : "Unavailable"}
-                    </Button>
-                  </div>
-                );
-              })}
-            </div>
-          ) : !statusMessage ? (
-            <p className="text-sm text-muted-foreground">
-              No credit packs are currently available.
-            </p>
-          ) : null}
-        </div>
-
-        <Separator />
-
-        <div className="flex flex-col gap-3 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="size-4 shrink-0 text-primary" aria-hidden="true" />
-            <span>Secured by Razorpay. Credits never expire.</span>
-          </div>
-          <div className="flex items-center gap-3">
-            <Link
-              to="/refund-policy"
-              onClick={() => onCloseRef.current()}
-              className="text-link hover:underline"
-            >
-              Refund Policy
-            </Link>
-            <span aria-hidden="true">·</span>
-            <Link
-              to="/terms-of-service"
-              onClick={() => onCloseRef.current()}
-              className="text-link hover:underline"
-            >
-              Terms of Service
-            </Link>
-          </div>
-        </div>
       </DialogContent>
     </Dialog>
   );
