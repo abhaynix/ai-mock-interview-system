@@ -78,6 +78,7 @@ export function createMockPrisma() {
     creditTransactions: [],
     referrals: [],
     payments: [],
+    paymentEvents: [],
     refreshTokens: [],
     adminAuditLogs: [],
   };
@@ -577,11 +578,17 @@ export function createMockPrisma() {
           id: data.id || crypto.randomUUID(),
           userId: data.userId,
           packId: data.packId,
+          packName: data.packName ?? null,
           amountPaise: data.amountPaise,
+          currency: data.currency || "INR",
           credits: data.credits,
           razorpayOrderId: data.razorpayOrderId,
           razorpayPaymentId: data.razorpayPaymentId ?? null,
           status: data.status || "created",
+          errorCode: data.errorCode ?? null,
+          errorReason: data.errorReason ?? null,
+          lastEvent: data.lastEvent ?? null,
+          eventMetadata: data.eventMetadata ?? {},
           createdAt: data.createdAt ?? now,
           updatedAt: now,
         };
@@ -598,9 +605,16 @@ export function createMockPrisma() {
         const row = s.payments.find((p) => matchWhere(p, where)) || null;
         return applySelect(row, select);
       },
-      findMany: async ({ where } = {}) => {
+      findMany: async ({ where, orderBy, take } = {}) => {
         const s = getState();
-        return s.payments.filter((p) => matchWhere(p, where)).map((p) => ({ ...p }));
+        let rows = s.payments.filter((p) => matchWhere(p, where)).map((p) => ({ ...p }));
+        if (orderBy?.createdAt === "desc") {
+          rows.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+        } else if (orderBy?.createdAt === "asc") {
+          rows.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+        }
+        if (typeof take === "number") rows = rows.slice(0, take);
+        return rows;
       },
       update: async ({ where, data }) => {
         const s = getState();
@@ -639,6 +653,45 @@ export function createMockPrisma() {
         const before = s.payments.length;
         s.payments = s.payments.filter((row) => !matchWhere(row, where));
         return { count: before - s.payments.length };
+      },
+    },
+    paymentEvent: {
+      create: async ({ data }) => {
+        const s = getState();
+        const row = {
+          id: data.id || crypto.randomUUID(),
+          paymentId: data.paymentId ?? null,
+          userId: data.userId,
+          eventName: data.eventName,
+          packId: data.packId,
+          packName: data.packName,
+          amountInr: data.amountInr,
+          amountPaise: data.amountPaise,
+          currency: data.currency || "INR",
+          creditsAdded: data.creditsAdded ?? 0,
+          razorpayOrderId: data.razorpayOrderId ?? null,
+          razorpayPaymentId: data.razorpayPaymentId ?? null,
+          status: data.status,
+          errorCode: data.errorCode ?? null,
+          errorReason: data.errorReason ?? null,
+          createdAt: data.createdAt ?? new Date(),
+        };
+        s.paymentEvents.push(row);
+        return { ...row };
+      },
+      findMany: async ({ where, orderBy } = {}) => {
+        const s = getState();
+        const rows = s.paymentEvents.filter((e) => matchWhere(e, where)).map((e) => ({ ...e }));
+        if (orderBy?.createdAt === "desc") {
+          rows.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+        }
+        return rows;
+      },
+      deleteMany: async ({ where } = {}) => {
+        const s = getState();
+        const before = s.paymentEvents.length;
+        s.paymentEvents = s.paymentEvents.filter((row) => !matchWhere(row, where));
+        return { count: before - s.paymentEvents.length };
       },
     },
     refreshToken: {
@@ -771,6 +824,7 @@ export function createMockPrisma() {
       creditTransactions: [],
       referrals: [],
       payments: [],
+      paymentEvents: [],
       refreshTokens: [],
       adminAuditLogs: [],
     };
