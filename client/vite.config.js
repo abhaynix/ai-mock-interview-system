@@ -50,7 +50,6 @@ export default defineConfig({
             return 'vendor-state'
           }
           if (
-            id.includes('/node_modules/@base-ui/') ||
             id.includes('/node_modules/@ui-sdk/') ||
             id.includes('/node_modules/sonner/')
           ) {
