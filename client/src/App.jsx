@@ -8,6 +8,7 @@ import NavBar from "./components/NavBar";
 import Footer from "./components/Footer";
 import { setUserData } from "./redux/userSlice";
 import ErrorBoundary from "./components/ErrorBoundary.jsx";
+import RouteSeo from "./components/RouteSeo.jsx";
 import AdminRoute from "./components/AdminRoute.jsx";
 import useActivityHeartbeat from "./hooks/useActivityHeartbeat.js";
 import { captureReferralFromSearch } from "./utils/referral";
@@ -84,6 +85,7 @@ function App() {
 
   return (
     <div className="min-h-screen bg-background text-foreground antialiased flex flex-col">
+      <RouteSeo />
       <UiSounds />
       <Toaster
         position="top-center"

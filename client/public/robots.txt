@@ -1,0 +1,27 @@
+# PrepVisor crawler policy.
+# Public marketing and legal pages are crawlable by search engines and AI crawlers.
+# Signed-in app screens and the API are not.
+
+User-agent: *
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: ClaudeBot
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: CCBot
+Allow: /
+Disallow: /api/
+Disallow: /admin
+Disallow: /dashboard
+Disallow: /interview
+Disallow: /history
+Disallow: /profile
+Disallow: /settings
+Disallow: /report/
+
+Sitemap: https://interview.exdevx.in/sitemap.xml
