@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { toast } from "sonner";
 import { CreditCard, ShieldCheck, AlertCircle } from "lucide-react";
 import api from "../api";
-import { appConfig } from "../config";
+import { appConfig, paymentConfig } from "../config";
 import { selectUser, setUserData } from "../redux/userSlice";
 import {
   Dialog,
@@ -67,9 +67,11 @@ export default function BuyCreditsModal({ onClose }) {
 
   const [packs, setPacks] = useState([]);
   const [configured, setConfigured] = useState(false);
+  const [keyId, setKeyId] = useState(paymentConfig.razorpayKeyId);
   const [loadingPacks, setLoadingPacks] = useState(true);
   const [statusMessage, setStatusMessage] = useState("");
   const [activePackId, setActivePackId] = useState(null);
+  const checkoutOutcomeRef = useRef(null);
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -85,6 +87,7 @@ export default function BuyCreditsModal({ onClose }) {
         const isConfigured = Boolean(data?.configured);
         setPacks(Array.isArray(data?.packs) ? data.packs : []);
         setConfigured(isConfigured);
+        setKeyId(data?.keyId || paymentConfig.razorpayKeyId);
         if (!isConfigured) {
           setStatusMessage(
             data?.message ||
@@ -129,8 +132,15 @@ export default function BuyCreditsModal({ onClose }) {
         packId: pack.id,
       });
 
+      const checkoutKeyId = orderData?.keyId || paymentConfig.razorpayKeyId;
+      if (!orderData?.orderId || !checkoutKeyId) {
+        throw new Error("Payment checkout could not be initialized. Missing order or key ID.");
+      }
+
+      checkoutOutcomeRef.current = null;
+
       const options = {
-        key: orderData.keyId,
+        key: checkoutKeyId,
         amount: orderData.amount,
         currency: orderData.currency || "INR",
         name: appConfig.brandName || "PrepVisor",
@@ -146,9 +156,15 @@ export default function BuyCreditsModal({ onClose }) {
         modal: {
           ondismiss: () => {
             setActivePackId(null);
+            if (!checkoutOutcomeRef.current) {
+              const msg = "Checkout cancelled. No credits were added or deducted.";
+              setStatusMessage(msg);
+              toast.info(msg);
+            }
           },
         },
         handler: async (response) => {
+          checkoutOutcomeRef.current = "submitted";
           try {
             const { data: verifyData } = await api.post("/api/payment/verify", {
               razorpay_order_id: response.razorpay_order_id,
@@ -163,8 +179,15 @@ export default function BuyCreditsModal({ onClose }) {
               dispatch(setUserData(refreshed));
             }
 
-            const added = verifyData?.creditsAdded || pack.credits;
-            toast.success(`Payment verified! +${added} credits added to your account.`);
+            if (verifyData?.alreadyProcessed) {
+              toast.success("Payment verified! Your credit balance is already up to date.");
+            } else {
+              const added =
+                typeof verifyData?.creditsAdded === "number"
+                  ? verifyData.creditsAdded
+                  : pack.credits;
+              toast.success(`Payment verified! +${added} credits added to your account.`);
+            }
             onCloseRef.current();
           } catch (verifyError) {
             const msg =
@@ -180,6 +203,7 @@ export default function BuyCreditsModal({ onClose }) {
 
       const checkout = new window.Razorpay(options);
       checkout.on("payment.failed", (failure) => {
+        checkoutOutcomeRef.current = "failed";
         const reason =
           failure?.error?.description ||
           "Payment could not be completed. No credits were deducted.";
@@ -203,9 +227,14 @@ export default function BuyCreditsModal({ onClose }) {
     <Dialog open onOpenChange={(open) => { if (!open) onCloseRef.current(); }}>
       <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto p-6 sm:p-8">
         <DialogHeader>
-          <p className="text-xs font-medium text-primary">
-            Credit packs
-          </p>
+          <div className="flex items-center gap-2">
+            <p className="text-xs font-medium text-primary">
+              Credit packs
+            </p>
+            {configured && keyId?.startsWith("rzp_test_") && (
+              <Badge variant="secondary">Test Mode</Badge>
+            )}
+          </div>
           <DialogTitle>Buy interview credits</DialogTitle>
           <DialogDescription>
             Current balance:{" "}

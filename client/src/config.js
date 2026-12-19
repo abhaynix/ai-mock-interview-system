@@ -84,6 +84,12 @@ const config = {
     cookieDomain: env.VITE_COOKIE_DOMAIN || undefined,
   },
 
+  payments: {
+    razorpayKeyId: isConfiguredValue(readVar("VITE_RAZORPAY_KEY_ID"))
+      ? readVar("VITE_RAZORPAY_KEY_ID")
+      : "",
+  },
+
   app: {
     name: readVar("VITE_BRAND_NAME") || "PrepVisor",
     brandName: readVar("VITE_BRAND_NAME") || "PrepVisor",
@@ -96,6 +102,7 @@ export const {
   serverUrl,
   firebase: firebaseConfig,
   auth: authConfig,
+  payments: paymentConfig,
   app: appConfig,
 } = config;
 export default config;

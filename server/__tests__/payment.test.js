@@ -473,4 +473,89 @@ describe("Razorpay Credit Packs, Order Creation, Verification & Webhook", () => 
     expect((await mockPrisma.user.findUnique({ where: { id: owner.id } })).credits).toBe(100);
     expect((await mockPrisma.user.findUnique({ where: { id: other.id } })).credits).toBe(100);
   });
+
+  it("credits a valid payment on an order previously marked failed, and rejects duplicate/mismatched payment IDs with 409", async () => {
+    const user = await mockPrisma.user.create({
+      data: { name: "Retry User", email: "retry@example.com", credits: 100 },
+    });
+    const cookie = `token=${signAccessToken(user.id)}`;
+
+    await mockPrisma.payment.create({
+      data: {
+        userId: user.id,
+        packId: "starter",
+        amountPaise: 9900,
+        credits: 100,
+        razorpayOrderId: "order_retry_1",
+        status: "failed",
+      },
+    });
+
+    const sig1 = computeCheckoutSignature("order_retry_1", "pay_retry_ok", TEST_KEY_SECRET);
+    const retryRes = await request(app)
+      .post("/api/payment/verify")
+      .set(await csrfHeaders([cookie]))
+      .send({
+        razorpay_order_id: "order_retry_1",
+        razorpay_payment_id: "pay_retry_ok",
+        razorpay_signature: sig1,
+      });
+
+    expect(retryRes.status).toBe(200);
+    expect(retryRes.body.credits).toBe(200);
+    expect(retryRes.body.creditsAdded).toBe(100);
+
+    // Different payment ID against already-paid order -> 409
+    const mismatchSig = computeCheckoutSignature("order_retry_1", "pay_other_99", TEST_KEY_SECRET);
+    const mismatchRes = await request(app)
+      .post("/api/payment/verify")
+      .set(await csrfHeaders([cookie]))
+      .send({
+        razorpay_order_id: "order_retry_1",
+        razorpay_payment_id: "pay_other_99",
+        razorpay_signature: mismatchSig,
+      });
+    expect(mismatchRes.status).toBe(409);
+
+    // Same payment ID reused against a different order -> 409 (P2002)
+    await mockPrisma.payment.create({
+      data: {
+        userId: user.id,
+        packId: "starter",
+        amountPaise: 9900,
+        credits: 100,
+        razorpayOrderId: "order_dup_payid",
+        status: "created",
+      },
+    });
+    const dupPayIdSig = computeCheckoutSignature("order_dup_payid", "pay_retry_ok", TEST_KEY_SECRET);
+    const dupPayIdRes = await request(app)
+      .post("/api/payment/verify")
+      .set(await csrfHeaders([cookie]))
+      .send({
+        razorpay_order_id: "order_dup_payid",
+        razorpay_payment_id: "pay_retry_ok",
+        razorpay_signature: dupPayIdSig,
+      });
+    expect(dupPayIdRes.status).toBe(409);
+
+    expect((await mockPrisma.user.findUnique({ where: { id: user.id } })).credits).toBe(200);
+  });
+
+  it("returns 502 with a clear message when Razorpay rejects API credentials (401)", async () => {
+    const user = await mockPrisma.user.create({
+      data: { name: "Auth Fail User", email: "authfail@example.com", credits: 100 },
+    });
+    const cookie = `token=${signAccessToken(user.id)}`;
+
+    mockOrdersCreate.mockRejectedValueOnce({ statusCode: 401, error: { description: "Authentication failed" } });
+
+    const res = await request(app)
+      .post("/api/payment/create-order")
+      .set(await csrfHeaders([cookie]))
+      .send({ packId: "starter" });
+
+    expect(res.status).toBe(502);
+    expect(res.body.message).toMatch(/authentication failed/i);
+  });
 });

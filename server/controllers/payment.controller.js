@@ -65,19 +65,10 @@ async function settlePaidOrder({ razorpayOrderId, razorpayPaymentId, expectedUse
       return { outcome: "forbidden" };
     }
 
-    const transitioned = await tx.payment.updateMany({
-      where: {
-        id: existing.id,
-        status: "created",
-        ...(expectedUserId ? { userId: expectedUserId } : {}),
-      },
-      data: {
-        status: "paid",
-        razorpayPaymentId,
-      },
-    });
-
-    if (transitioned.count === 0) {
+    if (existing.status === "paid") {
+      if (existing.razorpayPaymentId && existing.razorpayPaymentId !== razorpayPaymentId) {
+        return { outcome: "payment_mismatch" };
+      }
       const currentUser = await tx.user.findUnique({
         where: { id: existing.userId },
         select: { credits: true },
@@ -87,6 +78,37 @@ async function settlePaidOrder({ razorpayOrderId, razorpayPaymentId, expectedUse
         credits: currentUser?.credits ?? 0,
         creditsAdded: 0,
         payment: existing,
+      };
+    }
+
+    const transitioned = await tx.payment.updateMany({
+      where: {
+        id: existing.id,
+        status: { in: ["created", "failed"] },
+        ...(expectedUserId ? { userId: expectedUserId } : {}),
+      },
+      data: {
+        status: "paid",
+        razorpayPaymentId,
+      },
+    });
+
+    if (transitioned.count === 0) {
+      const latest = await tx.payment.findUnique({
+        where: { id: existing.id },
+      });
+      if (latest?.razorpayPaymentId && latest.razorpayPaymentId !== razorpayPaymentId) {
+        return { outcome: "payment_mismatch" };
+      }
+      const currentUser = await tx.user.findUnique({
+        where: { id: existing.userId },
+        select: { credits: true },
+      });
+      return {
+        outcome: "already_settled",
+        credits: currentUser?.credits ?? 0,
+        creditsAdded: 0,
+        payment: latest || existing,
       };
     }
 
@@ -191,6 +213,11 @@ export const createPaymentOrder = async (req, res) => {
     });
   } catch (error) {
     logger.error({ err: error, userId: req.userId }, "create payment order failed");
+    if (error?.statusCode === 401) {
+      return res.status(502).json({
+        message: "Payment provider authentication failed. Please check Razorpay credentials.",
+      });
+    }
     return res.status(500).json({ message: "Could not initialize payment. Please try again." });
   }
 };
@@ -241,6 +268,11 @@ export const verifyPayment = async (req, res) => {
     if (result.outcome === "forbidden") {
       return res.status(403).json({ message: "You are not authorized to verify this order." });
     }
+    if (result.outcome === "payment_mismatch") {
+      return res.status(409).json({
+        message: "This order has already been paid with a different payment ID.",
+      });
+    }
 
     return res.status(200).json({
       verified: true,
@@ -251,6 +283,9 @@ export const verifyPayment = async (req, res) => {
       paymentId: razorpay_payment_id.trim(),
     });
   } catch (error) {
+    if (error?.code === "P2002") {
+      return res.status(409).json({ message: "This payment has already been processed." });
+    }
     logger.error({ err: error, userId: req.userId }, "verify payment failed");
     return res.status(500).json({ message: "Payment verification failed." });
   }
@@ -308,6 +343,9 @@ export const handleRazorpayWebhook = async (req, res) => {
 
     return res.status(200).json({ received: true });
   } catch (error) {
+    if (error?.code === "P2002") {
+      return res.status(200).json({ received: true, duplicate: true });
+    }
     logger.error({ err: error }, "razorpay webhook processing failed");
     return res.status(500).json({ message: "Webhook processing failed." });
   }

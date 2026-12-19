@@ -96,7 +96,8 @@ kubectl -n interviewiq patch serviceaccount default -p '{"imagePullSecrets":[{"n
 the VPS), optional `VPS_PORT`, and the `VITE_*` build values (`VITE_SERVER_URL`,
 `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`,
 `VITE_FIREBASE_APP_ID`, optional `VITE_FIREBASE_STORAGE_BUCKET`,
-`VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_BRAND_NAME`, `VITE_SUPPORT_EMAIL`).
+`VITE_FIREBASE_MESSAGING_SENDER_ID`, `VITE_BRAND_NAME`, `VITE_SUPPORT_EMAIL`,
+`VITE_RAZORPAY_KEY_ID` — public key only, never `RAZORPAY_KEY_SECRET`).
 Push them from the Compose `.env` with:
 
 ```bash
