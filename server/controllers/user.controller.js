@@ -22,6 +22,7 @@ import {
   cleanProfileText,
   computeProfileCompleteness,
   serializeProfile,
+  validateProfileInput,
 } from "../utils/profile.js";
 import {
   VALID_ACTIVITY_STATES,
@@ -272,59 +273,16 @@ export const updateUserProfile = async (req, res) => {
       resumeSummary,
     } = req.body || {};
 
-    if (
-      targetRole !== undefined &&
-      (typeof targetRole !== "string" || targetRole.trim().length > MAX_PROFILE_TEXT_LENGTH)
-    ) {
-      return res.status(400).json({
-        message: `Target role must be a string under ${MAX_PROFILE_TEXT_LENGTH} characters.`,
-      });
-    }
-    if (
-      experienceLevel !== undefined &&
-      (typeof experienceLevel !== "string" ||
-        experienceLevel.trim().length > MAX_PROFILE_TEXT_LENGTH)
-    ) {
-      return res.status(400).json({
-        message: `Experience level must be a string under ${MAX_PROFILE_TEXT_LENGTH} characters.`,
-      });
-    }
-    if (
-      skills !== undefined &&
-      (!Array.isArray(skills) ||
-        skills.length > MAX_PROFILE_LIST_ITEMS ||
-        skills.some((s) => typeof s !== "string" || s.trim().length > MAX_PROFILE_TEXT_LENGTH))
-    ) {
-      return res.status(400).json({
-        message: `Skills must be an array of up to ${MAX_PROFILE_LIST_ITEMS} strings (max ${MAX_PROFILE_TEXT_LENGTH} chars each).`,
-      });
-    }
-    if (
-      projects !== undefined &&
-      (!Array.isArray(projects) ||
-        projects.length > MAX_PROFILE_LIST_ITEMS ||
-        projects.some((p) => typeof p !== "string" || p.trim().length > MAX_PROFILE_TEXT_LENGTH))
-    ) {
-      return res.status(400).json({
-        message: `Projects must be an array of up to ${MAX_PROFILE_LIST_ITEMS} strings (max ${MAX_PROFILE_TEXT_LENGTH} chars each).`,
-      });
-    }
-    if (
-      education !== undefined &&
-      (typeof education !== "string" || education.trim().length > MAX_PROFILE_EDUCATION_LENGTH)
-    ) {
-      return res.status(400).json({
-        message: `Education must be a string under ${MAX_PROFILE_EDUCATION_LENGTH} characters.`,
-      });
-    }
-    if (
-      resumeSummary !== undefined &&
-      (typeof resumeSummary !== "string" ||
-        resumeSummary.trim().length > MAX_PROFILE_SUMMARY_LENGTH)
-    ) {
-      return res.status(400).json({
-        message: `Resume summary must be a string under ${MAX_PROFILE_SUMMARY_LENGTH} characters.`,
-      });
+    const profileError = validateProfileInput({
+      targetRole,
+      experienceLevel,
+      skills,
+      projects,
+      education,
+      resumeSummary,
+    });
+    if (profileError) {
+      return res.status(400).json({ message: profileError });
     }
 
     const updateData = {

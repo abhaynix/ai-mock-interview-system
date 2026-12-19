@@ -123,6 +123,25 @@ export default function Profile() {
     resumeSummary,
   });
 
+  // Shared by resume upload and profile save: same response shape, same state sync.
+  const applyProfileResponse = (data) => {
+    if (data?.profile) {
+      syncFormFromProfile(data.profile);
+    }
+    if (data?.user) {
+      dispatch(setUserData(data.user));
+    } else if (user) {
+      dispatch(
+        setUserData({
+          ...user,
+          profile: data.profile,
+          profileCompleteness: data.completeness,
+        }),
+      );
+    }
+    setSavedBanner(true);
+  };
+
   const handleAddSkill = () => {
     const incoming = normalizeList(skillDraft.split(","));
     if (!incoming.length) return;
@@ -157,22 +176,7 @@ export default function Profile() {
         headers: { "Content-Type": "multipart/form-data" },
       });
 
-      if (data?.profile) {
-        syncFormFromProfile(data.profile);
-      }
-      if (data?.user) {
-        dispatch(setUserData(data.user));
-      } else if (user) {
-        dispatch(
-          setUserData({
-            ...user,
-            profile: data.profile,
-            profileCompleteness: data.completeness,
-          }),
-        );
-      }
-
-      setSavedBanner(true);
+      applyProfileResponse(data);
       toast.success("Resume extracted and saved to your profile.");
     } catch (err) {
       toast.error(
@@ -197,22 +201,7 @@ export default function Profile() {
       };
 
       const { data } = await api.put("/api/user/profile", payload);
-      if (data?.profile) {
-        syncFormFromProfile(data.profile);
-      }
-      if (data?.user) {
-        dispatch(setUserData(data.user));
-      } else if (user) {
-        dispatch(
-          setUserData({
-            ...user,
-            profile: data.profile,
-            profileCompleteness: data.completeness,
-          }),
-        );
-      }
-
-      setSavedBanner(true);
+      applyProfileResponse(data);
       toast.success("Profile changes saved.");
     } catch (err) {
       toast.error(err.response?.data?.message || "Could not save profile changes.");

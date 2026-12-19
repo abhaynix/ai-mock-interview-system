@@ -1,3 +1,4 @@
+import { memo } from "react";
 import { Progress } from "@/components/ui/progress";
 
 function Timer({ timeLeft = 0, totalTime = 0 }) {
@@ -46,4 +47,6 @@ function Timer({ timeLeft = 0, totalTime = 0 }) {
   );
 }
 
-export default Timer;
+// Props are primitives and the parent re-renders on every speech transcript
+// update, so skip renders when the displayed second has not changed.
+export default memo(Timer);
