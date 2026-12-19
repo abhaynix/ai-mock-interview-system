@@ -114,22 +114,23 @@ describe("DELETE /api/user/account", () => {
     const res = await request(app)
       .delete("/api/user/account")
       .set("Cookie", accessCookie(user.id))
-      .send({ confirmation: "DELETE" });
+      .send({ email: "leaver@example.com" });
     expect(res.status).toBe(403);
     expect(await mockPrisma.user.findUnique({ where: { id: user.id } })).not.toBeNull();
   });
 
   it("returns 401 when not signed in", async () => {
-    const res = await del([], { confirmation: "DELETE" });
+    const res = await del([], { email: "leaver@example.com" });
     expect(res.status).toBe(401);
   });
 
   it.each([
     ["missing", {}],
-    ["wrong case", { confirmation: "delete" }],
-    ["wrong text", { confirmation: "yes" }],
-    ["not a string", { confirmation: true }],
-  ])("returns 400 and deletes nothing when the confirmation is %s", async (_label, body) => {
+    ["empty", { email: "" }],
+    ["only whitespace", { email: "   " }],
+    ["not a string", { email: true }],
+    ["the old confirmation word", { confirmation: "DELETE" }],
+  ])("returns 400 and deletes nothing when the email is %s", async (_label, body) => {
     const { user } = await seedUser();
     const res = await del([accessCookie(user.id)], body);
 
@@ -139,15 +140,46 @@ describe("DELETE /api/user/account", () => {
     expect(mockDeleteUser).not.toHaveBeenCalled();
   });
 
+  it("returns 400 and deletes nothing when the email does not match the signed-in account", async () => {
+    const { user } = await seedUser();
+    const res = await del([accessCookie(user.id)], { email: "someone-else@example.com" });
+
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe("Email does not match your current account.");
+    expect(await mockPrisma.user.findUnique({ where: { id: user.id } })).not.toBeNull();
+    expect(await mockPrisma.interview.findMany({ where: { userId: user.id } })).toHaveLength(1);
+    expect(mockDeleteUser).not.toHaveBeenCalled();
+  });
+
+  it("does not let one account delete itself by submitting another account's email", async () => {
+    const { user } = await seedUser();
+    const { user: other } = await seedUser({ email: "stayer@example.com", firebaseUid: "uid-stayer" });
+
+    const res = await del([accessCookie(user.id)], { email: "stayer@example.com" });
+
+    expect(res.status).toBe(400);
+    expect(await mockPrisma.user.findUnique({ where: { id: user.id } })).not.toBeNull();
+    expect(await mockPrisma.user.findUnique({ where: { id: other.id } })).not.toBeNull();
+    expect(mockDeleteUser).not.toHaveBeenCalled();
+  });
+
+  it("ignores case and surrounding whitespace when matching the email", async () => {
+    const { user } = await seedUser();
+    const res = await del([accessCookie(user.id)], { email: "  Leaver@Example.COM \n" });
+
+    expect(res.status).toBe(200);
+    expect(await mockPrisma.user.findUnique({ where: { id: user.id } })).toBeNull();
+  });
+
   it("returns 404 and clears cookies when the account no longer exists", async () => {
-    const res = await del([accessCookie("11111111-1111-4111-8111-111111111111")], { confirmation: "DELETE" });
+    const res = await del([accessCookie("11111111-1111-4111-8111-111111111111")], { email: "leaver@example.com" });
     expect(res.status).toBe(404);
     expect(res.headers["set-cookie"].join("\n")).toMatch(/token=;/);
   });
 
   it.each(["admin", "superadmin"])("refuses to delete a %s account", async (role) => {
     const { user } = await seedUser({ role });
-    const res = await del([accessCookie(user.id, role)], { confirmation: "DELETE" });
+    const res = await del([accessCookie(user.id, role)], { email: "leaver@example.com" });
     expect(res.status).toBe(403);
     expect(await mockPrisma.user.findUnique({ where: { id: user.id } })).not.toBeNull();
   });
@@ -162,7 +194,7 @@ describe("DELETE /api/user/account", () => {
     await recordActivity(user.id, { state: "browsing", path: "/profile" });
     expect(await getUserActivity(user.id)).not.toBeNull();
 
-    const res = await del([accessCookie(user.id), refresh], { confirmation: "DELETE" });
+    const res = await del([accessCookie(user.id), refresh], { email: "leaver@example.com" });
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ message: "Account deleted." });
@@ -190,7 +222,7 @@ describe("DELETE /api/user/account", () => {
   it("blocks the old session cookies afterwards", async () => {
     const { user, refresh } = await seedUser();
     const access = accessCookie(user.id);
-    expect((await del([access, refresh], { confirmation: "DELETE" })).status).toBe(200);
+    expect((await del([access, refresh], { email: "leaver@example.com" })).status).toBe(200);
 
     const me = await request(app).get("/api/user/current-user").set("Cookie", access);
     expect(me.status).toBe(401);
@@ -208,7 +240,7 @@ describe("DELETE /api/user/account", () => {
       mockPrisma.__reset();
       const { user } = await seedUser();
       mockDeleteUser.mockRejectedValueOnce(Object.assign(new Error("firebase"), { code }));
-      const res = await del([accessCookie(user.id)], { confirmation: "DELETE" });
+      const res = await del([accessCookie(user.id)], { email: "leaver@example.com" });
       expect(res.status).toBe(200);
       expect(await mockPrisma.user.findUnique({ where: { id: user.id } })).toBeNull();
     }
@@ -216,7 +248,7 @@ describe("DELETE /api/user/account", () => {
 
   it("succeeds without a stored Firebase uid (demo account)", async () => {
     const { user } = await seedUser({ firebaseUid: null });
-    const res = await del([accessCookie(user.id)], { confirmation: "DELETE" });
+    const res = await del([accessCookie(user.id)], { email: "leaver@example.com" });
     expect(res.status).toBe(200);
     expect(mockDeleteUser).not.toHaveBeenCalled();
   });
@@ -235,7 +267,7 @@ describe("DELETE /api/user/account", () => {
     );
     jest.spyOn(console, "error").mockImplementation(() => {});
 
-    const res = await del([accessCookie(user.id)], { confirmation: "DELETE" });
+    const res = await del([accessCookie(user.id)], { email: "leaver@example.com" });
 
     expect(res.status).toBe(500);
     expect(await mockPrisma.user.findUnique({ where: { id: user.id } })).not.toBeNull();
