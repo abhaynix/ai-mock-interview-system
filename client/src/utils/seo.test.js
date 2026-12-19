@@ -19,7 +19,7 @@ test("public routes are indexable with canonical", () => {
   for (const p of ["/", "/connect", "/privacy-policy", "/terms-of-service", "/refund-policy"]) {
     const s = getRouteSeo(p);
     assert.equal(s.noindex, false);
-    assert.ok(s.canonical.startsWith("https://interview.exdevx.in"));
+    assert.equal(new URL(s.canonical).origin, "https://interview.exdevx.in");
     assert.ok(s.description.length >= 70 && s.description.length <= 170, p);
   }
 });
