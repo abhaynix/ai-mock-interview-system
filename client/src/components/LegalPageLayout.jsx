@@ -11,7 +11,15 @@ const LEGAL_NAV = [
   { to: "/connect", label: "Connect" },
 ];
 
+// Pages without their own date fall back to this shared label.
 export const LAST_UPDATED = "December 2026";
+
+// "2026-12-19" -> "19 December 2026". Pinned to UTC so the day never shifts by time zone.
+function formatLegalDate(isoDate) {
+  const date = new Date(`${isoDate}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return isoDate;
+  return date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+}
 
 export function LegalSection({ number, heading, children }) {
   return (
@@ -24,7 +32,7 @@ export function LegalSection({ number, heading, children }) {
   );
 }
 
-export default function LegalPageLayout({ kicker, title, summary, activePath, children }) {
+export default function LegalPageLayout({ kicker, title, summary, activePath, lastUpdated, children }) {
   useEffect(() => {
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
   }, [activePath]);
@@ -38,7 +46,13 @@ export default function LegalPageLayout({ kicker, title, summary, activePath, ch
           <>
             <span>{summary}</span>
             <span className="mt-3 block font-mono text-xs text-muted-foreground">
-              Last updated: {LAST_UPDATED} · {appConfig.brandName}
+              Last updated:{" "}
+              {lastUpdated ? (
+                <time dateTime={lastUpdated}>{formatLegalDate(lastUpdated)}</time>
+              ) : (
+                LAST_UPDATED
+              )}{" "}
+              · {appConfig.brandName}
             </span>
           </>
         }

@@ -193,6 +193,7 @@ HTTPS is required in production: auth cookies are `Secure`, and browsers need a 
 | `VITE_FIREBASE_MESSAGING_SENDER_ID` | No | None | Optional Firebase Web App messaging sender ID. |
 | `VITE_BRAND_NAME` | No | `PrepVisor` | Frontend brand label. |
 | `VITE_SUPPORT_EMAIL` | No | Repository-configured support address | Support contact displayed by the frontend. |
+| `VITE_SITE_URL` | No | Live demo URL | Public origin (build time) for canonical URLs, `sitemap.xml`, `robots.txt`, `llms.txt` and JSON-LD. Set it to the production URL. |
 | `VITE_COOKIE_DOMAIN` | No | Browser default | Optional domain attribute for frontend auth-cookie configuration. |
 | `MONGODB_URL` | No | None | Source MongoDB URL used only by the optional legacy MongoDB-to-PostgreSQL migration script. |
 | `VERCEL` | No | Set by Vercel | Platform flag that changes frontend serving behavior. |

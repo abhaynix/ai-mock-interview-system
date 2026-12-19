@@ -4,8 +4,8 @@ import { useNavigate } from "react-router-dom";
 import { ArrowRight } from "lucide-react";
 import api from "../api";
 import { selectUser } from "../redux/userSlice";
-import { FAQ } from "../utils/faq";
 import { CreditsFrame, ModeFrame, ResumeFrame, RubricFrame, VoiceFrame } from "../components/home/Frames";
+import { FAQ } from "../seo/siteSeo";
 
 const AuthModel = lazy(() => import("../components/AuthModel"));
 const BuyCreditsModal = lazy(() => import("../components/BuyCreditsModal"));
@@ -270,27 +270,6 @@ function Home() {
           </div>
         </section>
 
-        {/* FAQ: same text as the FAQPage JSON-LD in index.html (see utils/faq.js) */}
-        <section aria-labelledby="faq-heading" className={sectionClass}>
-          <div className="wrap grid items-start gap-12 lg:grid-cols-12 lg:gap-x-6">
-            <div className="space-y-6 lg:col-span-5">
-              <h2 id="faq-heading" className={h2Class}>
-                Questions about AI mock interviews
-              </h2>
-            </div>
-            <div className="lg:col-span-6 lg:col-start-7">
-              <div className="divide-y divide-border border-y border-border">
-                {FAQ.map((item) => (
-                  <div key={item.question} className="space-y-2 py-5">
-                    <h3 className="text-base font-semibold text-foreground">{item.question}</h3>
-                    <p className="text-[15px] leading-relaxed text-muted-foreground">{item.answer}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </section>
-
         {/* Credits and close */}
         <section aria-labelledby="credits-heading" className="section-lazy flex min-h-[calc(100svh-var(--nav-h))] items-center py-20 lg:py-28">
           <div className="wrap grid items-start gap-12 lg:grid-cols-12 lg:gap-x-6">
@@ -340,6 +319,27 @@ function Home() {
                 </p>
               )}
             </div>
+          </div>
+        </section>
+
+        {/* FAQ: same copy as the FAQPage JSON-LD in index.html (src/seo/siteSeo.js) */}
+        <section aria-labelledby="faq-heading" className="section-lazy border-t border-border py-20 lg:py-28">
+          <div className="wrap grid items-start gap-12 lg:grid-cols-12 lg:gap-x-6">
+            <div className="lg:col-span-5">
+              <h2 id="faq-heading" className={h2Class}>
+                Questions about the mock interview
+              </h2>
+            </div>
+            <dl className="divide-y divide-border border-y border-border lg:col-span-6 lg:col-start-7">
+              {FAQ.map((item) => (
+                <div key={item.question} className="space-y-2 py-5">
+                  <dt>
+                    <h3 className="text-base font-semibold text-foreground">{item.question}</h3>
+                  </dt>
+                  <dd className="max-w-lg text-base leading-relaxed text-muted-foreground">{item.answer}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
         </section>
 

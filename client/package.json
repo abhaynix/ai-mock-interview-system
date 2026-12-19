@@ -8,7 +8,7 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test:utils": "node --test src/utils/*.test.js",
+    "test:utils": "node --test src/utils/*.test.js src/seo/*.test.js",
     "test:ui": "vitest run",
     "test": "npm run test:utils && npm run test:ui",
     "check:bundle": "node scripts/check-bundle.mjs",

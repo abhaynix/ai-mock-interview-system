@@ -8,9 +8,9 @@ import NavBar from "./components/NavBar";
 import Footer from "./components/Footer";
 import { setUserData } from "./redux/userSlice";
 import ErrorBoundary from "./components/ErrorBoundary.jsx";
-import RouteSeo from "./components/RouteSeo.jsx";
 import AdminRoute from "./components/AdminRoute.jsx";
 import useActivityHeartbeat from "./hooks/useActivityHeartbeat.js";
+import useRouteSeo from "./seo/useRouteSeo.js";
 import { captureReferralFromSearch } from "./utils/referral";
 import { UiSounds } from "@/components/sound-toggle";
 import { LoadingState } from "@/components/shared/StateBlocks";
@@ -44,6 +44,7 @@ function App() {
   const [sessionReady, setSessionReady] = useState(false);
 
   useActivityHeartbeat();
+  useRouteSeo();
 
   useEffect(() => {
     captureReferralFromSearch(location.search);
@@ -85,7 +86,6 @@ function App() {
 
   return (
     <div className="min-h-screen bg-background text-foreground antialiased flex flex-col">
-      <RouteSeo />
       <UiSounds />
       <Toaster
         position="top-center"
