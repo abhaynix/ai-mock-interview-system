@@ -424,23 +424,28 @@ export const recordUserActivity = async (req, res) => {
   }
 };
 
-export const ACCOUNT_DELETE_CONFIRMATION = "DELETE";
+const normalizeEmail = (value) => (typeof value === "string" ? value.trim().toLowerCase() : "");
+
 
 // Irreversible. Removes the user and everything they own in one transaction.
 // Every relation to User is ON DELETE CASCADE (or SET NULL for audit-log
 // targets), so the explicit deletes below only make the order and intent clear.
 export const deleteCurrentUserAccount = async (req, res) => {
   try {
-    if (req.body?.confirmation !== ACCOUNT_DELETE_CONFIRMATION) {
+    // The caller must retype the email on their account. It is checked against
+    // the email stored for the authenticated session, never against a value
+    // the client supplies about itself.
+    const submittedEmail = normalizeEmail(req.body?.email);
+    if (!submittedEmail) {
       return res
         .status(400)
-        .json({ message: `Type ${ACCOUNT_DELETE_CONFIRMATION} to confirm account deletion.` });
+        .json({ message: "Enter the email address on your account to confirm deletion." });
     }
 
     const userId = req.userId;
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, firebaseUid: true, role: true },
+      select: { id: true, email: true, firebaseUid: true, role: true },
     });
 
     if (!user) {
@@ -454,6 +459,10 @@ export const deleteCurrentUserAccount = async (req, res) => {
       return res
         .status(403)
         .json({ message: "Admin accounts cannot be deleted here. Contact another administrator." });
+    }
+
+    if (normalizeEmail(user.email) !== submittedEmail) {
+      return res.status(400).json({ message: "Email does not match your current account." });
     }
 
     try {

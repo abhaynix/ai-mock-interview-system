@@ -2,6 +2,12 @@ import { Link } from "react-router-dom";
 import LegalPageLayout, { LegalSection } from "../components/LegalPageLayout";
 import { appConfig } from "../config";
 
+// Change this date whenever the terms change. It is shown at the top of the page.
+const TERMS_LAST_UPDATED = "2026-12-19";
+
+const linkClass =
+  "font-medium text-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
 export default function TermsOfService() {
   const brand = appConfig.brandName;
   const supportEmail = appConfig.supportEmail;
@@ -10,90 +16,138 @@ export default function TermsOfService() {
     <LegalPageLayout
       kicker="Legal"
       title="Terms of Service"
-      summary={`Terms governing your access to ${brand}, virtual interview credits, referrals, AI-generated evaluations, and platform conduct.`}
+      summary={`Terms governing your access to ${brand}, AI-powered interview practice, interview credits, referrals, and platform conduct.`}
       activePath="/terms-of-service"
+      lastUpdated={TERMS_LAST_UPDATED}
     >
-      <LegalSection number="01" heading="Acceptance & Account Security">
+      <LegalSection number="01" heading="Acceptance of Terms">
         <p>
-          By signing into or using {brand}, you agree to these Terms of Service and our{" "}
-          <Link
-            to="/privacy-policy"
-            className="font-medium text-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
+          By signing in to or using {brand}, you agree to these Terms of Service and to our{" "}
+          <Link to="/privacy-policy" className={linkClass}>
             Privacy Policy
+          </Link>{" "}
+          and{" "}
+          <Link to="/refund-policy" className={linkClass}>
+            Refund Policy
           </Link>
-          . You are responsible for safeguarding access to your Google account and all sessions
-          conducted through it.
+          . If you do not agree, do not use the service.
         </p>
       </LegalSection>
 
-      <LegalSection number="02" heading="Acceptable Use">
+      <LegalSection number="02" heading="Description of Service">
         <p>
-          You agree to use {brand} solely for lawful interview preparation. You must not attempt to
-          bypass authentication or rate limits, automate account creation, scrape platform content,
-          upload malicious files disguised as PDFs, or submit illegal, abusive, or third-party
-          confidential material. We reserve the right to suspend or deactivate accounts violating
-          these rules.
+          {brand} is an AI-powered platform for interview practice. You choose a role, experience
+          level and interview round, can upload a PDF resume, and answer generated questions by voice
+          or text. The platform then produces scores, feedback and suggested answers for each
+          response. It is a practice and self-assessment tool, not a hiring service.
+        </p>
+        <p>
+          Each mock interview uses 50 virtual credits. Credits, whether granted on signup, earned
+          through referrals (+200 credits when a genuinely new user joins through your link) or
+          bought through Razorpay, have no cash value, cannot be redeemed for currency and cannot be
+          transferred between accounts. Self-referrals, duplicate accounts and automated referral
+          abuse are not allowed and may lead to loss of bonus credits or account suspension.
+        </p>
+        <p>
+          You keep ownership of your resume content and your interview responses. The platform
+          software, interface, branding and evaluation workflows belong to {brand} and may not be
+          copied, redistributed or resold without written consent.
         </p>
       </LegalSection>
 
-      <LegalSection number="03" heading="Virtual Credits & Referral Program">
+      <LegalSection number="03" heading="User Accounts & Security">
         <p>
-          Mock interview sessions consume virtual platform credits (50 credits per interview).
-          Credits—whether granted on signup, earned through referrals, or purchased via Razorpay—have
-          no cash value, cannot be redeemed for currency, and are non-transferable between accounts.
+          You sign in with your Google account. You are responsible for keeping that account secure
+          and for everything done through your sessions on {brand}. Tell us right away if you think
+          someone else has used your account.
         </p>
         <p>
-          Referral rewards (+200 credits) apply strictly to genuine brand-new users signing up
-          through a valid referral link. Self-referrals, duplicate accounts, or automated referral
-          abuse are strictly prohibited and may result in forfeiture of bonus credits or account
-          deactivation.
-        </p>
-      </LegalSection>
-
-      <LegalSection number="04" heading="AI Evaluation Disclaimer">
-        <p>
-          All interview questions, scores, strengths, weaknesses, and suggested answers are
-          generated by automated AI models strictly for educational practice and self-assessment.
-          AI feedback may occasionally be incomplete or inaccurate, and using {brand} does not
-          guarantee interview selection, job offers, or career placement.
-        </p>
-      </LegalSection>
-
-      <LegalSection number="05" heading="Intellectual Property">
-        <p>
-          You retain ownership of your uploaded resume content and interview responses. All
-          platform software, user interface design, branding, and evaluation workflows belong to{" "}
-          {brand} and may not be copied, redistributed, or resold without prior written consent.
-        </p>
-      </LegalSection>
-
-      <LegalSection number="06" heading="Service Availability & Limitation of Liability">
-        <p>
-          {brand} is provided on an &ldquo;as is&rdquo; and &ldquo;as available&rdquo; basis.
-          Service uptime may occasionally be affected by maintenance or upstream third-party
-          providers (such as AI APIs, authentication, or payment gateways). To the maximum extent
-          permitted by applicable law, {brand} is not liable for indirect, incidental, or
-          consequential damages arising from your use of the platform.
-        </p>
-      </LegalSection>
-
-      <LegalSection number="07" heading="Governing Law & Jurisdiction">
-        <p>
-          These Terms of Service are governed by and construed in accordance with the laws of{" "}
-          <strong className="font-semibold text-foreground">India</strong>. Any
-          disputes arising under these terms shall be subject to the exclusive jurisdiction of the
-          competent courts in{" "}
-          <strong className="font-semibold text-foreground">
-            Maharashtra, India
-          </strong>
-          . Questions regarding these terms can be sent to{" "}
-          <a
-            href={`mailto:${supportEmail}`}
-            className="font-medium text-link hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
+          <strong className="font-semibold text-foreground">You can delete your account at any time.</strong>{" "}
+          Go to Account Settings and choose Delete account. You will be asked to confirm three times,
+          including typing your account email, because deletion is permanent. It removes your
+          account, interview history and reports, saved resume and profile, and any unused credits.
+          It cannot be undone. Records held by third-party providers such as Razorpay follow their
+          own policies. You can also write to us at{" "}
+          <a href={`mailto:${supportEmail}`} className={linkClass}>
             {supportEmail}
           </a>
+          .
+        </p>
+      </LegalSection>
+
+      <LegalSection number="04" heading="Acceptable Use Policy">
+        <p>You agree to use {brand} only for lawful interview preparation. You must not:</p>
+        <ul className="list-disc pl-5 space-y-1.5">
+          <li>abuse the service, or interfere with it or with other users</li>
+          <li>bypass authentication, credit checks or rate limits</li>
+          <li>scrape or bulk-collect platform content, questions or feedback</li>
+          <li>use bots or other unauthorized automation, including to create accounts</li>
+          <li>upload malicious files, including files disguised as PDFs</li>
+          <li>submit illegal or abusive material, or confidential material that belongs to others</li>
+        </ul>
+        <p>We may suspend or close accounts that break these rules.</p>
+      </LegalSection>
+
+      <LegalSection number="05" heading="AI-Generated Content Disclaimer">
+        <p>
+          Interview questions, scores, strengths, gaps and suggested answers are generated by AI
+          models provided by third parties. They may be incomplete, out of date or wrong, and they
+          are not 100% accurate. Treat them as practice material and check anything important
+          yourself. Using {brand} does not guarantee interview selection, a job offer or any career
+          outcome.
+        </p>
+      </LegalSection>
+
+      <LegalSection number="06" heading="Data, Privacy & Third-Party Services">
+        <p>
+          How we collect, use and delete your data is described in our{" "}
+          <Link to="/privacy-policy" className={linkClass}>
+            Privacy Policy
+          </Link>
+          , which forms part of these Terms.
+        </p>
+        <p>
+          {brand} depends on third-party services, including Google for sign-in, AI model providers
+          to generate questions and feedback, and Razorpay for payments. Those services run under
+          their own terms and may change or become unavailable. We are not responsible for their
+          acts or outages.
+        </p>
+      </LegalSection>
+
+      <LegalSection number="07" heading="Limitation of Liability & Termination">
+        <p>
+          {brand} is provided &ldquo;as is&rdquo; and &ldquo;as available&rdquo;. Uptime can be
+          affected by maintenance or by third-party providers. To the maximum extent permitted by
+          law, {brand} is not liable for indirect, incidental or consequential damages arising from
+          your use of the platform.
+        </p>
+        <p>
+          You may stop using {brand} or delete your account at any time. We may suspend or end your
+          access if you break these Terms or misuse the service. When your account ends, your right
+          to use the service ends. Sections that by their nature should continue, including the
+          disclaimers and limits of liability, stay in force.
+        </p>
+      </LegalSection>
+
+      <LegalSection number="08" heading="Changes to Terms & Contact Information">
+        <p>
+          We may update these Terms from time to time. When we do, we change the &ldquo;Last
+          updated&rdquo; date at the top of this page. If you keep using {brand} after an update, you
+          accept the new Terms.
+        </p>
+        <p>
+          These Terms are governed by the laws of{" "}
+          <strong className="font-semibold text-foreground">India</strong>. Disputes are subject to
+          the exclusive jurisdiction of the competent courts in{" "}
+          <strong className="font-semibold text-foreground">Maharashtra, India</strong>. For
+          questions about these Terms, write to{" "}
+          <a href={`mailto:${supportEmail}`} className={linkClass}>
+            {supportEmail}
+          </a>{" "}
+          or use our{" "}
+          <Link to="/connect" className={linkClass}>
+            Connect page
+          </Link>
           .
         </p>
       </LegalSection>
