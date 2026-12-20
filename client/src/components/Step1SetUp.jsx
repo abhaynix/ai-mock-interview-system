@@ -1,6 +1,7 @@
 import React, { lazy, Suspense, useState } from "react";
 import {
   AlertCircle,
+  ArrowDown,
   Briefcase,
   CheckCircle2,
   Cpu,
@@ -8,6 +9,7 @@ import {
   FileUp,
   Layers,
   Mic,
+  PenLine,
   Trash2,
   UserCheck,
 } from "lucide-react";
@@ -110,6 +112,22 @@ function Step1SetUp({ onStart }) {
     toCleanList(value.split(",")).filter((v, i, a) => a.indexOf(v) === i);
   const resumeActive = !isManual && Boolean(analysisResult);
   const usingSavedProfile = !isManual && !resumeActive && hasSavedProfile;
+  const handleManualToggle = () => {
+    const enteringManual = !isManual;
+    setIsManual(enteringManual);
+    setErrors({});
+    requestIdRef.current = null;
+    if (!enteringManual) return;
+    // Wait for the manual fields to render, then bring the first one into view.
+    requestAnimationFrame(() => {
+      const input = document.getElementById("target-role");
+      if (!input) return;
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      input.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
+      input.focus({ preventScroll: true });
+    });
+  };
+
   const showDetails = isManual || resumeActive || usingSavedProfile;
   const hasEnoughCredits = (userData?.credits ?? 0) >= 50;
 
@@ -342,7 +360,7 @@ function Step1SetUp({ onStart }) {
                     id="resume-upload-trigger"
                     type="button"
                     onClick={() => setIsUploadOpen(true)}
-                    className="flex min-h-12 flex-1 items-center gap-3 rounded-[var(--radius-sm)] border border-border bg-[var(--surface-grouped)] px-4 py-2.5 text-left transition-all hover:border-foreground/30 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="flex min-h-12 min-w-0 flex-1 items-center gap-3 rounded-[var(--radius-sm)] border border-border bg-[var(--surface-grouped)] px-4 py-2.5 text-left transition-all hover:border-foreground/30 active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     <FileUp className="size-4 shrink-0 text-primary" aria-hidden="true" />
                     <span
@@ -374,22 +392,42 @@ function Step1SetUp({ onStart }) {
               </div>
             )}
 
-            <div>
-              <Button
+            <div className="space-y-3">
+              {!isManual && (
+                <div className="flex items-center gap-3" role="separator" aria-label="or">
+                  <span className="h-px flex-1 bg-border" aria-hidden="true" />
+                  <span className="text-xs font-medium tracking-wider text-muted-foreground" aria-hidden="true">
+                    OR
+                  </span>
+                  <span className="h-px flex-1 bg-border" aria-hidden="true" />
+                </div>
+              )}
+              <button
                 type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setIsManual((v) => !v);
-                  setErrors({});
-                  requestIdRef.current = null;
-                }}
-                className="px-0 text-link hover:bg-transparent hover:underline"
+                onClick={handleManualToggle}
+                aria-expanded={isManual}
+                className="manual-switch group flex min-h-[44px] w-full items-center gap-3 rounded-[var(--radius-sm)] border border-border bg-transparent px-4 py-2 text-left transition-[background-color,border-color,transform] duration-150 ease-[cubic-bezier(0.2,0,0,1)] hover:border-foreground/30 hover:bg-muted active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background motion-reduce:transition-none motion-reduce:active:scale-100"
               >
-                {isManual
-                  ? "Upload a resume instead"
-                  : "Continue without resume — fill details manually"}
-              </Button>
+                {isManual ? (
+                  <FileUp className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                ) : (
+                  <PenLine className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                )}
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium text-foreground">
+                    {isManual ? "Upload a resume instead" : "Continue without resume"}
+                  </span>
+                  {!isManual && (
+                    <span className="block text-xs text-muted-foreground">Fill details manually</span>
+                  )}
+                </span>
+                {!isManual && (
+                  <ArrowDown
+                    className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 ease-[cubic-bezier(0.2,0,0,1)] group-hover:translate-y-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-y-0"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
             </div>
 
             {showDetails && (
