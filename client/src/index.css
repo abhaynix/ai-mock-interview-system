@@ -581,3 +581,23 @@ h1, h2, h3 {
 .focus-ease {
   transition: box-shadow var(--motion-quick) var(--motion-ease);
 }
+
+/* Showcase: score bars fill once, parsed resume rows slide in on view. */
+@keyframes bar-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.bar-grow {
+  transform-origin: left;
+  animation: bar-grow 260ms var(--motion-ease) both;
+}
+@keyframes parse-in {
+  from { opacity: 0; transform: translateX(-6px); }
+  to { opacity: 1; transform: none; }
+}
+.parse-in {
+  animation: parse-in var(--motion-enter) var(--motion-ease) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bar-grow, .parse-in { animation: none; }
+}
