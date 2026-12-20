@@ -351,7 +351,7 @@ export default function BuyCreditsModal({ onClose, onPaymentSuccess }) {
     <Dialog open onOpenChange={(open) => { if (!open) onCloseRef.current(); }}>
       <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto p-6 sm:p-8">
         {view === "success" && receipt ? (
-          <div className="space-y-6">
+          <div key="success" className="reveal space-y-6">
             <DialogHeader>
               <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400">
                 <CheckCircle2 className="size-5" aria-hidden="true" />
@@ -430,7 +430,7 @@ export default function BuyCreditsModal({ onClose, onPaymentSuccess }) {
             </div>
           </div>
         ) : view === "failed" || view === "cancelled" ? (
-          <div className="space-y-6">
+          <div key="failed" className="reveal space-y-6">
             <DialogHeader>
               <div
                 className={`flex items-center gap-2 ${
@@ -480,7 +480,7 @@ export default function BuyCreditsModal({ onClose, onPaymentSuccess }) {
             </div>
           </div>
         ) : (
-          <>
+          <div key="packs" className="reveal grid gap-6">
             <DialogHeader>
               <div className="flex flex-wrap items-center gap-2">
                 <p className="text-xs font-medium text-primary">Credit packs</p>
@@ -632,7 +632,7 @@ export default function BuyCreditsModal({ onClose, onPaymentSuccess }) {
                 </Link>
               </div>
             </div>
-          </>
+          </div>
         )}
       </DialogContent>
     </Dialog>

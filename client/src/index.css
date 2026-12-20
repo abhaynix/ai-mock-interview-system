@@ -424,12 +424,12 @@ h1, h2, h3 {
 
 /* Hero entrance: plays once on load, staggered through --i. */
 @keyframes enter-up {
-  from { opacity: 0; transform: translateY(14px); }
+  from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: none; }
 }
 [data-enter] > * {
-  animation: enter-up 420ms var(--motion-ease) both;
-  animation-delay: calc(var(--i, 0) * 90ms);
+  animation: enter-up 260ms var(--motion-ease) both;
+  animation-delay: calc(var(--i, 0) * 60ms);
 }
 
 /* A linked card lifts 2px; a framed picture zooms 1.02. */
@@ -600,4 +600,14 @@ h1, h2, h3 {
 }
 @media (prefers-reduced-motion: reduce) {
   .bar-grow, .parse-in { animation: none; }
+}
+
+/* Global guard: with reduced motion requested, nothing animates or transitions for real. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
