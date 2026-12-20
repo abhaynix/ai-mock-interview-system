@@ -512,6 +512,7 @@ export default function BuyCreditsModal({ onClose, onPaymentSuccess }) {
               {loadingPacks ? (
                 <div
                   className="grid grid-cols-1 gap-4 md:grid-cols-3"
+                  role="status"
                   aria-label="Loading credit packs"
                 >
                   {[0, 1, 2].map((idx) => (
@@ -529,15 +530,15 @@ export default function BuyCreditsModal({ onClose, onPaymentSuccess }) {
                     return (
                       <div
                         key={pack.id}
-                        className={`flex flex-col justify-between rounded-[var(--radius-md)] bg-[var(--surface-elevated)] p-5 shadow-[var(--shadow-sm)] ring-1 transition-all ${
+                        className={`flex min-w-0 flex-col justify-between rounded-[var(--radius-md)] bg-[var(--surface-elevated)] p-5 shadow-[var(--shadow-sm)] ring-1 transition-[box-shadow,transform] duration-[var(--motion-fast)] ease-[var(--motion-ease)] ${
                           pack.highlight
-                            ? "ring-2 ring-primary shadow-[var(--shadow-md)]"
-                            : "ring-border"
+                            ? "beam ring-2 ring-primary shadow-[var(--shadow-md)]"
+                            : "ring-border hover:-translate-y-0.5"
                         }`}
                       >
                         <div>
                           <div className="flex items-start justify-between gap-2">
-                            <h3 className="text-sm font-semibold text-foreground">{pack.name}</h3>
+                            <h3 className="min-w-0 break-words text-sm font-semibold text-foreground">{pack.name}</h3>
                             {badgeLabel && (
                               <Badge variant={pack.highlight ? "default" : "secondary"}>
                                 {badgeLabel}
