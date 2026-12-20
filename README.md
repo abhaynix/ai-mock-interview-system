@@ -10,11 +10,9 @@
 [![K3s & Docker](https://img.shields.io/badge/K3s%20%26%20Docker-ARM64-2496ED?logo=docker&logoColor=white)](#quick-start)
 [![OpenTelemetry](https://img.shields.io/badge/OpenTelemetry-Dash0-425CC7?logo=opentelemetry&logoColor=white)](./otelcol.yaml)
 
-[**Live Demo**](https://ai-mock-interview-system-taupe.vercel.app) &nbsp;·&nbsp; [**Architecture Deep Dive**](./ARCHITECTURE.md) &nbsp;·&nbsp; [**Deployment Guide**](./DEPLOYMENT.md)
+[**Live Demo**](https://interviw.exdevx.in) &nbsp;·&nbsp; [**Architecture Deep Dive**](./ARCHITECTURE.md) &nbsp;·&nbsp; [**Deployment Guide**](./DEPLOYMENT.md)
 
 </div>
-
-> **Trying the live app:** sign in with Google. A deployment without Firebase configured shows **Continue with Demo Account** instead (`POST /api/auth/demo`); the server refuses demo sign-in in production when Firebase is configured.
 
 **On this page:** [At a glance](#at-a-glance) · [Architecture](#architecture) · [How it works](#how-it-works) · [Engineering highlights](#production-engineering-and-devops-highlights) · [Quick start](#quick-start) · [Environment variables](#environment-variables) · [Testing](#testing-and-verification) · [Contributing](#contributing) · [Security](#security) · [License](#license)
 
