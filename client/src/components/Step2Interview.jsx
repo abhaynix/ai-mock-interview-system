@@ -1175,7 +1175,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
           {/* Header & Progress */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-heading text-xl font-semibold tracking-[-0.018em] text-foreground sm:text-2xl">
+              <h1 className="min-w-0 break-words font-heading text-xl font-semibold tracking-[-0.018em] text-foreground sm:text-2xl">
                 {interviewData?.role || "AI Mock Interview"}
               </h1>
               {interviewData?.mode && <Chip>{interviewData.mode}</Chip>}
@@ -1198,7 +1198,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
           <Progress value={progressPercent} className="h-1.5" />
 
           {/* Prominent Question Card */}
-          <Card className="bg-card">
+          <Card className={`bg-card${isAnswerPhase && !evaluation ? " beam" : ""}`}>
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3">
               <span className="text-xs font-medium tabular-nums text-primary">
                 Question {currentIndex + 1} of {totalQuestions}
@@ -1206,7 +1206,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
               {validDifficulty && <Level level={validDifficulty} />}
             </CardHeader>
             <CardContent>
-              <p className="font-heading text-base font-semibold leading-relaxed tracking-[-0.01em] text-foreground sm:text-lg">
+              <p className="break-words font-heading text-base font-semibold leading-relaxed tracking-[-0.01em] text-foreground sm:text-lg">
                 {isIntroPhase
                   ? "Welcome! Preparing your first question…"
                   : currentQuestion?.question || "Waiting for question…"}
@@ -1311,11 +1311,13 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
                 <Button
                   type="button"
                   data-silent=""
-                  variant="outline"
+                  variant="ghost"
                   size="lg"
                   onClick={() => submitAnswer(true)}
                   disabled={isSubmitting || isAIPlaying || !isAnswerPhase}
+                  className="text-muted-foreground"
                 >
+                  <SkipForward className="size-4" aria-hidden="true" />
                   Skip question
                 </Button>
 
@@ -1391,7 +1393,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
               )}
             </div>
           ) : (
-            <Card className="ring-1 ring-primary/40">
+            <Card className="reveal ring-1 ring-primary/40">
               <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 border-b border-border pb-4">
                 <CardTitle>AI evaluation</CardTitle>
                 {evaluation.score != null && (
@@ -1401,7 +1403,7 @@ function Step2Interview({ interviewData = null, onFinish = null, initialIndex = 
                 )}
               </CardHeader>
               <CardContent className="space-y-4 pt-5">
-                <p className="text-sm leading-relaxed text-foreground">{evaluation.feedback}</p>
+                <p className="break-words text-sm leading-relaxed text-foreground">{evaluation.feedback}</p>
 
                 {evaluation.strengths?.length > 0 && (
                   <p className="text-xs leading-relaxed text-muted-foreground">

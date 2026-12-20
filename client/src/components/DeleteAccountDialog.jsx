@@ -129,7 +129,7 @@ export default function DeleteAccountDialog() {
         <p className="font-mono text-xs text-muted-foreground">Step {step} of 3</p>
 
         {step === STEP_WARNING && (
-          <>
+          <div key="warning" className="reveal grid gap-6">
             <AlertDialogHeader>
               <AlertDialogTitle>Are you sure you really want to delete your account?</AlertDialogTitle>
               <AlertDialogDescription>
@@ -150,11 +150,11 @@ export default function DeleteAccountDialog() {
                 Yes, continue
               </AlertDialogAction>
             </AlertDialogFooter>
-          </>
+          </div>
         )}
 
         {step === STEP_EMAIL && (
-          <form onSubmit={handleEmailSubmit} className="space-y-4" noValidate>
+          <form key="email" onSubmit={handleEmailSubmit} className="reveal space-y-4" noValidate>
             <AlertDialogHeader>
               <AlertDialogTitle>Verify your email address</AlertDialogTitle>
               <AlertDialogDescription>
@@ -203,13 +203,13 @@ export default function DeleteAccountDialog() {
         )}
 
         {step === STEP_FINAL && (
-          <>
+          <div key="final" className="reveal grid gap-6">
             <AlertDialogHeader>
               <AlertDialogTitle>
                 This is your final confirmation. Permanently delete your account?
               </AlertDialogTitle>
               <AlertDialogDescription>
-                Deleting <span className="font-semibold text-foreground">{user?.email}</span> removes all
+                Deleting <span className="break-all font-semibold text-foreground">{user?.email}</span> removes all
                 of its data and signs you out. You cannot get it back.
               </AlertDialogDescription>
             </AlertDialogHeader>
@@ -237,7 +237,7 @@ export default function DeleteAccountDialog() {
                 )}
               </AlertDialogAction>
             </AlertDialogFooter>
-          </>
+          </div>
         )}
       </AlertDialogContent>
     </AlertDialog>

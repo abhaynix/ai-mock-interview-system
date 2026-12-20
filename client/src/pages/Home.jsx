@@ -5,6 +5,7 @@ import { ArrowRight } from "lucide-react";
 import api from "../api";
 import { selectUser } from "../redux/userSlice";
 import { CreditsFrame, ModeFrame, ResumeFrame, RubricFrame, VoiceFrame } from "../components/home/Frames";
+import { Showcase } from "../components/home/Showcase";
 import { FAQ } from "../seo/siteSeo";
 
 const AuthModel = lazy(() => import("../components/AuthModel"));
@@ -182,6 +183,16 @@ function Home() {
             <div data-enter className="lg:col-span-6 lg:col-start-7">
               <VoiceFrame style={{ "--i": 2 }} />
             </div>
+          </div>
+        </section>
+
+        {/* Showcase: try the product in place */}
+        <section aria-labelledby="showcase-heading" className="section-lazy border-b border-border py-20 lg:py-28">
+          <div className="wrap space-y-10">
+            <h2 id="showcase-heading" className={`${h2Class} max-w-2xl`}>
+              See one answer scored before you spend a credit
+            </h2>
+            <Showcase />
           </div>
         </section>
 

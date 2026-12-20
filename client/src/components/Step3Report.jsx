@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Download, RotateCcw } from "lucide-react";
 import { exportInterviewPdf } from "../utils/exportPdf";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { EmptyState, ErrorState, LoadingState } from "@/components/shared/StateBlocks";
+import { EmptyState, ErrorState, ReportSkeleton } from "@/components/shared/StateBlocks";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -66,7 +66,7 @@ export default function Step3Report({
   if (loading) {
     return (
       <div className="wrap py-12">
-        <LoadingState label="Loading interview report…" />
+        <ReportSkeleton label="Loading interview report…" />
       </div>
     );
   }
@@ -368,7 +368,7 @@ export default function Step3Report({
                       aria-expanded={isExpanded}
                       className="flex w-full flex-wrap items-baseline justify-between gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      <h3 className="font-montserrat text-sm font-semibold text-foreground sm:text-base">
+                      <h3 className="min-w-0 break-words font-montserrat text-sm font-semibold text-foreground sm:text-base">
                         <span className="font-mono text-primary mr-2">
                           {String(idx + 1).padStart(2, "0")}.
                         </span>
@@ -386,7 +386,7 @@ export default function Step3Report({
                     </button>
 
                     {isExpanded && (
-                      <div className="mt-4 space-y-3 text-sm leading-relaxed text-muted-foreground">
+                      <div className="expand-in mt-4 min-w-0 space-y-3 break-words text-sm leading-relaxed text-muted-foreground">
                         <div className="border border-border bg-muted/40 p-4 text-foreground whitespace-pre-wrap">
                           <span className="block mb-1 text-[0.6875rem] font-semibold text-muted-foreground">
                             Your answer

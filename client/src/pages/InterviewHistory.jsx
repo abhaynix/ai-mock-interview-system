@@ -4,7 +4,7 @@ import { ArrowRight, Download, Plus } from "lucide-react";
 import api from "../api";
 import { exportAllInterviewsPdf, exportInterviewPdf } from "../utils/exportPdf";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { EmptyState, ErrorState, LoadingState } from "@/components/shared/StateBlocks";
+import { EmptyState, ErrorState, ListCardSkeleton } from "@/components/shared/StateBlocks";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -153,9 +153,9 @@ export default function InterviewHistory() {
       {error ? (
         <ErrorState message={error} />
       ) : loading || !result ? (
-        <LoadingState label="Loading your interviews…" />
+        <ListCardSkeleton rows={5} label="Loading your interviews…" />
       ) : result.items.length ? (
-        <Card>
+        <Card className="reveal">
           <CardContent className="p-0">
             <ul className="divide-y divide-border">
               {result.items.map((item) => (
@@ -163,9 +163,9 @@ export default function InterviewHistory() {
                   key={item._id}
                   className="flex flex-wrap items-center justify-between gap-4 px-6 py-5 transition-colors hover:bg-muted/30"
                 >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium text-foreground">{item.role}</span>
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                      <span className="min-w-0 break-words font-medium text-foreground">{item.role}</span>
                       <Chip>{formatMode(item.mode)}</Chip>
                     </div>
                     <p className="text-xs tabular-nums text-muted-foreground">

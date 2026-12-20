@@ -424,12 +424,12 @@ h1, h2, h3 {
 
 /* Hero entrance: plays once on load, staggered through --i. */
 @keyframes enter-up {
-  from { opacity: 0; transform: translateY(14px); }
+  from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: none; }
 }
 [data-enter] > * {
-  animation: enter-up 420ms var(--motion-ease) both;
-  animation-delay: calc(var(--i, 0) * 90ms);
+  animation: enter-up 260ms var(--motion-ease) both;
+  animation-delay: calc(var(--i, 0) * 60ms);
 }
 
 /* A linked card lifts 2px; a framed picture zooms 1.02. */
@@ -499,5 +499,115 @@ h1, h2, h3 {
   .lift:hover,
   .zoom-frame:hover > .zoom {
     transform: none;
+  }
+}
+
+/* Skeleton: one quiet shimmer sweep. Static when motion is reduced. */
+@keyframes skeleton-sweep {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+.skeleton {
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in oklch, var(--foreground) 7%, transparent) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-sweep 1.6s var(--motion-ease) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; background-image: none; }
+}
+
+/* Content that replaces a skeleton fades in once; short, no travel. */
+@keyframes reveal {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.reveal {
+  animation: reveal var(--motion-enter) var(--motion-ease) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reveal { animation: none; }
+}
+
+/* Expand: content grows from zero height on mount (slow in). Unmounting is immediate (fast out). */
+@keyframes expand-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
+.expand-in {
+  animation: expand-in var(--motion-enter) var(--motion-ease) both;
+}
+
+/* Border beam: a thin arc of accent light travels the edge of the one primary active element. */
+@property --beam-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes beam-spin {
+  to { --beam-angle: 360deg; }
+}
+.beam {
+  position: relative;
+}
+.beam::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: conic-gradient(
+    from var(--beam-angle),
+    transparent 0 80%,
+    var(--ring) 92%,
+    transparent 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+  animation: beam-spin 4.5s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .expand-in { animation: none; }
+  .beam::before { animation: none; background: none; }
+}
+
+/* Focus highlight on primary controls: ring eases in instead of snapping. */
+.focus-ease {
+  transition: box-shadow var(--motion-quick) var(--motion-ease);
+}
+
+/* Showcase: score bars fill once, parsed resume rows slide in on view. */
+@keyframes bar-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.bar-grow {
+  transform-origin: left;
+  animation: bar-grow 260ms var(--motion-ease) both;
+}
+@keyframes parse-in {
+  from { opacity: 0; transform: translateX(-6px); }
+  to { opacity: 1; transform: none; }
+}
+.parse-in {
+  animation: parse-in var(--motion-enter) var(--motion-ease) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .bar-grow, .parse-in { animation: none; }
+}
+
+/* Global guard: with reduced motion requested, nothing animates or transitions for real. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
