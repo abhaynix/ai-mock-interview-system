@@ -61,7 +61,7 @@ function ScoreTile() {
   }, [phase]);
 
   return (
-    <div className={`${tile} flex flex-col lg:row-span-2`}>
+    <div className={`${tile} flex flex-col`}>
       <div className="flex items-center justify-between gap-3 border-b border-border px-5 py-3 text-[13px]">
         <span className="min-w-0 truncate font-medium text-foreground">Frontend Engineer · Technical</span>
         <span className="shrink-0 font-mono tabular-nums text-muted-foreground">Q2 of 5</span>
@@ -161,7 +161,7 @@ function ResumeTile() {
 
 function CostTile() {
   return (
-    <div className={`${tile} flex flex-col justify-between gap-6 p-5 sm:p-6`}>
+    <div className={`${tile} flex flex-1 flex-col justify-between gap-6 p-5 sm:p-6`}>
       <p className="text-[13px] font-medium text-muted-foreground">Pay per session</p>
       <div className="space-y-1">
         <p className="font-mono text-3xl font-medium tabular-nums text-foreground">50 credits</p>
@@ -174,13 +174,11 @@ function CostTile() {
 export function Showcase() {
   return (
     <div className="grid gap-4 lg:grid-cols-12">
-      <div className="min-w-0 lg:col-span-7 lg:row-span-2 lg:grid">
+      <div className="min-w-0 lg:col-span-7 lg:grid">
         <ScoreTile />
       </div>
-      <div className="min-w-0 lg:col-span-5">
+      <div className="flex min-w-0 flex-col gap-4 lg:col-span-5">
         <ResumeTile />
-      </div>
-      <div className="min-w-0 lg:col-span-5">
         <CostTile />
       </div>
     </div>
