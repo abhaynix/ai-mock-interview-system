@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { Download, RotateCcw } from "lucide-react";
 import { exportInterviewPdf } from "../utils/exportPdf";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { EmptyState, ErrorState, LoadingState } from "@/components/shared/StateBlocks";
+import { EmptyState, ErrorState, ReportSkeleton } from "@/components/shared/StateBlocks";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -66,7 +66,7 @@ export default function Step3Report({
   if (loading) {
     return (
       <div className="wrap py-12">
-        <LoadingState label="Loading interview report…" />
+        <ReportSkeleton label="Loading interview report…" />
       </div>
     );
   }

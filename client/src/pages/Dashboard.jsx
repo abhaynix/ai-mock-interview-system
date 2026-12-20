@@ -5,7 +5,7 @@ import { ArrowRight, Plus } from "lucide-react";
 import api from "../api";
 import { selectUser, setUserData } from "../redux/userSlice";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { EmptyState, ErrorState, LoadingState } from "@/components/shared/StateBlocks";
+import { DashboardSkeleton, EmptyState, ErrorState } from "@/components/shared/StateBlocks";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -81,9 +81,9 @@ export default function Dashboard() {
       {error ? (
         <ErrorState message={error} />
       ) : !data ? (
-        <LoadingState label="Loading your dashboard…" />
+        <DashboardSkeleton label="Loading your dashboard…" />
       ) : (
-        <>
+        <div className="reveal space-y-8">
           <section aria-label="Key metrics" className="grid gap-4 sm:grid-cols-3">
             <Card>
               <CardHeader className="pb-1">
@@ -144,9 +144,9 @@ export default function Dashboard() {
                       key={item._id}
                       className="flex flex-wrap items-center justify-between gap-4 px-6 py-4 transition-colors hover:bg-muted/30"
                     >
-                      <div className="space-y-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-medium text-foreground">{item.role}</span>
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
+                          <span className="min-w-0 break-words font-medium text-foreground">{item.role}</span>
                           <Chip>{formatMode(item.mode)}</Chip>
                         </div>
                         <p className="text-xs tabular-nums text-muted-foreground">
@@ -198,7 +198,7 @@ export default function Dashboard() {
               )}
             </CardContent>
           </Card>
-        </>
+        </div>
       )}
     </div>
   );

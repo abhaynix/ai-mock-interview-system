@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { CreditCard, Receipt } from "lucide-react";
 import api from "../api";
-import { EmptyState, ErrorState, LoadingState } from "@/components/shared/StateBlocks";
+import { EmptyState, ErrorState, SkeletonRows } from "@/components/shared/StateBlocks";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -89,7 +89,7 @@ export default function PaymentHistoryCard({ onBuyCredits, refreshKey = 0 }) {
 
       <CardContent className="p-0">
         {loading ? (
-          <LoadingState label="Loading payment history…" className="border-0 py-8" />
+          <SkeletonRows rows={3} label="Loading payment history…" />
         ) : error ? (
           <div className="p-6">
             <ErrorState message={error} onRetry={handleRetry} />

@@ -501,3 +501,34 @@ h1, h2, h3 {
     transform: none;
   }
 }
+
+/* Skeleton: one quiet shimmer sweep. Static when motion is reduced. */
+@keyframes skeleton-sweep {
+  from { background-position: 200% 0; }
+  to { background-position: -200% 0; }
+}
+.skeleton {
+  background-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in oklch, var(--foreground) 7%, transparent) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: skeleton-sweep 1.6s var(--motion-ease) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton { animation: none; background-image: none; }
+}
+
+/* Content that replaces a skeleton fades in once; short, no travel. */
+@keyframes reveal {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.reveal {
+  animation: reveal var(--motion-enter) var(--motion-ease) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reveal { animation: none; }
+}
