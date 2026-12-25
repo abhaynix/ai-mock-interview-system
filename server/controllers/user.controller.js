@@ -429,7 +429,7 @@ export const deleteCurrentUserAccount = async (req, res) => {
         await tx.creditTransaction.deleteMany({ where: { userId } });
         await tx.interview.deleteMany({ where: { userId } }); // questions + answers cascade
         await tx.resume.deleteMany({ where: { userId } });
-        await tx.payment.deleteMany({ where: { userId } });
+        await tx.paymentTransaction.deleteMany({ where: { userId } });
         await tx.referral.deleteMany({
           where: { OR: [{ referrerUserId: userId }, { referredUserId: userId }] },
         });

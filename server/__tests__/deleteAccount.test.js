@@ -82,8 +82,8 @@ async function seedUser(over = {}) {
   await mockPrisma.resume.create({
     data: { userId: user.id, originalFileName: "cv.pdf", fileType: "application/pdf", fileSize: 1, extractedText: "x" },
   });
-  await mockPrisma.payment.create({
-    data: { userId: user.id, packId: "p", amountPaise: 100, credits: 10, razorpayOrderId: `o-${user.id}` },
+  await mockPrisma.paymentTransaction.create({
+    data: { userId: user.id, planId: "p", amountPaise: 100, creditsToGrant: 10, razorpayOrderId: `o-${user.id}` },
   });
   await mockPrisma.creditTransaction.create({
     data: { userId: user.id, amount: 100, transactionType: "initial_grant", description: "g" },
@@ -200,7 +200,7 @@ describe("DELETE /api/user/account", () => {
     expect(res.body).toEqual({ message: "Account deleted." });
 
     expect(await mockPrisma.user.findUnique({ where: { id: user.id } })).toBeNull();
-    for (const model of ["refreshToken", "interview", "resume", "payment", "creditTransaction"]) {
+    for (const model of ["refreshToken", "interview", "resume", "paymentTransaction", "creditTransaction"]) {
       expect(await mockPrisma[model].findMany({ where: { userId: user.id } })).toHaveLength(0);
     }
     expect(await mockPrisma.referral.findMany({ where: { referrerUserId: user.id } })).toHaveLength(0);

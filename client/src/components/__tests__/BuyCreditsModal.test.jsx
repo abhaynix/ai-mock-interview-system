@@ -93,6 +93,14 @@ function renderModal(credits = 100, onClose = vi.fn(), onPaymentSuccess = vi.fn(
   };
 }
 
+function mockRoutes(order, verify) {
+  mockPost.mockImplementation((url) => {
+    if (url === "/api/payment/create-order") return Promise.resolve(order);
+    if (url === "/api/payment/verify") return Promise.resolve(verify);
+    return Promise.resolve({ data: {} });
+  });
+}
+
 describe("BuyCreditsModal", () => {
   let lastOptions;
   let eventHandlers;
@@ -143,8 +151,7 @@ describe("BuyCreditsModal", () => {
     expect(screen.getByText("Best Value")).toBeInTheDocument();
     expect(screen.getByText("Test Mode")).toBeInTheDocument();
 
-    mockPost
-      .mockResolvedValueOnce({
+    mockRoutes({
         data: {
           orderId: "order_std_1",
           amount: 2900,
@@ -152,8 +159,7 @@ describe("BuyCreditsModal", () => {
           currency: "INR",
           keyId: "rzp_test_placeholder",
         },
-      })
-      .mockResolvedValueOnce({
+      }, {
         data: {
           verified: true,
           alreadyProcessed: false,
@@ -169,7 +175,11 @@ describe("BuyCreditsModal", () => {
     await user.click(screen.getByRole("button", { name: /buy standard pack for ₹29/i }));
 
     await waitFor(() => expect(mockOpen).toHaveBeenCalledTimes(1));
-    expect(mockPost).toHaveBeenCalledWith("/api/payment/create-order", { packId: "standard_29" });
+    expect(mockPost).toHaveBeenCalledWith(
+      "/api/payment/create-order",
+      { packId: "standard_29" },
+      expect.objectContaining({ timeout: expect.any(Number) }),
+    );
     expect(lastOptions.order_id).toBe("order_std_1");
     expect(lastOptions.key).toBe("rzp_test_placeholder");
 
@@ -195,11 +205,9 @@ describe("BuyCreditsModal", () => {
     renderModal(200);
     await screen.findByText("Starter Pack");
 
-    mockPost
-      .mockResolvedValueOnce({
+    mockRoutes({
         data: { orderId: "order_test_2", amount: 1900, amountInr: 19, currency: "INR", keyId: "rzp_test_placeholder" },
-      })
-      .mockResolvedValueOnce({
+      }, {
         data: {
           verified: true,
           alreadyProcessed: true,
@@ -232,7 +240,7 @@ describe("BuyCreditsModal", () => {
     const { store } = renderModal(100);
     await screen.findByText("Starter Pack");
 
-    mockPost.mockResolvedValueOnce({
+    mockRoutes({
       data: { orderId: "order_test_3", amount: 1900, amountInr: 19, currency: "INR", keyId: "rzp_test_placeholder" },
     });
 
@@ -263,7 +271,7 @@ describe("BuyCreditsModal", () => {
     const { store } = renderModal(100);
     await screen.findByText("Starter Pack");
 
-    mockPost.mockResolvedValueOnce({
+    mockRoutes({
       data: { orderId: "order_test_4", amount: 1900, amountInr: 19, currency: "INR", keyId: "rzp_test_placeholder" },
     });
 
@@ -295,5 +303,41 @@ describe("BuyCreditsModal", () => {
       }),
     );
     expect(store.getState().user.userData.credits).toBe(100);
+  });
+
+  it("closes the dialog during checkout and reopens with an inline message on dismiss", async () => {
+    const user = userEvent.setup();
+    renderModal(100);
+    await screen.findByText("Starter Pack");
+    mockRoutes({
+      data: {
+        orderId: "order_test_5",
+        amount: 1900,
+        keyId: "rzp_test_placeholder",
+        prefill: { email: "latest@example.com" },
+      },
+    });
+
+    await user.click(screen.getByRole("button", { name: /buy starter pack/i }));
+    await waitFor(() => expect(mockOpen).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(lastOptions.prefill.email).toBe("latest@example.com");
+
+    act(() => lastOptions.modal.ondismiss());
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByText(/checkout was cancelled/i)).toBeInTheDocument();
+  });
+
+  it("clears the spinner and shows an inline error when create-order times out", async () => {
+    const user = userEvent.setup();
+    renderModal(100);
+    await screen.findByText("Starter Pack");
+    mockPost.mockRejectedValueOnce(Object.assign(new Error("timeout"), { code: "ECONNABORTED" }));
+
+    await user.click(screen.getByRole("button", { name: /buy starter pack/i }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/timed out/i);
+    expect(screen.getByRole("button", { name: /buy starter pack/i })).toBeEnabled();
+    expect(mockOpen).not.toHaveBeenCalled();
   });
 });

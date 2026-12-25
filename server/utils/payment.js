@@ -56,6 +56,8 @@ const LEGACY_PACK_NAMES = Object.freeze({
 export const PAYMENT_EVENTS = Object.freeze({
   INITIATED: "payment_initiated",
   ORDER_CREATED: "payment_order_created",
+  CHECKOUT_OPENED: "payment_checkout_opened",
+  WEBHOOK_VERIFIED: "payment_webhook_verified",
   SUCCEEDED: "payment_succeeded",
   FAILED: "payment_failed",
   CANCELLED: "payment_cancelled",

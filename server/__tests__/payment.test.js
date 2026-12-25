@@ -269,16 +269,16 @@ describe("Razorpay Credit Packs (₹19 / ₹29 / ₹39), Events, Verification, H
       }),
     );
 
-    const savedPayment = await mockPrisma.payment.findUnique({
+    const savedPayment = await mockPrisma.paymentTransaction.findUnique({
       where: { razorpayOrderId: "order_test_001" },
     });
     expect(savedPayment).toMatchObject({
       userId: user.id,
-      packId: "standard_29",
+      planId: "standard_29",
       packName: "Standard Pack",
       amountPaise: 2900,
       currency: "INR",
-      credits: 200,
+      creditsToGrant: 200,
       status: "created",
       lastEvent: "payment_order_created",
     });
@@ -296,14 +296,14 @@ describe("Razorpay Credit Packs (₹19 / ₹29 / ₹39), Events, Verification, H
     });
     const cookie = `token=${signAccessToken(user.id)}`;
 
-    await mockPrisma.payment.create({
+    await mockPrisma.paymentTransaction.create({
       data: {
         userId: user.id,
-        packId: "pro_39",
+        planId: "pro_39",
         packName: "Pro Pack",
         amountPaise: 3900,
         currency: "INR",
-        credits: 350,
+        creditsToGrant: 350,
         razorpayOrderId: "order_pro_39_1",
         status: "created",
       },
@@ -399,14 +399,14 @@ describe("Razorpay Credit Packs (₹19 / ₹29 / ₹39), Events, Verification, H
     });
     const cookie = `token=${signAccessToken(user.id)}`;
 
-    await mockPrisma.payment.create({
+    await mockPrisma.paymentTransaction.create({
       data: {
         userId: user.id,
-        packId: "starter_19",
+        planId: "starter_19",
         packName: "Starter Pack",
         amountPaise: 1900,
         currency: "INR",
-        credits: 100,
+        creditsToGrant: 100,
         razorpayOrderId: "order_cancel_1",
         status: "created",
       },
@@ -455,14 +455,14 @@ describe("Razorpay Credit Packs (₹19 / ₹29 / ₹39), Events, Verification, H
     expect(failRes.body.event.error_reason).not.toContain("user@upi");
 
     // Paid order cannot be downgraded
-    await mockPrisma.payment.create({
+    await mockPrisma.paymentTransaction.create({
       data: {
         userId: user.id,
-        packId: "starter_19",
+        planId: "starter_19",
         packName: "Starter Pack",
         amountPaise: 1900,
         currency: "INR",
-        credits: 100,
+        creditsToGrant: 100,
         razorpayOrderId: "order_already_paid",
         razorpayPaymentId: "pay_already_paid",
         status: "paid",
@@ -485,37 +485,37 @@ describe("Razorpay Credit Packs (₹19 / ₹29 / ₹39), Events, Verification, H
       data: { name: "Other", email: "other-h@example.com", credits: 100 },
     });
 
-    await mockPrisma.payment.create({
+    await mockPrisma.paymentTransaction.create({
       data: {
         userId: user.id,
-        packId: "starter",
+        planId: "starter",
         amountPaise: 1900,
-        credits: 100,
+        creditsToGrant: 100,
         razorpayOrderId: "order_old",
         razorpayPaymentId: "pay_old",
         status: "paid",
         createdAt: new Date("2026-12-01T10:00:00Z"),
       },
     });
-    await mockPrisma.payment.create({
+    await mockPrisma.paymentTransaction.create({
       data: {
         userId: user.id,
-        packId: "standard_29",
+        planId: "standard_29",
         packName: "Standard Pack",
         amountPaise: 2900,
-        credits: 200,
+        creditsToGrant: 200,
         razorpayOrderId: "order_new",
         status: "cancelled",
         createdAt: new Date("2026-12-10T10:00:00Z"),
       },
     });
-    await mockPrisma.payment.create({
+    await mockPrisma.paymentTransaction.create({
       data: {
         userId: other.id,
-        packId: "pro_39",
+        planId: "pro_39",
         packName: "Pro Pack",
         amountPaise: 3900,
-        credits: 350,
+        creditsToGrant: 350,
         razorpayOrderId: "order_other",
         status: "paid",
       },
@@ -557,13 +557,13 @@ describe("Razorpay Credit Packs (₹19 / ₹29 / ₹39), Events, Verification, H
     });
     const cookie = `token=${signAccessToken(user.id)}`;
 
-    await mockPrisma.payment.create({
+    await mockPrisma.paymentTransaction.create({
       data: {
         userId: user.id,
-        packId: "starter_19",
+        planId: "starter_19",
         packName: "Starter Pack",
         amountPaise: 1900,
-        credits: 100,
+        creditsToGrant: 100,
         razorpayOrderId: "order_wh_1",
         status: "created",
       },
@@ -611,13 +611,13 @@ describe("Razorpay Credit Packs (₹19 / ₹29 / ₹39), Events, Verification, H
     });
     const cookie = `token=${signAccessToken(user.id)}`;
 
-    await mockPrisma.payment.create({
+    await mockPrisma.paymentTransaction.create({
       data: {
         userId: user.id,
-        packId: "starter_19",
+        planId: "starter_19",
         packName: "Starter Pack",
         amountPaise: 1900,
-        credits: 100,
+        creditsToGrant: 100,
         razorpayOrderId: "order_bad_sig",
         status: "created",
       },
@@ -646,7 +646,7 @@ describe("Razorpay Credit Packs (₹19 / ₹29 / ₹39), Events, Verification, H
     expect(badWebhook.status).toBe(400);
 
     expect((await mockPrisma.user.findUnique({ where: { id: user.id } })).credits).toBe(100);
-    const payment = await mockPrisma.payment.findUnique({
+    const payment = await mockPrisma.paymentTransaction.findUnique({
       where: { razorpayOrderId: "order_bad_sig" },
     });
     expect(payment.status).toBe("failed");
@@ -661,13 +661,13 @@ describe("Razorpay Credit Packs (₹19 / ₹29 / ₹39), Events, Verification, H
       data: { name: "Other", email: "other@example.com", credits: 100 },
     });
 
-    await mockPrisma.payment.create({
+    await mockPrisma.paymentTransaction.create({
       data: {
         userId: owner.id,
-        packId: "starter_19",
+        planId: "starter_19",
         packName: "Starter Pack",
         amountPaise: 1900,
-        credits: 100,
+        creditsToGrant: 100,
         razorpayOrderId: "order_owner_only",
         status: "created",
       },
@@ -694,13 +694,13 @@ describe("Razorpay Credit Packs (₹19 / ₹29 / ₹39), Events, Verification, H
     });
     const cookie = `token=${signAccessToken(user.id)}`;
 
-    await mockPrisma.payment.create({
+    await mockPrisma.paymentTransaction.create({
       data: {
         userId: user.id,
-        packId: "starter_19",
+        planId: "starter_19",
         packName: "Starter Pack",
         amountPaise: 1900,
-        credits: 100,
+        creditsToGrant: 100,
         razorpayOrderId: "order_retry_1",
         status: "failed",
       },
@@ -731,13 +731,13 @@ describe("Razorpay Credit Packs (₹19 / ₹29 / ₹39), Events, Verification, H
       });
     expect(mismatchRes.status).toBe(409);
 
-    await mockPrisma.payment.create({
+    await mockPrisma.paymentTransaction.create({
       data: {
         userId: user.id,
-        packId: "starter_19",
+        planId: "starter_19",
         packName: "Starter Pack",
         amountPaise: 1900,
-        credits: 100,
+        creditsToGrant: 100,
         razorpayOrderId: "order_dup_payid",
         status: "created",
       },
@@ -777,5 +777,79 @@ describe("Razorpay Credit Packs (₹19 / ₹29 / ₹39), Events, Verification, H
     });
     expect(failEvents).toHaveLength(1);
     expect(failEvents[0].errorCode).toBe("AUTH_FAILED");
+  });
+});
+
+describe("Payment audit trail", () => {
+  async function seed(extra = {}) {
+    const user = await mockPrisma.user.create({
+      data: { name: "Audit", email: "audit@example.com", credits: 100 },
+    });
+    await mockPrisma.paymentTransaction.create({
+      data: {
+        userId: user.id,
+        planId: "starter_19",
+        amountPaise: 1900,
+        creditsToGrant: 100,
+        razorpayOrderId: "order_audit",
+        ...extra,
+      },
+    });
+    return user;
+  }
+
+  function webhook(path, body, eventId) {
+    const raw = JSON.stringify(body);
+    return request(app)
+      .post(path)
+      .set("Content-Type", "application/json")
+      .set("x-razorpay-event-id", eventId)
+      .set("x-razorpay-signature", computeWebhookSignature(raw, TEST_WEBHOOK_SECRET))
+      .send(raw);
+  }
+
+  const orderPaid = (amount) => ({
+    event: "order.paid",
+    payload: {
+      order: { entity: { id: "order_audit" } },
+      payment: { entity: { id: "pay_audit", order_id: "order_audit", amount } },
+    },
+  });
+
+  it("credits once on order.paid at /api/payments/webhook and ignores a redelivered event id", async () => {
+    const user = await seed();
+
+    expect((await webhook("/api/payments/webhook", orderPaid(1900), "evt_1")).status).toBe(200);
+    const again = await webhook("/api/payments/webhook", orderPaid(1900), "evt_1");
+    expect(again.body.duplicate).toBe(true);
+
+    expect((await mockPrisma.user.findUnique({ where: { id: user.id } })).credits).toBe(200);
+    const events = await mockPrisma.paymentEvent.findMany({ where: { userId: user.id } });
+    expect(events.filter((e) => e.eventName === "payment_webhook_verified")).toHaveLength(1);
+  });
+
+  it("does not grant credits when the captured amount differs from the order", async () => {
+    const user = await seed();
+
+    await webhook("/api/payments/webhook", orderPaid(100), "evt_2");
+
+    expect((await mockPrisma.user.findUnique({ where: { id: user.id } })).credits).toBe(100);
+  });
+
+  it("keeps a failed attempt, with email and reason, when order creation fails", async () => {
+    const user = await mockPrisma.user.create({
+      data: { name: "Down", email: "down@example.com", credits: 100 },
+    });
+    mockOrdersCreate.mockRejectedValueOnce(new Error("network down"));
+
+    const res = await request(app)
+      .post("/api/payment/create-order")
+      .set(await csrfHeaders([`token=${signAccessToken(user.id)}`]))
+      .send({ packId: "starter_19" });
+
+    expect(res.status).toBe(500);
+    const [row] = await mockPrisma.paymentTransaction.findMany({ where: { userId: user.id } });
+    expect(row).toMatchObject({ status: "failed", email: "down@example.com" });
+    expect(row.failureReason).toBeTruthy();
   });
 });

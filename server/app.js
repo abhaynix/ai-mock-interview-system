@@ -93,7 +93,7 @@ export function createApp({ appLogger = logger, ensureDb } = {}) {
   // Raw body webhook must be registered BEFORE express.json() so HMAC verification
   // runs over the exact bytes signed by Razorpay.
   app.post(
-    "/api/payment/webhook",
+    ["/api/payments/webhook", "/api/payment/webhook"],
     express.raw({ type: "application/json", limit: "256kb" }),
     handleRazorpayWebhook,
   );

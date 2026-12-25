@@ -372,12 +372,12 @@ describe("Concurrency & Race-Condition Suite", () => {
 
       const orderId = "order_concurrent_123";
       const paymentId = "pay_concurrent_456";
-      await mockPrisma.payment.create({
+      await mockPrisma.paymentTransaction.create({
         data: {
           userId: user.id,
-          packId: "starter",
+          planId: "starter",
           amountPaise: 14900,
-          credits: 200,
+          creditsToGrant: 200,
           razorpayOrderId: orderId,
           status: "created",
         },

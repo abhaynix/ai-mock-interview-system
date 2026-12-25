@@ -27,7 +27,7 @@ function logPaymentEvent(payload) {
   logger[level]({ paymentEvent: payload }, payload.event);
 }
 
-async function persistPaymentEvent(db, payload, paymentRowId = null) {
+async function persistPaymentEvent(db, payload, paymentRowId = null, extra = {}) {
   logPaymentEvent(payload);
   if (!db?.paymentEvent?.create) return payload;
   try {
@@ -47,6 +47,7 @@ async function persistPaymentEvent(db, payload, paymentRowId = null) {
         status: payload.status,
         errorCode: payload.error_code,
         errorReason: payload.error_reason,
+        ...extra,
       },
     });
   } catch (err) {
@@ -56,6 +57,36 @@ async function persistPaymentEvent(db, payload, paymentRowId = null) {
     );
   }
   return payload;
+}
+
+const ORDER_TIMEOUT_MS = 15_000;
+
+function withTimeout(promise, ms) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error("Razorpay request timed out")), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+async function failTransaction(id, failEvent) {
+  try {
+    await prisma.paymentTransaction.update({
+      where: { id },
+      data: {
+        status: "failed",
+        errorCode: failEvent.error_code,
+        failureReason: failEvent.error_reason,
+        lastEvent: PAYMENT_EVENTS.FAILED,
+        eventMetadata: failEvent,
+      },
+    });
+  } catch (err) {
+    logger.warn({ err, transactionId: id }, "failed to mark payment transaction as failed");
+  }
+  await persistPaymentEvent(prisma, failEvent, id);
 }
 
 async function requireActiveUser(req, res) {
@@ -93,7 +124,7 @@ async function requireActiveUser(req, res) {
  */
 async function settlePaidOrder({ razorpayOrderId, razorpayPaymentId, expectedUserId = null }) {
   return prisma.$transaction(async (tx) => {
-    const existing = await tx.payment.findUnique({
+    const existing = await tx.paymentTransaction.findUnique({
       where: { razorpayOrderId },
     });
 
@@ -105,7 +136,7 @@ async function settlePaidOrder({ razorpayOrderId, razorpayPaymentId, expectedUse
       return { outcome: "forbidden" };
     }
 
-    const packName = getPackDisplayName(existing.packId, existing.packName);
+    const packName = getPackDisplayName(existing.planId, existing.packName);
     const currency = existing.currency || "INR";
 
     if (existing.status === "paid") {
@@ -127,7 +158,7 @@ async function settlePaidOrder({ razorpayOrderId, razorpayPaymentId, expectedUse
             : buildPaymentEventPayload({
                 event: PAYMENT_EVENTS.SUCCEEDED,
                 userId: existing.userId,
-                packId: existing.packId,
+                packId: existing.planId,
                 packName,
                 amountPaise: existing.amountPaise,
                 currency,
@@ -142,17 +173,17 @@ async function settlePaidOrder({ razorpayOrderId, razorpayPaymentId, expectedUse
     const eventPayload = buildPaymentEventPayload({
       event: PAYMENT_EVENTS.SUCCEEDED,
       userId: existing.userId,
-      packId: existing.packId,
+      packId: existing.planId,
       packName,
       amountPaise: existing.amountPaise,
       currency,
-      creditsAdded: existing.credits,
+      creditsAdded: existing.creditsToGrant,
       razorpayOrderId,
       razorpayPaymentId,
       status: "paid",
     });
 
-    const transitioned = await tx.payment.updateMany({
+    const transitioned = await tx.paymentTransaction.updateMany({
       where: {
         id: existing.id,
         status: { in: ["created", "failed", "cancelled"] },
@@ -160,16 +191,17 @@ async function settlePaidOrder({ razorpayOrderId, razorpayPaymentId, expectedUse
       },
       data: {
         status: "paid",
+        creditedAt: new Date(),
         razorpayPaymentId,
         errorCode: null,
-        errorReason: null,
+        failureReason: null,
         lastEvent: PAYMENT_EVENTS.SUCCEEDED,
         eventMetadata: eventPayload,
       },
     });
 
     if (transitioned.count === 0) {
-      const latest = await tx.payment.findUnique({
+      const latest = await tx.paymentTransaction.findUnique({
         where: { id: existing.id },
       });
       if (latest?.razorpayPaymentId && latest.razorpayPaymentId !== razorpayPaymentId) {
@@ -193,15 +225,15 @@ async function settlePaidOrder({ razorpayOrderId, razorpayPaymentId, expectedUse
 
     const updatedUser = await tx.user.update({
       where: { id: existing.userId },
-      data: { credits: { increment: existing.credits } },
+      data: { credits: { increment: existing.creditsToGrant } },
     });
 
     await tx.creditTransaction.create({
       data: {
         userId: existing.userId,
-        amount: existing.credits,
+        amount: existing.creditsToGrant,
         transactionType: "credit_purchase",
-        description: `Purchased ${packName} (${existing.credits} credits)`,
+        description: `Purchased ${packName} (${existing.creditsToGrant} credits)`,
         idempotencyKey: `payment:${existing.razorpayOrderId}`,
       },
     });
@@ -211,7 +243,7 @@ async function settlePaidOrder({ razorpayOrderId, razorpayPaymentId, expectedUse
     return {
       outcome: "credited",
       credits: updatedUser.credits,
-      creditsAdded: existing.credits,
+      creditsAdded: existing.creditsToGrant,
       payment: {
         ...existing,
         packName,
@@ -250,25 +282,33 @@ export const getPaymentHistory = async (req, res) => {
     const user = await requireActiveUser(req, res);
     if (!user) return;
 
-    const rows = await prisma.payment.findMany({
+    const rows = await prisma.paymentTransaction.findMany({
       where: { userId: user.id },
       orderBy: { createdAt: "desc" },
       take: 50,
+      include: { events: { orderBy: { createdAt: "asc" } } },
     });
 
     const payments = rows.map((row) => ({
       id: row.id,
-      packId: row.packId,
-      packName: getPackDisplayName(row.packId, row.packName),
+      packId: row.planId,
+      email: row.email || null,
+      packName: getPackDisplayName(row.planId, row.packName),
       amountPaise: row.amountPaise,
       amountInr: Math.round(row.amountPaise / 100),
       currency: row.currency || "INR",
-      credits: row.credits,
+      credits: row.creditsToGrant,
       status: row.status,
       razorpayOrderId: row.razorpayOrderId,
       razorpayPaymentId: row.razorpayPaymentId || null,
       errorCode: row.errorCode || null,
-      errorReason: row.errorReason || null,
+      errorReason: row.failureReason || null,
+      creditedAt: row.creditedAt || null,
+      steps: (row.events || []).map((e) => ({
+        name: e.eventName,
+        at: e.createdAt,
+        reason: e.errorReason || null,
+      })),
       lastEvent: row.lastEvent || null,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
@@ -284,6 +324,7 @@ export const getPaymentHistory = async (req, res) => {
 export const createPaymentOrder = async (req, res) => {
   let activeUser = null;
   let activePack = null;
+  let transaction = null;
 
   try {
     const config = getRazorpayConfig();
@@ -313,12 +354,26 @@ export const createPaymentOrder = async (req, res) => {
       creditsAdded: pack.credits,
       status: "created",
     });
-    await persistPaymentEvent(prisma, initiatedEvent);
+    transaction = await prisma.paymentTransaction.create({
+      data: {
+        userId: user.id,
+        email: user.email,
+        planId: pack.id,
+        packName: pack.name,
+        amountPaise: pack.amountPaise,
+        currency: pack.currency,
+        creditsToGrant: pack.credits,
+        status: "created",
+        lastEvent: PAYMENT_EVENTS.INITIATED,
+        eventMetadata: initiatedEvent,
+      },
+    });
+    await persistPaymentEvent(prisma, initiatedEvent, transaction.id);
 
     const razorpay = createRazorpayClient(config.keyId, config.keySecret);
     const receipt = `rcpt_${crypto.randomBytes(10).toString("hex")}`;
 
-    const order = await razorpay.orders.create({
+    const order = await withTimeout(razorpay.orders.create({
       amount: pack.amountPaise,
       currency: pack.currency,
       receipt,
@@ -329,7 +384,7 @@ export const createPaymentOrder = async (req, res) => {
         amountInr: String(pack.amountInr),
         credits: String(pack.credits),
       },
-    });
+    }), ORDER_TIMEOUT_MS);
 
     if (!order?.id) {
       const failEvent = buildPaymentEventPayload({
@@ -345,7 +400,7 @@ export const createPaymentOrder = async (req, res) => {
         errorCode: "ORDER_CREATE_EMPTY",
         errorReason: "Payment provider did not return an order ID.",
       });
-      await persistPaymentEvent(prisma, failEvent);
+      await failTransaction(transaction.id, failEvent);
       return res.status(502).json({ message: "Failed to create payment order." });
     }
 
@@ -362,22 +417,16 @@ export const createPaymentOrder = async (req, res) => {
       status: "created",
     });
 
-    const payment = await prisma.payment.create({
+    await prisma.paymentTransaction.update({
+      where: { id: transaction.id },
       data: {
-        userId: user.id,
-        packId: pack.id,
-        packName: pack.name,
-        amountPaise: pack.amountPaise,
-        currency: pack.currency,
-        credits: pack.credits,
         razorpayOrderId: order.id,
-        status: "created",
         lastEvent: PAYMENT_EVENTS.ORDER_CREATED,
         eventMetadata: orderEvent,
       },
     });
 
-    await persistPaymentEvent(prisma, orderEvent, payment.id);
+    await persistPaymentEvent(prisma, orderEvent, transaction.id);
 
     return res.status(200).json({
       orderId: order.id,
@@ -386,6 +435,7 @@ export const createPaymentOrder = async (req, res) => {
       currency: pack.currency,
       keyId: config.keyId,
       pack,
+      prefill: { name: user.name, email: user.email },
       event: orderEvent,
     });
   } catch (error) {
@@ -402,9 +452,7 @@ export const createPaymentOrder = async (req, res) => {
         (error?.statusCode === 401
           ? "Payment provider authentication failed."
           : "Could not initialize payment order.");
-      await persistPaymentEvent(
-        prisma,
-        buildPaymentEventPayload({
+      const failEvent = buildPaymentEventPayload({
           event: PAYMENT_EVENTS.FAILED,
           userId: activeUser.id,
           packId: activePack.id,
@@ -416,8 +464,9 @@ export const createPaymentOrder = async (req, res) => {
           status: "failed",
           errorCode: String(errorCode),
           errorReason: String(errorReason),
-        }),
-      );
+        });
+      if (transaction) await failTransaction(transaction.id, failEvent);
+      else await persistPaymentEvent(prisma, failEvent);
     }
 
     if (error?.statusCode === 401) {
@@ -463,13 +512,13 @@ export const verifyPayment = async (req, res) => {
     });
 
     if (!isValid) {
-      const existing = await prisma.payment.findUnique({ where: { razorpayOrderId: orderId } });
+      const existing = await prisma.paymentTransaction.findUnique({ where: { razorpayOrderId: orderId } });
       if (existing && existing.userId === user.id && existing.status !== "paid") {
         const failEvent = buildPaymentEventPayload({
           event: PAYMENT_EVENTS.FAILED,
           userId: user.id,
-          packId: existing.packId,
-          packName: getPackDisplayName(existing.packId, existing.packName),
+          packId: existing.planId,
+          packName: getPackDisplayName(existing.planId, existing.packName),
           amountPaise: existing.amountPaise,
           currency: existing.currency || "INR",
           creditsAdded: 0,
@@ -479,12 +528,12 @@ export const verifyPayment = async (req, res) => {
           errorCode: "INVALID_SIGNATURE",
           errorReason: "Payment signature verification failed.",
         });
-        await prisma.payment.updateMany({
+        await prisma.paymentTransaction.updateMany({
           where: { id: existing.id, userId: user.id, status: { in: ["created", "cancelled"] } },
           data: {
             status: "failed",
             errorCode: failEvent.error_code,
-            errorReason: failEvent.error_reason,
+            failureReason: failEvent.error_reason,
             lastEvent: PAYMENT_EVENTS.FAILED,
             eventMetadata: failEvent,
           },
@@ -513,7 +562,7 @@ export const verifyPayment = async (req, res) => {
     }
 
     const settledPayment = result.payment;
-    const packName = getPackDisplayName(settledPayment.packId, settledPayment.packName);
+    const packName = getPackDisplayName(settledPayment.planId, settledPayment.packName);
 
     return res.status(200).json({
       verified: true,
@@ -523,7 +572,7 @@ export const verifyPayment = async (req, res) => {
       amountPaise: settledPayment.amountPaise,
       amountInr: Math.round(settledPayment.amountPaise / 100),
       currency: settledPayment.currency || "INR",
-      packId: settledPayment.packId,
+      packId: settledPayment.planId,
       packName,
       status: "paid",
       orderId,
@@ -554,12 +603,14 @@ export const recordPaymentEvent = async (req, res) => {
     if (typeof razorpay_order_id !== "string" || !razorpay_order_id.trim()) {
       return res.status(400).json({ message: "razorpay_order_id is required." });
     }
-    if (status !== "failed" && status !== "cancelled") {
-      return res.status(400).json({ message: 'status must be "failed" or "cancelled".' });
+    if (status !== "failed" && status !== "cancelled" && status !== "checkout_opened") {
+      return res
+        .status(400)
+        .json({ message: 'status must be "failed", "cancelled" or "checkout_opened".' });
     }
 
     const orderId = razorpay_order_id.trim();
-    const existing = await prisma.payment.findUnique({
+    const existing = await prisma.paymentTransaction.findUnique({
       where: { razorpayOrderId: orderId },
     });
 
@@ -571,6 +622,21 @@ export const recordPaymentEvent = async (req, res) => {
     }
     if (existing.status === "paid") {
       return res.status(200).json({ recorded: false, status: "paid" });
+    }
+
+    if (status === "checkout_opened") {
+      const openedEvent = buildPaymentEventPayload({
+        event: PAYMENT_EVENTS.CHECKOUT_OPENED,
+        userId: user.id,
+        packId: existing.planId,
+        packName: getPackDisplayName(existing.planId, existing.packName),
+        amountPaise: existing.amountPaise,
+        currency: existing.currency || "INR",
+        razorpayOrderId: orderId,
+        status: existing.status,
+      });
+      await persistPaymentEvent(prisma, openedEvent, existing.id);
+      return res.status(200).json({ recorded: true, status: existing.status });
     }
 
     const eventName =
@@ -591,8 +657,8 @@ export const recordPaymentEvent = async (req, res) => {
     const eventPayload = buildPaymentEventPayload({
       event: eventName,
       userId: user.id,
-      packId: existing.packId,
-      packName: getPackDisplayName(existing.packId, existing.packName),
+      packId: existing.planId,
+      packName: getPackDisplayName(existing.planId, existing.packName),
       amountPaise: existing.amountPaise,
       currency: existing.currency || "INR",
       creditsAdded: 0,
@@ -606,7 +672,7 @@ export const recordPaymentEvent = async (req, res) => {
     // Do not downgrade an already failed order back to cancelled if Razorpay fires ondismiss after payment.failed.
     const allowedFromStatuses = status === "cancelled" ? ["created"] : ["created", "cancelled"];
 
-    await prisma.payment.updateMany({
+    await prisma.paymentTransaction.updateMany({
       where: {
         id: existing.id,
         userId: user.id,
@@ -618,7 +684,7 @@ export const recordPaymentEvent = async (req, res) => {
           ? { razorpayPaymentId: cleanPaymentId }
           : {}),
         errorCode: cleanErrorCode,
-        errorReason: cleanErrorReason,
+        failureReason: cleanErrorReason,
         lastEvent: eventName,
         eventMetadata: eventPayload,
       },
@@ -663,24 +729,49 @@ export const handleRazorpayWebhook = async (req, res) => {
 
     const eventType = event?.event;
     const paymentEntity = event?.payload?.payment?.entity;
-    const orderId =
-      typeof paymentEntity?.order_id === "string" ? paymentEntity.order_id.trim() : "";
+    const rawOrderId = paymentEntity?.order_id || event?.payload?.order?.entity?.id;
+    const orderId = typeof rawOrderId === "string" ? rawOrderId.trim() : "";
     const paymentId =
       typeof paymentEntity?.id === "string" ? paymentEntity.id.trim() : "";
 
-    if (eventType === "payment.captured" && orderId && paymentId) {
-      await settlePaidOrder({
-        razorpayOrderId: orderId,
-        razorpayPaymentId: paymentId,
+    const eventIdHeader = req.headers["x-razorpay-event-id"];
+    const webhookEventId =
+      typeof eventIdHeader === "string" && eventIdHeader.trim()
+        ? eventIdHeader.trim().slice(0, 120)
+        : null;
+    if (
+      webhookEventId &&
+      (await prisma.paymentEvent.findUnique({ where: { webhookEventId } }))
+    ) {
+      return res.status(200).json({ received: true, duplicate: true });
+    }
+    const receivedAt = new Date();
+    const isCapture = eventType === "payment.captured" || eventType === "order.paid";
+
+    if (isCapture && orderId && paymentId) {
+      const existing = await prisma.paymentTransaction.findUnique({
+        where: { razorpayOrderId: orderId },
       });
+      const paidAmount = paymentEntity?.amount;
+      if (existing && paidAmount !== undefined && paidAmount !== existing.amountPaise) {
+        logger.error(
+          { orderId, paidAmount, expected: existing.amountPaise },
+          "razorpay webhook amount mismatch; credits not granted",
+        );
+      } else {
+        await settlePaidOrder({
+          razorpayOrderId: orderId,
+          razorpayPaymentId: paymentId,
+        });
+      }
     } else if (eventType === "payment.failed" && orderId) {
-      const existing = await prisma.payment.findUnique({ where: { razorpayOrderId: orderId } });
+      const existing = await prisma.paymentTransaction.findUnique({ where: { razorpayOrderId: orderId } });
       if (existing && existing.status !== "paid") {
         const failEvent = buildPaymentEventPayload({
           event: PAYMENT_EVENTS.FAILED,
           userId: existing.userId,
-          packId: existing.packId,
-          packName: getPackDisplayName(existing.packId, existing.packName),
+          packId: existing.planId,
+          packName: getPackDisplayName(existing.planId, existing.packName),
           amountPaise: existing.amountPaise,
           currency: existing.currency || "INR",
           creditsAdded: 0,
@@ -693,7 +784,7 @@ export const handleRazorpayWebhook = async (req, res) => {
           ),
         });
 
-        await prisma.payment.updateMany({
+        await prisma.paymentTransaction.updateMany({
           where: { id: existing.id, status: { in: ["created", "cancelled"] } },
           data: {
             status: "failed",
@@ -701,12 +792,37 @@ export const handleRazorpayWebhook = async (req, res) => {
               ? { razorpayPaymentId: paymentId }
               : {}),
             errorCode: failEvent.error_code,
-            errorReason: failEvent.error_reason,
+            failureReason: failEvent.error_reason,
             lastEvent: PAYMENT_EVENTS.FAILED,
             eventMetadata: failEvent,
           },
         });
         await persistPaymentEvent(prisma, failEvent, existing.id);
+      }
+    }
+
+    // Recorded only after processing succeeds, so a failed delivery is retried.
+    // createdAt is the arrival time, which keeps the timeline in the right order.
+    if (orderId && (isCapture || eventType === "payment.failed")) {
+      const row = await prisma.paymentTransaction.findUnique({
+        where: { razorpayOrderId: orderId },
+      });
+      if (row) {
+        const verifiedEvent = buildPaymentEventPayload({
+          event: PAYMENT_EVENTS.WEBHOOK_VERIFIED,
+          userId: row.userId,
+          packId: row.planId,
+          packName: getPackDisplayName(row.planId, row.packName),
+          amountPaise: row.amountPaise,
+          currency: row.currency || "INR",
+          razorpayOrderId: orderId,
+          razorpayPaymentId: paymentId || null,
+          status: row.status,
+        });
+        await persistPaymentEvent(prisma, verifiedEvent, row.id, {
+          webhookEventId,
+          createdAt: receivedAt,
+        });
       }
     }
 

@@ -561,10 +561,10 @@ export function createMockPrisma() {
         return { count: before - s.referrals.length };
       },
     },
-    payment: {
+    paymentTransaction: {
       create: async ({ data }) => {
         const s = getState();
-        if (s.payments.some((p) => p.razorpayOrderId === data.razorpayOrderId)) {
+        if (data.razorpayOrderId && s.payments.some((p) => p.razorpayOrderId === data.razorpayOrderId)) {
           throw makeP2002("razorpay_order_id");
         }
         if (
@@ -577,16 +577,18 @@ export function createMockPrisma() {
         const row = {
           id: data.id || crypto.randomUUID(),
           userId: data.userId,
-          packId: data.packId,
+          email: data.email ?? null,
+          planId: data.planId,
           packName: data.packName ?? null,
           amountPaise: data.amountPaise,
           currency: data.currency || "INR",
-          credits: data.credits,
-          razorpayOrderId: data.razorpayOrderId,
+          creditsToGrant: data.creditsToGrant,
+          razorpayOrderId: data.razorpayOrderId ?? null,
           razorpayPaymentId: data.razorpayPaymentId ?? null,
           status: data.status || "created",
           errorCode: data.errorCode ?? null,
-          errorReason: data.errorReason ?? null,
+          failureReason: data.failureReason ?? null,
+          creditedAt: data.creditedAt ?? null,
           lastEvent: data.lastEvent ?? null,
           eventMetadata: data.eventMetadata ?? {},
           createdAt: data.createdAt ?? now,
@@ -605,9 +607,14 @@ export function createMockPrisma() {
         const row = s.payments.find((p) => matchWhere(p, where)) || null;
         return applySelect(row, select);
       },
-      findMany: async ({ where, orderBy, take } = {}) => {
+      findMany: async ({ where, orderBy, take, include } = {}) => {
         const s = getState();
-        let rows = s.payments.filter((p) => matchWhere(p, where)).map((p) => ({ ...p }));
+        let rows = s.payments.filter((p) => matchWhere(p, where)).map((p) => ({
+          ...p,
+          ...(include?.events
+            ? { events: s.paymentEvents.filter((e) => e.paymentId === p.id) }
+            : {}),
+        }));
         if (orderBy?.createdAt === "desc") {
           rows.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
         } else if (orderBy?.createdAt === "asc") {
@@ -656,8 +663,15 @@ export function createMockPrisma() {
       },
     },
     paymentEvent: {
+      findUnique: async ({ where } = {}) => {
+        const s = getState();
+        return s.paymentEvents.find((e) => matchWhere(e, where)) || null;
+      },
       create: async ({ data }) => {
         const s = getState();
+        if (data.webhookEventId && s.paymentEvents.some((e) => e.webhookEventId === data.webhookEventId)) {
+          throw makeP2002("webhook_event_id");
+        }
         const row = {
           id: data.id || crypto.randomUUID(),
           paymentId: data.paymentId ?? null,
@@ -674,6 +688,7 @@ export function createMockPrisma() {
           status: data.status,
           errorCode: data.errorCode ?? null,
           errorReason: data.errorReason ?? null,
+          webhookEventId: data.webhookEventId ?? null,
           createdAt: data.createdAt ?? new Date(),
         };
         s.paymentEvents.push(row);
