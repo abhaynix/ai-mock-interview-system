@@ -32,6 +32,14 @@ const RAZORPAY_SCRIPT_URL = "https://checkout.razorpay.com/v1/checkout.js";
 
 let razorpayScriptPromise = null;
 
+const SCRIPT_TIMEOUT_MS = 10_000;
+const ORDER_TIMEOUT_MS = 20_000;
+const VERIFY_TIMEOUT_MS = 30_000;
+
+function notifyPaymentUpdated() {
+  window.dispatchEvent(new Event("payment:updated"));
+}
+
 function loadRazorpayCheckoutScript() {
   if (typeof window === "undefined") {
     return Promise.resolve(false);
@@ -44,29 +52,24 @@ function loadRazorpayCheckoutScript() {
   }
 
   razorpayScriptPromise = new Promise((resolve) => {
-    const existing = document.querySelector(`script[src="${RAZORPAY_SCRIPT_URL}"]`);
-    if (existing) {
-      existing.addEventListener("load", () => resolve(Boolean(window.Razorpay)), { once: true });
-      existing.addEventListener(
-        "error",
-        () => {
-          razorpayScriptPromise = null;
-          resolve(false);
-        },
-        { once: true },
-      );
-      return;
-    }
+    // A tag left over from an earlier failed or hung load never fires again.
+    document.querySelector(`script[src="${RAZORPAY_SCRIPT_URL}"]`)?.remove();
 
     const script = document.createElement("script");
+    const finish = () => {
+      clearTimeout(timer);
+      const ready = Boolean(window.Razorpay);
+      if (!ready) {
+        script.remove();
+        razorpayScriptPromise = null;
+      }
+      resolve(ready);
+    };
+    const timer = setTimeout(finish, SCRIPT_TIMEOUT_MS);
     script.src = RAZORPAY_SCRIPT_URL;
     script.async = true;
-    script.onload = () => resolve(Boolean(window.Razorpay));
-    script.onerror = () => {
-      script.remove();
-      razorpayScriptPromise = null;
-      resolve(false);
-    };
+    script.onload = finish;
+    script.onerror = finish;
     document.body.appendChild(script);
   });
 
@@ -83,7 +86,9 @@ function formatPricePerInterview(amountInr, credits) {
 }
 
 function reportClientPaymentEvent(payload) {
-  return api.post("/api/payment/event", payload).catch(() => {});
+  return Promise.resolve(api.post("/api/payment/event", payload))
+    .catch(() => {})
+    .finally(notifyPaymentUpdated);
 }
 
 export default function BuyCreditsModal({ onClose, onPaymentSuccess }) {
@@ -106,6 +111,9 @@ export default function BuyCreditsModal({ onClose, onPaymentSuccess }) {
   const [receipt, setReceipt] = useState(null);
   const [failureInfo, setFailureInfo] = useState(null);
 
+  // The dialog is closed while Razorpay Checkout is up: an open modal sits in the
+  // browser's top layer and makes the rest of the page, Checkout included, inert.
+  const [inCheckout, setInCheckout] = useState(false);
   const checkoutOutcomeRef = useRef(null);
 
   useEffect(() => {
@@ -117,7 +125,7 @@ export default function BuyCreditsModal({ onClose, onPaymentSuccess }) {
     let active = true;
 
     api
-      .get("/api/payment/packs")
+      .get("/api/payment/packs", { timeout: ORDER_TIMEOUT_MS })
       .then(({ data }) => {
         if (!active) return;
         const isConfigured = Boolean(data?.configured);
@@ -186,9 +194,11 @@ export default function BuyCreditsModal({ onClose, onPaymentSuccess }) {
         throw new Error("Could not load Razorpay Checkout. Please check your connection.");
       }
 
-      const { data: orderData } = await api.post("/api/payment/create-order", {
-        packId: pack.id,
-      });
+      const { data: orderData } = await api.post(
+        "/api/payment/create-order",
+        { packId: pack.id },
+        { timeout: ORDER_TIMEOUT_MS },
+      );
 
       const checkoutKeyId = orderData?.keyId || paymentConfig.razorpayKeyId;
       if (!orderData?.orderId || !checkoutKeyId) {
@@ -206,45 +216,50 @@ export default function BuyCreditsModal({ onClose, onPaymentSuccess }) {
         order_id: orderData.orderId,
         prefill: {
           name: user?.name || "",
-          email: user?.email || "",
+          email: orderData.prefill?.email || user?.email || "",
         },
         theme: {
           color: "#08090a",
         },
         modal: {
           ondismiss: () => {
+            setInCheckout(false);
             setActivePackId(null);
-            if (!checkoutOutcomeRef.current) {
-              checkoutOutcomeRef.current = "cancelled";
-              const msg = "Checkout cancelled. No money was deducted from your account.";
-              setFailureInfo({
-                packName: pack.name,
-                amountInr: pack.amountInr,
-                orderId: orderData.orderId,
-                reason: msg,
-                code: "USER_CANCELLED",
-              });
-              setView("cancelled");
-              setStatusTone("default");
-              setStatusMessage(msg);
-              toast.info(msg);
-              reportClientPaymentEvent({
-                razorpay_order_id: orderData.orderId,
-                status: "cancelled",
-                error_code: "USER_CANCELLED",
-                error_reason: "Checkout was cancelled by the user.",
-              });
-            }
+            if (checkoutOutcomeRef.current) return;
+            checkoutOutcomeRef.current = "cancelled";
+            const msg = "Checkout cancelled. No money was deducted from your account.";
+            setFailureInfo({
+              packName: pack.name,
+              amountInr: pack.amountInr,
+              orderId: orderData.orderId,
+              reason: msg,
+              code: "USER_CANCELLED",
+            });
+            setView("cancelled");
+            setStatusTone("default");
+            setStatusMessage(msg);
+            toast.info(msg);
+            reportClientPaymentEvent({
+              razorpay_order_id: orderData.orderId,
+              status: "cancelled",
+              error_code: "USER_CANCELLED",
+              error_reason: "Checkout was cancelled by the user.",
+            });
           },
         },
         handler: async (response) => {
           checkoutOutcomeRef.current = "submitted";
+          setInCheckout(false);
+          setView("select");
+          setFailureInfo(null);
+          setStatusTone("default");
+          setStatusMessage("Verifying your payment…");
           try {
             const { data: verifyData } = await api.post("/api/payment/verify", {
               razorpay_order_id: response.razorpay_order_id,
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_signature: response.razorpay_signature,
-            });
+            }, { timeout: VERIFY_TIMEOUT_MS });
 
             let newBalance = verifyData?.credits;
             if (user && typeof verifyData?.credits === "number") {
@@ -301,6 +316,7 @@ export default function BuyCreditsModal({ onClose, onPaymentSuccess }) {
             toast.error(msg);
           } finally {
             setActivePackId(null);
+            notifyPaymentUpdated();
           }
         },
       };
@@ -325,7 +341,6 @@ export default function BuyCreditsModal({ onClose, onPaymentSuccess }) {
         setStatusTone("destructive");
         setStatusMessage(reason);
         toast.error(reason);
-        setActivePackId(null);
         reportClientPaymentEvent({
           razorpay_order_id: orderData.orderId,
           razorpay_payment_id: paymentId,
@@ -334,12 +349,23 @@ export default function BuyCreditsModal({ onClose, onPaymentSuccess }) {
           error_reason: reason,
         });
       });
+      setInCheckout(true);
+      // Let the dialog leave the top layer before Checkout mounts.
+      await new Promise((resolve) => setTimeout(resolve, 0));
       checkout.open();
+      reportClientPaymentEvent({
+        razorpay_order_id: orderData.orderId,
+        status: "checkout_opened",
+      });
     } catch (error) {
+      setInCheckout(false);
+      notifyPaymentUpdated();
       const msg =
-        error.response?.data?.message ||
-        error.message ||
-        "Unable to start checkout right now.";
+        error.code === "ECONNABORTED"
+          ? "Payment request timed out. Please try again."
+          : error.response?.data?.message ||
+            error.message ||
+            "Unable to start checkout right now.";
       setStatusTone("destructive");
       setStatusMessage(msg);
       toast.error(msg);
@@ -348,7 +374,7 @@ export default function BuyCreditsModal({ onClose, onPaymentSuccess }) {
   };
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onCloseRef.current(); }}>
+    <Dialog open={!inCheckout} onOpenChange={(open) => { if (!open) onCloseRef.current(); }}>
       <DialogContent className="sm:max-w-3xl max-h-[90vh] overflow-y-auto p-6 sm:p-8">
         {view === "success" && receipt ? (
           <div key="success" className="reveal space-y-6">
@@ -576,7 +602,7 @@ export default function BuyCreditsModal({ onClose, onPaymentSuccess }) {
                           {isProcessing ? (
                             <>
                               <Spinner className="size-3.5" />
-                              Opening checkout…
+                              {statusMessage ? "Verifying…" : "Opening checkout…"}
                             </>
                           ) : (
                             <>

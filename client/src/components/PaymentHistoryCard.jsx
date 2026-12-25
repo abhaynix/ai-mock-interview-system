@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { CreditCard, Receipt } from "lucide-react";
 import api from "../api";
 import { EmptyState, ErrorState, SkeletonRows } from "@/components/shared/StateBlocks";
@@ -35,11 +35,32 @@ function getStatusBadge(status) {
   }
 }
 
+const STEP_LABELS = {
+  payment_initiated: "Attempt started",
+  payment_order_created: "Order created",
+  payment_checkout_opened: "Checkout opened",
+  payment_webhook_verified: "Webhook verified",
+  payment_succeeded: "Credits added",
+  payment_failed: "Payment failed",
+  payment_cancelled: "Checkout cancelled",
+};
+
+const POLL_INTERVAL_MS = 4000;
+const MAX_POLLS = 15;
+
 export default function PaymentHistoryCard({ onBuyCredits, refreshKey = 0 }) {
   const [payments, setPayments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [retryCount, setRetryCount] = useState(0);
+  const [expandedId, setExpandedId] = useState(null);
+  const [updateCount, setUpdateCount] = useState(0);
+
+  useEffect(() => {
+    const onUpdate = () => setUpdateCount((count) => count + 1);
+    window.addEventListener("payment:updated", onUpdate);
+    return () => window.removeEventListener("payment:updated", onUpdate);
+  }, []);
 
   const handleRetry = () => {
     setLoading(true);
@@ -49,26 +70,39 @@ export default function PaymentHistoryCard({ onBuyCredits, refreshKey = 0 }) {
 
   useEffect(() => {
     let active = true;
+    let timer;
+    let polls = 0;
 
-    api
-      .get("/api/payment/history")
-      .then(({ data }) => {
-        if (!active) return;
-        setPayments(Array.isArray(data?.payments) ? data.payments : []);
-        setError("");
-      })
-      .catch(() => {
-        if (!active) return;
-        setError("Could not load your payment history.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    const load = () =>
+      api
+        .get("/api/payment/history")
+        .then(({ data }) => {
+          if (!active) return;
+          const rows = Array.isArray(data?.payments) ? data.payments : [];
+          setPayments(rows);
+          setError("");
+          // A webhook can settle an order after the browser is done with it.
+          const pending = rows.some(
+            (row) =>
+              row.status === "created" &&
+              Date.now() - new Date(row.createdAt).getTime() < 15 * 60 * 1000,
+          );
+          if (pending && polls++ < MAX_POLLS) timer = setTimeout(load, POLL_INTERVAL_MS);
+        })
+        .catch(() => {
+          if (active) setError("Could not load your payment history.");
+        })
+        .finally(() => {
+          if (active) setLoading(false);
+        });
+
+    load();
 
     return () => {
       active = false;
+      clearTimeout(timer);
     };
-  }, [refreshKey, retryCount]);
+  }, [refreshKey, retryCount, updateCount]);
 
   return (
     <Card id="payments" className="scroll-mt-24">
@@ -114,12 +148,13 @@ export default function PaymentHistoryCard({ onBuyCredits, refreshKey = 0 }) {
             <table className="w-full min-w-[640px] border-collapse text-left text-sm">
               <thead className="bg-muted/40 text-xs font-semibold text-muted-foreground">
                 <tr>
-                  <th className="px-6 py-3">Date</th>
-                  <th className="px-4 py-3">Pack</th>
-                  <th className="px-4 py-3 text-right">Amount</th>
-                  <th className="px-4 py-3 text-right">Credits</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-6 py-3">Payment ID</th>
+                  <th className="px-3 py-3">Date</th>
+                  <th className="px-3 py-3">Plan</th>
+                  <th className="px-3 py-3 text-right">Amount</th>
+                  <th className="px-3 py-3 text-right">Credits</th>
+                  <th className="px-3 py-3">Email</th>
+                  <th className="px-3 py-3">Order / Payment ID</th>
+                  <th className="px-3 py-3">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -131,30 +166,75 @@ export default function PaymentHistoryCard({ onBuyCredits, refreshKey = 0 }) {
                       : Math.round((payment.amountPaise || 0) / 100);
 
                   return (
-                    <tr key={payment.id} className="hover:bg-muted/20 transition-colors">
-                      <td className="px-6 py-3.5 font-mono text-xs tabular-nums text-muted-foreground whitespace-nowrap">
+                    <Fragment key={payment.id}>
+                    <tr className="hover:bg-muted/20 transition-colors">
+                      <td className="px-3 py-3.5 font-mono text-xs tabular-nums text-muted-foreground">
                         {payment.createdAt
-                          ? new Date(payment.createdAt).toLocaleDateString()
+                          ? new Date(payment.createdAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })
                           : "—"}
                       </td>
-                      <td className="px-4 py-3.5 font-medium text-foreground whitespace-nowrap">
+                      <td className="px-3 py-3.5 font-medium text-foreground">
                         {payment.packName}
                       </td>
-                      <td className="px-4 py-3.5 text-right font-mono tabular-nums text-foreground whitespace-nowrap">
+                      <td className="px-3 py-3.5 text-right font-mono tabular-nums text-foreground whitespace-nowrap">
                         &#8377;{amountInr}
                       </td>
-                      <td className="px-4 py-3.5 text-right font-mono tabular-nums text-foreground whitespace-nowrap">
+                      <td className="px-3 py-3.5 text-right font-mono tabular-nums text-foreground whitespace-nowrap">
                         {payment.status === "paid" ? `+${payment.credits}` : payment.credits}
                       </td>
-                      <td className="px-4 py-3.5 whitespace-nowrap">
+                      <td className="px-3 py-3.5 text-xs text-muted-foreground break-all">
+                        {payment.email || "—"}
+                      </td>
+                      <td className="px-3 py-3.5 font-mono text-xs text-muted-foreground break-all">
+                        <div>{payment.razorpayOrderId || "—"}</div>
+                        {payment.razorpayPaymentId && <div>{payment.razorpayPaymentId}</div>}
+                      </td>
+                      <td className="px-3 py-3.5 whitespace-nowrap">
                         <Badge variant={badge.variant} className={badge.className}>
                           {badge.label}
                         </Badge>
-                      </td>
-                      <td className="px-6 py-3.5 font-mono text-xs text-muted-foreground whitespace-nowrap">
-                        {payment.razorpayPaymentId || "—"}
+                        <Button
+                          type="button"
+                          variant="link"
+                          size="xs"
+                          className="mt-1 flex px-0"
+                          aria-expanded={expandedId === payment.id}
+                          onClick={() =>
+                            setExpandedId(expandedId === payment.id ? null : payment.id)
+                          }
+                        >
+                          {expandedId === payment.id ? "Hide steps" : "Show steps"}
+                        </Button>
                       </td>
                     </tr>
+                    {expandedId === payment.id && (
+                      <tr className="bg-muted/20">
+                        <td colSpan={7} className="px-6 py-3.5">
+                          {payment.steps?.length ? (
+                            <ol className="space-y-1.5 text-xs">
+                              {payment.steps.map((step, index) => (
+                                <li key={`${step.name}-${index}`} className="flex flex-wrap gap-x-3">
+                                  <span className="font-mono tabular-nums text-muted-foreground">
+                                    {new Date(step.at).toLocaleTimeString()}
+                                  </span>
+                                  <span className="font-medium text-foreground">
+                                    {STEP_LABELS[step.name] || step.name}
+                                  </span>
+                                  {step.reason && (
+                                    <span className="text-muted-foreground">{step.reason}</span>
+                                  )}
+                                </li>
+                              ))}
+                            </ol>
+                          ) : (
+                            <p className="text-xs text-muted-foreground">
+                              {payment.errorReason || "No step details recorded."}
+                            </p>
+                          )}
+                        </td>
+                      </tr>
+                    )}
+                    </Fragment>
                   );
                 })}
               </tbody>

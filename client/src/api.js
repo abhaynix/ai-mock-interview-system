@@ -20,7 +20,7 @@ export function ensureCsrfToken(forceRefresh = false) {
   }
   if (forceRefresh || !csrfPromise) {
     csrfPromise = api
-      .get("/api/csrf-token")
+      .get("/api/csrf-token", { timeout: 15_000 })
       .then(({ data }) => {
         csrfToken = data?.csrfToken || null;
         return csrfToken;
