@@ -21,7 +21,7 @@ flowchart TB
     OTel["otelcol (optional)"]
   end
 
-  Neon[("Neon PostgreSQL<br/>Prisma")]
+  Postgres[("PostgreSQL 16<br/>Prisma")]
   LLM["Gemini / Groq / OpenRouter"]
   Dash0["Dash0 (optional)"]
 
@@ -31,7 +31,7 @@ flowchart TB
   Caddy -->|"/api/*, least_conn"| Backend
   Backend -->|"verify ID token"| Firebase
   Backend --> Valkey
-  Backend --> Neon
+  Backend --> Postgres
   Backend --> LLM
   Backend -->|"OTLP"| OTel
   OTel --> Dash0
@@ -85,7 +85,7 @@ flowchart LR
   Cache -->|"miss"| LLM["LLM extraction<br/>role, skills, experience, projects"]
   LLM --> Store["Write cache"]
   Store --> Reply
-  Reply --> DB[("Neon via Prisma<br/>resumes, profile")]
+  Reply --> DB[("PostgreSQL via Prisma<br/>resumes, profile")]
 ```
 
 1. **Upload.** `multer` keeps the file in memory (5 MB limit; Caddy rejects bodies above 6 MB earlier). Nothing is written to disk.
@@ -133,7 +133,7 @@ flowchart LR
 ```
 
 - **Discovery.** The `backend-headless` Service has no virtual IP, so DNS returns one A record per **ready** pod. Caddy's `dynamic a backend-headless 8000` re-resolves every 5 seconds and balances with `least_conn`. A pod that fails readiness drops out of DNS and stops receiving traffic.
-- **Health.** Caddy also probes `/api/health` every 10 s (5 s timeout) and ejects a replica after 2 failures within 30 s. Kubernetes uses the same endpoint for the startup probe (up to 150 s, for migrations and a sleeping Neon database) and readiness probe; liveness is only a TCP check so a database outage removes pods from service without restarting them.
+- **Health.** Caddy also probes `/api/health` every 10 s (5 s timeout) and ejects a replica after 2 failures within 30 s. Kubernetes uses the same endpoint for the startup probe (up to 150 s, for migrations) and readiness probe; liveness is only a TCP check so a database outage removes pods from service without restarting them.
 - **Rolling update.** `strategy: RollingUpdate`, `maxSurge: 1`, `maxUnavailable: 0`: a new pod must become ready before an old one is removed. On termination `preStop: sleep 10` keeps the pod serving while Caddy's DNS refresh drops it, then SIGTERM triggers a 10-second graceful shutdown inside a 30-second grace period.
 - **Scaling.** `hpa.yaml` scales the backend 2 to 4 pods at 70% average CPU of the 250m request (30 s scale-up window, 5-minute scale-down window because AI traffic is bursty). Limits per pod: 800m CPU, 2 GiB memory. `PDF_WORKERS=1` per pod and `--max-old-space-size=2048` keep two pods inside a two-core, 12 GB node.
 - **Disruption and isolation.** `pdb.yaml` (`minAvailable: 1`) lets a node drain evict one backend pod at a time. `networkpolicy.yaml` allows ingress to Valkey (port 6379, no password) only from pods labeled `app: backend`.

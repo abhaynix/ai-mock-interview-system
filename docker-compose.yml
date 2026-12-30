@@ -8,12 +8,15 @@
 #   - serves the built React SPA from /srv
 #   - reverse-proxies /api/* to the private `backend` service
 #
+# `postgres` is PostgreSQL 16 on the private network, with no published port.
+# See docs/POSTGRES_MIGRATION.md.
+#
 # Only Caddy publishes ports (80/443). The API is reachable only on the Docker
 # network, so users cannot bypass TLS or the proxy.
 #
 # Sized for a 2-core ARM64 / 12 GB host: 2 API replicas (one per core) behind
-# Caddy, plus Valkey for the shared rate-limit store and the resume cache.
-# Memory caps total about 7.3 GB (2 x 3g + 512m + 256m + 256m), leaving
+# Caddy, plus PostgreSQL and Valkey (rate-limit store and resume cache).
+# Memory caps total about 8.3 GB (2 x 3g + 1g + 512m + 256m + 256m), leaving
 # headroom for the OS and the Docker daemon.
 
 name: interviewiq
@@ -59,6 +62,8 @@ services:
     networks:
       - interview-network
     depends_on:
+      postgres:
+        condition: service_healthy
       valkey:
         condition: service_healthy
     healthcheck:
@@ -70,9 +75,54 @@ services:
       interval: 15s
       timeout: 10s
       retries: 5
-      # Neon may need a few seconds to wake up on the first request.
+      # Startup runs `prisma migrate deploy` before the server listens.
       start_period: 60s
     stop_grace_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  # Primary database. Reachable only as `postgres:5432` on the Docker network.
+  # POSTGRES_* apply only when the data volume is first initialised.
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-interviewiq}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-interviewiq}
+      POSTGRES_INITDB_ARGS: --data-checksums
+    # Modest settings for a shared 2-core / 12 GB host.
+    command:
+      - postgres
+      - -c
+      - max_connections=50
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - effective_cache_size=768MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - random_page_cost=1.1
+    shm_size: 256mb
+    mem_limit: 1g
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - interview-network
+    healthcheck:
+      # TCP, so the temporary socket-only server used during init is not "ready".
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    stop_grace_period: 60s
     logging:
       driver: json-file
       options:
@@ -179,6 +229,7 @@ services:
         max-file: "3"
 
 volumes:
+  postgres_data:
   caddy_data:
   caddy_config:
 

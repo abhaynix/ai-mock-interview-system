@@ -56,8 +56,8 @@ spec:
             # Only the collector needs the Dash0 token (same as docker-compose.yml).
             - name: DASH0_AUTH_TOKEN
               value: ""
-          # Startup runs `prisma migrate deploy` and may wake a sleeping Neon
-          # database: allow up to 150s before the pod is considered failed.
+          # Startup runs `prisma migrate deploy` before listening: allow up to
+          # 150s before the pod is considered failed.
           startupProbe:
             httpGet:
               path: /api/health
