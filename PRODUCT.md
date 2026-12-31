@@ -22,7 +22,7 @@ Combines resume-tailored AI question generation, timed voice and text interview 
 
 ## Capabilities and Constraints
 - **Core flow:** Home (`/`) → Auth (`/auth`) → 3-step Interview (`/interview`: Setup → Live Interview → Performance Report), plus Dashboard (`/dashboard`), Interview History, Profile, Account Settings, Connect, and legal policy pages.
-- **Technical stack:** React 19, Vite, Tailwind CSS v4, Redux Toolkit, React Router 7 frontend; Express, Neon Serverless PostgreSQL (Prisma), Firebase Auth, Google Gemini, Multer/`pdfjs-dist`, and Razorpay backend.
+- **Technical stack:** React 19, Vite, Tailwind CSS v4, Redux Toolkit, React Router 7 frontend; Express, PostgreSQL 16 (Prisma), Firebase Auth, Google Gemini, Multer/`pdfjs-dist`, and Razorpay backend.
 - **Constraints:** Preserve the existing interview flow (role/experience/category setup, PDF resume upload, timed Q&A, report generation) and credit/auth flows.
 
 ## Brand Commitments

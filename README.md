@@ -36,7 +36,7 @@ flowchart LR
   Caddy -->|"/api/*"| Pods["K3s backend pods<br/>Express, HPA 2 to 4"]
   Caddy -->|"static SPA"| Browser
   Pods --> Valkey[("Valkey<br/>rate limits, presence,<br/>resume cache")]
-  Pods --> Neon[("Neon PostgreSQL<br/>via Prisma")]
+  Pods --> Postgres[("PostgreSQL 16<br/>via Prisma")]
   Pods --> LLM["Gemini / Groq / OpenRouter<br/>failover"]
   Pods -->|"OTLP"| OTel["OpenTelemetry Collector"]
   OTel --> Dash0["Dash0 (optional)"]
@@ -76,14 +76,14 @@ Request-by-request detail (auth and CSRF, resume pipeline, AI failover, rollouts
 ### Prerequisites
 
 - Node.js **22+** for the backend (the PDF.js version needs modern Node APIs); Node.js 20+ is enough for the frontend.
-- PostgreSQL (for example Neon): `DATABASE_URL` for runtime and `DIRECT_URL` for Prisma migrations.
+- PostgreSQL 16: `DATABASE_URL`. The Compose stack includes it; see [docs/POSTGRES_MIGRATION.md](./docs/POSTGRES_MIGRATION.md).
 - At least one AI key: Gemini, Groq or OpenRouter. Gemini is also needed for server-side audio transcription.
 - A Firebase project with Google sign-in, Firebase Admin credentials for the server, and Firebase Web App settings for the client.
 
 ### Local development
 
 ```bash
-cp .env.example .env            # fill in DATABASE_URL, DIRECT_URL, an AI key, Firebase Admin, JWT_ACCESS_SECRET
+cp .env.example .env            # fill in DATABASE_URL, an AI key, Firebase Admin, JWT_ACCESS_SECRET
 
 cd server
 cp ../.env .env
@@ -137,8 +137,8 @@ HTTPS is required in production: auth cookies are `Secure`, and browsers need a 
 
 | Variable | Required | Default | Description |
 | --- | :---: | --- | --- |
-| `DATABASE_URL` | Yes | None | PostgreSQL connection string used by Prisma at runtime. Use Neon's pooled (`-pooler`) URL with `sslmode=require&connection_limit=10&connect_timeout=15&pool_timeout=15`. |
-| `DIRECT_URL` | Yes for migrations | None | Direct PostgreSQL URL used by Prisma migrations and required by the backend container startup script. |
+| `DATABASE_URL` | Yes | None | PostgreSQL connection string used by Prisma, for runtime and migrations. With the Compose stack: `postgresql://USER:PASSWORD@postgres:5432/DB?schema=app&connection_limit=10`. |
+| `POSTGRES_PASSWORD` | Compose only | None | Password for the `postgres` service; must match `DATABASE_URL`. `POSTGRES_USER` and `POSTGRES_DB` default to `interviewiq`. |
 | `TRUST_PROXY_HOPS` | No | `1` | Reverse proxies in front of Express. `1` for Caddy alone, `2` for Cloudflare + Caddy, so each visitor is rate-limited by real client IP. |
 | `CLIENT_URL` | Yes (server) | None | Allowed browser origin(s), comma-separated. Compose sets it from `PUBLIC_URL`. |
 | `JWT_ACCESS_SECRET` | Yes | None | Access-token signing key; use a unique value of at least 32 characters in production. |

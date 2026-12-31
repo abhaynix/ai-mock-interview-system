@@ -23,9 +23,9 @@ Internet
 │  • runs prisma migrate deploy on startup    │
 │  • no public port                           │
 └──────────────────┬──────────────────────────┘
-                   │ TLS
+                   │ Docker network
                    ▼
-        Neon Serverless PostgreSQL
+        PostgreSQL 16 (postgres service)
 ```
 
 Caddy and the API share one origin, so there is no CORS between the SPA and the
@@ -48,7 +48,6 @@ External services:
 
 | Service | What you need |
 |---|---|
-| [Neon](https://neon.com/) | PostgreSQL project. Copy the **pooled** URL into `DATABASE_URL` and the **direct** URL into `DIRECT_URL`. Both must include `sslmode=require`. The pooled host is the one with `-pooler` in its name; add `connection_limit=10&connect_timeout=15&pool_timeout=15` to it for the two API replicas. Keep `DIRECT_URL` on the unpooled host (migrations need it). |
 | [Firebase](https://console.firebase.google.com/) | Google sign-in enabled, a **service account** (Admin SDK) for the backend, and a **web app** config for the frontend. |
 | AI providers | Configure at least one of Gemini (`GEMINI_API_KEY`), Groq (`GROQ_API_KEY`), or OpenRouter (`OPENROUTER_API_KEY`). Gemini is required for audio transcription. |
 
@@ -72,9 +71,11 @@ SITE_ADDRESS=interview.example.com
 HTTP_PORT=80
 HTTPS_PORT=443
 
-# --- Neon PostgreSQL ---
-DATABASE_URL=postgresql://USER:PASSWORD@HOST-pooler/DBNAME?sslmode=require&connection_limit=10&connect_timeout=15&pool_timeout=15
-DIRECT_URL=postgresql://USER:PASSWORD@HOST/DBNAME?sslmode=require
+# --- PostgreSQL (the `postgres` service) ---
+POSTGRES_USER=interviewiq
+POSTGRES_PASSWORD=<openssl rand -hex 32>
+POSTGRES_DB=interviewiq
+DATABASE_URL=postgresql://interviewiq:<same password>@postgres:5432/interviewiq?schema=app&connection_limit=10&connect_timeout=15&pool_timeout=15
 
 # --- Secrets (32+ chars in production) ---
 JWT_ACCESS_SECRET=<openssl rand -hex 32>
@@ -291,8 +292,7 @@ docker compose down -v         # DANGER: deletes certificates and Caddy config
 
 ### Backups
 
-- **Database:** use Neon's point-in-time restore / backups. Take a manual branch
-  or dump before applying migrations.
+- **Database:** nightly `scripts/backup-postgres.sh` to R2 or B2, with a monthly restore test. See [docs/POSTGRES_MIGRATION.md](./docs/POSTGRES_MIGRATION.md). Dump before applying migrations.
 - **Caddy state:** back up the `caddy_data` volume if you want to preserve ACME
   account keys and certificates across host rebuilds.
 - **Environment:** keep `.env` in a password manager. It is not in Git.
@@ -340,9 +340,9 @@ Check `docker compose ps` after deployment for two healthy backend replicas.
 | Symptom | Likely cause / fix |
 |---|---|
 | Caddy cannot obtain a certificate | DNS does not point at the server, ports 80/443 are blocked, or another web server (host Nginx/Apache) is using port 80. Check `docker compose logs web`. |
-| `502 Bad Gateway` on `/api/*` | Backend is unhealthy. `docker compose logs backend`; confirm `DATABASE_URL`/`DIRECT_URL` and that Neon is reachable. |
+| `502 Bad Gateway` on `/api/*` | Backend is unhealthy. `docker compose logs backend`; confirm `DATABASE_URL` and that `docker compose ps postgres` is healthy. |
 | Backend exits with `Invalid environment configuration` | A required variable is missing or malformed. The error lists every problem. Check `PUBLIC_URL`, JWT secrets, Gemini, Firebase, `DATABASE_URL`. |
-| Backend exits with `DIRECT_URL is not set` | Add the direct (non-pooled) Neon URL to `.env`. Prisma Migrate needs it. |
+| Prisma reports `P1000` (authentication failed) | `POSTGRES_PASSWORD` only applies when the volume is first created. Make `DATABASE_URL` match it. |
 | Google sign-in popup closes or returns an error | Add the exact public domain to Firebase **Authorized domains**, and make sure `PUBLIC_URL` matches the browser origin. |
 | Login works but API calls return 401 | Cookie settings. For same-origin, keep `COOKIE_SAME_SITE=lax`. Check that the site is served over HTTPS in production. |
 | `403 Origin not allowed by CORS` | `CLIENT_URL` does not match the browser origin. Compose sets it from `PUBLIC_URL`; use the exact scheme + host + port, no trailing slash. |
@@ -367,6 +367,6 @@ docker compose exec web wget -qO- http://127.0.0.1:2019/config/ | head
 - [ ] Only ports 22/80/443 are open; the backend has no host port in production.
 - [ ] HTTPS is active; `http://` redirects to `https://`.
 - [ ] Firebase authorized domains contain only real domains.
-- [ ] Neon uses `sslmode=require`.
-- [ ] Database backups/PITR are enabled.
+- [ ] PostgreSQL has no published port.
+- [ ] Nightly off-site database backups run and restore cleanly.
 - [ ] Keep Docker images updated (`docker compose pull` / rebuild regularly).

@@ -100,7 +100,7 @@ describe("k8s manifests", () => {
       const [secret] = ofKind("Secret");
       const keys = Object.keys({ ...secret.data, ...secret.stringData });
       // CLIENT_URL is not a secret; the ConfigMap provides it.
-      const needed = [...REQUIRED_ENV.filter((name) => name !== "CLIENT_URL"), "DIRECT_URL", "JWT_ACCESS_SECRET"];
+      const needed = [...REQUIRED_ENV.filter((name) => name !== "CLIENT_URL"), "JWT_ACCESS_SECRET"];
       expect(keys).toEqual(expect.arrayContaining(needed));
       expect(configData().CLIENT_URL).toBeTruthy();
     });
@@ -128,7 +128,7 @@ describe("k8s manifests", () => {
       expect(configData().PORT).toBe("8000");
       expect(api.readinessProbe.httpGet).toMatchObject({ path: "/api/health", port: 8000 });
       expect(api.startupProbe.httpGet).toMatchObject({ path: "/api/health", port: 8000 });
-      // Startup runs `prisma migrate deploy` and may wake Neon: allow >= 2 minutes.
+      // Startup runs `prisma migrate deploy`: allow >= 2 minutes.
       const { failureThreshold, periodSeconds } = api.startupProbe;
       expect(failureThreshold * periodSeconds).toBeGreaterThanOrEqual(120);
     });
@@ -137,14 +137,12 @@ describe("k8s manifests", () => {
       expect(configData().TRUST_PROXY_HOPS).toBe("1");
     });
 
-    it("keeps the pooled DATABASE_URL example on the -pooler host with pool tuning", () => {
+    it("keeps the DATABASE_URL example on the app schema with pool tuning", () => {
       const [secret] = ofKind("Secret");
       const values = { ...secret.data, ...secret.stringData };
-      expect(values.DATABASE_URL).toMatch(/-pooler\./);
-      for (const param of ["sslmode=require", "connection_limit=10", "connect_timeout=15", "pool_timeout=15"]) {
+      for (const param of ["schema=app", "connection_limit=10", "connect_timeout=15", "pool_timeout=15"]) {
         expect(values.DATABASE_URL).toContain(param);
       }
-      expect(values.DIRECT_URL).not.toMatch(/-pooler/);
     });
 
     it("does not restart pods when the database is down", () => {
